@@ -3,7 +3,6 @@ from qfluentwidgets import BodyLabel, SpinBox, ToolTipFilter
 
 from src.common.database.controller.database_plugin_controller import DatabasePluginController
 from src.common.plugins.plugin_base import DatabasePluginBase
-from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.dict_typing import UnsalableDict
 
 
@@ -125,7 +124,6 @@ class UnsalableWidget(QWidget):
             self.second_state_value_spin_box.setValue(self.first_state_value_spin_box.value() - 1)
 
 
-@DatabasePluginManager.register
 class UnsalablePlugin(DatabasePluginBase):
     """
     滞销售商品插件
@@ -174,11 +172,13 @@ class UnsalablePlugin(DatabasePluginBase):
     get_data.__doc__ = DatabasePluginBase.get_data.__doc__
 
     def get_description(self) -> str:
-        return '该插件用于筛选滞销商品,逻辑为根据批次,品牌,商品名称进行分组筛选'
+        return ('该插件用于筛选滞销商品,逻辑为根据批次,品牌,商品名称进行分组筛选\n'
+                '其中存货率为(库存量/总量)的百分比,存放天数为从入库开始到今天为止的天数')
 
     get_description.__doc__ = DatabasePluginBase.get_description.__doc__
 
     def get_custom_widget(self) -> QWidget:
+        self._custom_widget = UnsalableWidget()
         return self._custom_widget
 
     get_custom_widget.__doc__ = DatabasePluginBase.get_custom_widget.__doc__
