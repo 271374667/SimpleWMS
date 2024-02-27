@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from typing import List, Tuple, Union
+from typing import List, Optional, Tuple, Union, Sequence
 
 from pyecharts.charts import Line
 from pyecharts.options import (AxisOpts, DataZoomOpts, InitOpts, LabelOpts, MarkLineItem, MarkLineOpts, MarkPointItem,
@@ -11,27 +11,23 @@ from src.common.plugins.chart_plugins.chart.chart_base import PyEChartsBase
 
 
 class LineChart(PyEChartsBase):
-    def __init__(self):
+    def __init__(self, data: List[Tuple[str, Sequence[int]]],
+                 chart_title: Optional[str] = None,
+                 chart_subtitle: Optional[str] = None,
+                 xaxis_labels: Optional[List[Union[date, str]]] = None
+                 ):
         super().__init__()
         self.chart = Line(init_opts=InitOpts(theme=self.echarts_theme, width="100%"))
 
-        self._tool_box_feature_magic_type_opts = ToolBoxFeatureMagicTypeOpts(
+        tool_box_feature_magic_type_opts = ToolBoxFeatureMagicTypeOpts(
                 type_=["stack", "tiled"],
                 )
-        self._tool_box_feature_opts = ToolBoxFeatureOpts(
-                magic_type=self._tool_box_feature_magic_type_opts,
+        tool_box_feature_opts = ToolBoxFeatureOpts(
+                magic_type=tool_box_feature_magic_type_opts,
                 data_view=ToolBoxFeatureDataViewOpts(is_show=False),
                 )
 
-    def set_title(self, title: str):
-        self.chart.set_global_opts(title_opts=TitleOpts(title=title))
-
-    def set_subtitle(self, subtitle: str):
-        self.chart.set_global_opts(title_opts=TitleOpts(subtitle=subtitle))
-
-    def set_data(self, data: List[Tuple[str, List[int]]], xaxis_labels: List[Union[date, str]] = None):
-        self._data = data
-
+        # # 设置 x 轴标签(默认是时间)
         if xaxis_labels:
             self.chart.add_xaxis(xaxis_labels)
         else:
@@ -40,7 +36,7 @@ class LineChart(PyEChartsBase):
             x_data = [date.today() - timedelta(days=max_length - i) for i in range(max_length)]
             self.chart.add_xaxis(x_data)
 
-        for name, values in self._data:
+        for name, values in data:
             self.chart.add_yaxis(series_name=name,
                                  y_axis=values,
                                  is_smooth=True,
@@ -58,19 +54,16 @@ class LineChart(PyEChartsBase):
                                  )
 
         self.chart.set_global_opts(
-                title_opts=TitleOpts(title="Line-基本示例", subtitle="我是副标题"),
+                title_opts=TitleOpts(title=chart_title, subtitle=chart_subtitle),
                 xaxis_opts=AxisOpts(axislabel_opts=LabelOpts(rotate=-15), name="日期"),
                 datazoom_opts=[DataZoomOpts(), DataZoomOpts(type_="inside")],
                 yaxis_opts=AxisOpts(axislabel_opts=LabelOpts(formatter="{value} 件"), name="数量"),
-                toolbox_opts=ToolboxOpts(feature=self._tool_box_feature_opts),
+                toolbox_opts=ToolboxOpts(feature=tool_box_feature_opts),
                 )
 
         self.chart.set_series_opts(
                 label_opts=LabelOpts(is_show=True),
                 )
-
-    def set_xaxis_label(self, labels: List[str]):
-        self.chart.add_xaxis(labels)
 
     def get_chart(self) -> Line:
         return self.chart
@@ -83,11 +76,7 @@ if __name__ == '__main__':
 
     app = QApplication([])
     web = QWebEngineView()
-    l = LineChart()
-    l.set_title("Line-基本示例")
-    l.set_subtitle("我是副标题")
-    l.set_data([("A", [randint(0, 100) for _ in range(50)]), ("B", [randint(0, 100) for _ in range(100)])])
-    # l.set_title('我是设置之后的标题')
+    l = LineChart([("A", [randint(0, 100) for _ in range(50)]), ("B", [randint(0, 100) for _ in range(100)])])
     web.setHtml(l.get_chart().render_embed())
     web.resize(800, 600)
     web.show()
