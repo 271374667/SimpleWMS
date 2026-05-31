@@ -55,40 +55,41 @@ class BatchConverter(Converter):
 class WaveConverter(Converter):
     @staticmethod
     def convert_wave_serial_number_to_datetime(wave_serial_number: str) -> datetime:
-        """将波次序号转换为时间"""
+        """将波次序号转换为时间（支持 9 位旧格式和 11 位新格式）"""
         year = int(wave_serial_number[:4])
         month = int(wave_serial_number[4:6])
-        # 因为波次的时间是以月为单位的，所以日期部分是未知的，这里默认为1号
-        return datetime(year=year, month=month, day=1)
+        if len(wave_serial_number) >= 11:
+            day = int(wave_serial_number[6:8])
+        else:
+            day = 1  # 旧 9 位格式不含日，默认取 1
+        return datetime(year=year, month=month, day=day)
 
     @staticmethod
     def convert_wave_serial_number_to_wave_name(wave_serial_number: str) -> str:
         """将波次序号转换为波次名称"""
-        batch_number = int(wave_serial_number[-3:])
-        return BatchConverter.convert_batch_serial_number_to_datetime(
-            wave_serial_number
-        ).strftime(f"%Y年%m月第{batch_number:03d}波")
+        wave_number = int(wave_serial_number[-3:])
+        dt = WaveConverter.convert_wave_serial_number_to_datetime(wave_serial_number)
+        return dt.strftime(f"%Y年%m月%d日第{wave_number:03d}波")
 
     @staticmethod
     def convert_wave_name_to_wave_serial_number(wave_name: str) -> str:
         """将波次名称转换为波次序号"""
-        # 根据正则表达式匹配出年月,以及批次序号
-        pattern = re.compile(r"(\d{4})年(\d{2})月第(\d{3})波")
+        pattern = re.compile(r"(\d{4})年(\d{2})月(\d{2})日第(\d{3})波")
         result = pattern.findall(wave_name)
         if not result:
-            raise ValueError("The input is not a valid batch name.")
-        year, month, batch_number = result[0]
-        return f"{year}{int(month):02d}{int(batch_number):03d}"
+            raise ValueError("The input is not a valid wave name.")
+        year, month, day, wave_number = result[0]
+        return f"{year}{int(month):02d}{int(day):02d}{int(wave_number):03d}"
 
     @staticmethod
     def convert_int_to_wave_serial_number(wave_number: int) -> str:
-        """将波次数字转换为当天的波次编号"""
+        """将波次数字转换为当天的波次编号（YYYYMMDDNNN）"""
         today = datetime.today()
-        return f"{today.year}{today.month:02d}{wave_number:03d}"
+        return f"{today.year}{today.month:02d}{today.day:02d}{wave_number:03d}"
 
     @staticmethod
     def convert_wave_serial_number_to_int(wave_serial_number: str) -> int:
-        """将波次序号转换为波次数字"""
+        """将波次序号转换为波次数字（取末尾 3 位序号）"""
         return int(wave_serial_number[-3:])
 
 
@@ -104,7 +105,7 @@ class EAN13Converter(Converter):
     def convert_ean13_to_length12str(ean13: str) -> str:
         """将EAN13条形码转换为12位数字字符串"""
         if len(ean13) != 13:
-            raise ValueError("The length of the input must be 13.")
+            raise ValueError(f"The length of the input must be 13.Current are {ean13}")
         # Remove the check digit
         return ean13[:-1]
 
@@ -120,7 +121,15 @@ class EAN13Converter(Converter):
 
 
 if __name__ == "__main__":
+    print()
     # print(convert_batch_serial_number_to_datetime('202401001'))
     # print(BatchConverter.convert_batch_name_to_batch_serial_number('2024年01月第040批'))
     # print(EAN13Converter.convert_id_to_ean13(7))
-    print(WaveConverter.convert_int_to_wave_serial_number(1))
+    # print(WaveConverter.convert_int_to_wave_serial_number(1))
+    # print(EAN13Converter.convert_ean13_to_id('0000000114059'))
+    # print(EAN13Converter.convert_ean13_to_id('0000001195842'))
+    print(EAN13Converter.convert_id_to_ean13(11955))
+    print(EAN13Converter.convert_id_to_ean13(11956))
+    print(EAN13Converter.convert_id_to_ean13(11957))
+    print(EAN13Converter.convert_id_to_ean13(11958))
+    print(EAN13Converter.convert_id_to_ean13(11954))

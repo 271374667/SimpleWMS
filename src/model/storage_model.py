@@ -26,7 +26,7 @@ class StorageModel:
             "storage_time": data.batch.created_time,
             "return_times": int(data.return_times),
             "batch_serial_number": data.batch.batch_serial_number,
-            "wave_serial_number": data.wave.wave_serial_number,
+            "wave_serial_number": data.wave.wave_serial_number if data.wave else "",
             "ean13": convert.EAN13Converter.convert_id_to_ean13(data.id),
         }
         return row

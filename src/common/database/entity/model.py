@@ -42,9 +42,10 @@ class Wave(Base):
     __tablename__ = "wave"
 
     # wave_number 是波次号，每个波次号对应一个波次，波次号是唯一的
-    # 比如2024年1月1日的第一波货物，波次号就是20240101001
-    # 后面的 001 是波次号的序号，每个波次号的序号都是从 001 开始递增的,最大为 999
-    wave_serial_number: Mapped[str] = mapped_column(String(9), nullable=False, index=True)
+    # 格式：年(4位) + 月(2位) + 日(2位) + 序号(3位)，共 11 位
+    # 例：2024年1月1日的第一波货物，波次号为 20240101001
+    # 序号当天从 001 起递增，最大为 999
+    wave_serial_number: Mapped[str] = mapped_column(String(11), nullable=False, index=True)
     wave_name: Mapped[str] = mapped_column(String(16), nullable=False)
     created_time: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.now

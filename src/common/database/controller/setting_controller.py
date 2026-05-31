@@ -1,4 +1,5 @@
 from typing import List
+from datetime import datetime
 
 from src.common.database.entity.model import Batch, Inventory, Wave
 from src.common.database.service.add_model_service import AddModelService
@@ -60,7 +61,7 @@ class SettingController(QObject):
                 id=item["batch_id"],
                 batch_name=item["batch_name"],
                 batch_serial_number=item["batch_serial_number"],
-                created_time=item["batch_created_time"],
+                created_time=datetime.strptime(item["batch_created_time"], '%Y/%m/%d %H:%M:%S'),
                 is_active=item["is_batch_active"],
             )
 
@@ -82,7 +83,7 @@ class SettingController(QObject):
                     id=item["wave_id"],
                     wave_name=item["wave_name"],
                     wave_serial_number=item["wave_serial_number"],
-                    created_time=item["wave_created_time"],
+                    created_time=datetime.strptime(item["wave_created_time"], '%Y/%m/%d %H:%M:%S'),
                     is_active=item["is_wave_active"],
                 )
 
@@ -92,7 +93,8 @@ class SettingController(QObject):
                 inventory.wave = wave_cache[item["wave_serial_number"]]
             inventory.batch = batch_cache[item["batch_serial_number"]]
             inventory_cache.append(inventory)
-            self._add_model_service.add_many_records(inventory_cache)
+
+        self._add_model_service.add_many_records(inventory_cache)
 
     def clear_database(self) -> None:
         self._clear_service.clear_all()
