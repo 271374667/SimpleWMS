@@ -84,36 +84,34 @@ class GetAttributeService:
         return f"{year}{month:02d}{lastest_batch_int + 1:03d}"
 
     def get_latest_wave_serial_number(self) -> str:
-        """获取最新的批次,如果不存在会自动生成一个"""
+        """获取最新的波次序号，如果今天不存在则自动生成一个（格式：YYYYMMDDNNN，11位）"""
         today = date.today()
         year = today.year
         month = today.month
+        day = today.day
 
-        # 如果本月没有任何批次,那么就自动生成一个
-        waves_this_month = self.get_all_wave_serial_number_this_month()
-        if not waves_this_month:
-            loguru.logger.debug(
-                f"本月没有任何批次,自动生成一个批次号{year}{month:02d}001"
-            )
-            return f"{year}{month:02d}001"
-
-        latest_wave_query = self._get_model_service.get_all_wave().order_by(
-            model.Wave.id.desc()
+        latest_wave = (
+            self._get_model_service.get_all_wave()
+            .order_by(model.Wave.id.desc())
+            .first()
         )
-        latest_wave = latest_wave_query.first()
-        # 如果最新批次存在而且是今天的批次,那么就返回最新批次
-        if latest_wave.created_time.day == today.day:
+
+        if latest_wave is None:
+            new_serial = f"{year}{month:02d}{day:02d}001"
+            loguru.logger.debug(f"暂无任何波次，自动生成首个波次号 {new_serial}")
+            return new_serial
+
+        lt = latest_wave.created_time
+        if lt.year == year and lt.month == month and lt.day == day:
             loguru.logger.debug(
-                f"今天已经有一个批次了,批次号为{latest_wave.wave_serial_number}"
+                f"今天已有波次，复用波次号 {latest_wave.wave_serial_number}"
             )
             return latest_wave.wave_serial_number
 
-        # 如果最新批次不是今天的批次,那么就在最新批次的基础上+1
-        latest_wave_serial_number = latest_wave.wave_serial_number
-        lastest_wave_int = serial_number.parser_serial_number_to_int(
-            latest_wave_serial_number
-        )
-        return f"{year}{month:02d}{lastest_wave_int + 1:03d}"
+        # 今天尚无波次，为今天重新从 001 开始
+        new_serial = f"{year}{month:02d}{day:02d}001"
+        loguru.logger.debug(f"今天尚无波次，自动生成波次号 {new_serial}")
+        return new_serial
 
     # 分组获取
     def get_sold_inventory_and_count_group_by_batch_brand_name(

@@ -9,7 +9,7 @@ from src.presenter import (
     retrieval_presenter,
     setting_presenter,
     storage_presenter,
-    )
+)
 from src.view.main_view import MainView
 from src.view.other_permission_users_gui.modify_view import ModifyView
 from src.view.other_permission_users_gui.viewer_view import ViewerView
@@ -36,28 +36,29 @@ class MainPresenter(QObject):
         self._chart_presenter = chart_presenter.ChartPresenter()
 
         self._splash_view.show_message("正在加载主窗口...(7/8)")
-        if account_permission == AccountPermissionEnum.Admin:
-            self._view = MainView(
-                home_view=self._home_presenter.get_view(),
-                storage_view=self._storage_presenter.get_view(),
-                retrieval_view=self._retrieval_presenter.get_view(),
-                database_view=self._database_presenter.get_view(),
-                chart_view=self._chart_presenter.get_view(),
-                setting_view=self._setting_presenter.get_view(),
-            )
-        elif account_permission == AccountPermissionEnum.Viewer:
-            self._view = ViewerView(
-                home_view=self._home_presenter.get_view(),
-                database_view=self._database_presenter.get_view(),
-                chart_view=self._chart_presenter.get_view(),
-            )
-        elif account_permission == AccountPermissionEnum.Worker:
-            self._view = ModifyView(
-                storage_view=self._storage_presenter.get_view(),
-                retrieval_view=self._retrieval_presenter.get_view(),
-            )
-        else:
-            raise ValueError("Unknown account permission")
+        match account_permission:
+            case AccountPermissionEnum.Admin:
+                self._view = MainView(
+                    home_view=self._home_presenter.get_view(),
+                    storage_view=self._storage_presenter.get_view(),
+                    retrieval_view=self._retrieval_presenter.get_view(),
+                    database_view=self._database_presenter.get_view(),
+                    chart_view=self._chart_presenter.get_view(),
+                    setting_view=self._setting_presenter.get_view(),
+                )
+            case AccountPermissionEnum.Viewer:
+                self._view = ViewerView(
+                    home_view=self._home_presenter.get_view(),
+                    database_view=self._database_presenter.get_view(),
+                    chart_view=self._chart_presenter.get_view(),
+                )
+            case AccountPermissionEnum.Worker:
+                self._view = ModifyView(
+                    storage_view=self._storage_presenter.get_view(),
+                    retrieval_view=self._retrieval_presenter.get_view(),
+                )
+            case _:
+                raise ValueError(f"错误的权限组:没有找到对应的权限组{account_permission}")
 
         self._splash_view.show_message("正在初始化主模型...(8/8)")
         self._model = MainModel()

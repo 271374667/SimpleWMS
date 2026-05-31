@@ -73,7 +73,7 @@ class AddModelService:
         id: Optional[int] = None,
         is_active: Optional[int] = True,
     ) -> model.Batch:
-        if id is not None:
+        if id is None:
             batch_sqlalchemy_model = model.Batch(
                 batch_serial_number=batch_serial_number,
                 batch_name=batch_name,
@@ -97,7 +97,7 @@ class AddModelService:
         id: Optional[int] = None,
         is_active: Optional[int] = True,
     ) -> model.Wave:
-        if id is not None:
+        if id is None:
             wave_sqlalchemy_model = model.Wave(
                 wave_serial_number=wave_serial_number,
                 wave_name=wave_name,

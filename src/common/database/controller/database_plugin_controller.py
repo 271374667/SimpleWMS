@@ -118,7 +118,7 @@ class DatabasePluginController:
             model.Inventory.id,
             model.Inventory.item_name,
             model.Inventory.brand,
-            model.Inventory.batch_id,
+            model.Batch.batch_serial_number,
             model.Batch.created_time,
             model.Inventory.return_times,
         )
@@ -139,7 +139,7 @@ class DatabasePluginController:
                 批次编号=row[3],
                 入库时间=row[4],
                 退货次数=row[5],
-                Ean13码=convert.EAN13Converter.convert_id_to_ean13(row[3]),
+                Ean13码=convert.EAN13Converter.convert_id_to_ean13(row[0]),
             )
             for row in data
         )

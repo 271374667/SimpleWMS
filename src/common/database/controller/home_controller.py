@@ -137,9 +137,9 @@ class HomeController:
                     model.Wave.created_time,
                     func.count(1),
                 )
+                .join(model.Inventory)
                 .where(model.Wave.created_time >= month_begin)
                 .where(model.Inventory.is_sold == 1)
-                .join(model.Inventory, isouter=True)
                 .group_by(model.Inventory.wave_id)
             )
             .order_by(model.Wave.created_time.desc())

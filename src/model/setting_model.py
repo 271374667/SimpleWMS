@@ -62,10 +62,12 @@ class SettingModel:
         # TODO: 当前的数据库非常耗时,需要优化
         result = pd.read_excel(file_path)
         loguru.logger.debug(f"一共有{len(result)}条数据")
-        # 将所有的ean13从id转换成ean13
-        result["ean13"] = result["ean13"].apply(
-            convert.EAN13Converter.convert_id_to_ean13
-        )
+        # 将所有的ean13从数字转换成字符串,同时使用zfill来补全到13位
+        result["ean13"] = result["ean13"].apply(lambda x: str(x).zfill(13))
+        
+        # result["ean13"] = result["ean13"].apply(
+        #     convert.EAN13Converter.convert_id_to_ean13
+        # )
 
         data: List[AllInventoryDict] = result.to_dict(orient="records")
         # 把所有的nan转换成None,同时把timestamp转换成datetime
