@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import List
 
 import loguru
-import pandas as pd
+import polars as pl
 from PySide6.QtCore import Signal
 
 from src.common.database.controller.setting_controller import SettingController
@@ -48,10 +48,10 @@ class SettingModel:
         """导出数据库"""
         data = self._setting_controller.export_database()
 
-        df = pd.DataFrame(data)
-        loguru.logger.debug(f"一共有{len(df)}条数据")
+        df = pl.DataFrame(data)
+        loguru.logger.debug(f"一共有{df.height}条数据")
 
-        df.to_excel(file_path, index=False)
+        df.write_excel(file_path)
         loguru.logger.debug(f"导出数据库到{file_path}完成")
 
         # 打开保存的文件夹
@@ -60,23 +60,15 @@ class SettingModel:
     def import_database(self, file_path: Path) -> None:
         """导入数据库"""
         # TODO: 当前的数据库非常耗时,需要优化
-        result = pd.read_excel(file_path)
-        loguru.logger.debug(f"一共有{len(result)}条数据")
+        result = pl.read_excel(file_path)
+        loguru.logger.debug(f"一共有{result.height}条数据")
         # 将所有的ean13从数字转换成字符串,同时使用zfill来补全到13位
-        result["ean13"] = result["ean13"].apply(lambda x: str(x).zfill(13))
-        
-        # result["ean13"] = result["ean13"].apply(
-        #     convert.EAN13Converter.convert_id_to_ean13
-        # )
+        result = result.with_columns(
+            pl.col("ean13").cast(pl.Utf8).str.zfill(13)
+        )
 
-        data: List[AllInventoryDict] = result.to_dict(orient="records")
-        # 把所有的nan转换成None,同时把timestamp转换成datetime
-        for item in data:
-            for key, value in item.items():
-                if pd.isna(value):
-                    item[key] = None
-                elif isinstance(value, pd.Timestamp):
-                    item[key] = value.to_pydatetime()
+        # polars to_dicts() 返回的值中：空值为 None，datetime 列已为 Python datetime
+        data: List[AllInventoryDict] = result.to_dicts()
 
         self._setting_controller.import_database(data)
         loguru.logger.debug("导入数据库完成")

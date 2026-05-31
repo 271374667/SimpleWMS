@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 import loguru
-import pandas as pd
+import polars as pl
 
 from src.common.database.controller.storage_controller import StorageController
 from src.common.database.utils import convert
@@ -76,10 +76,10 @@ class StorageModel:
         dict_list = [asdict(item) for item in new_data]
 
         # 创建一个DataFrame
-        df = pd.DataFrame(dict_list)
+        df = pl.DataFrame(dict_list)
 
         # 重新排序列以匹配所需的顺序
-        df = df[
+        df = df.select(
             [
                 "item_id",
                 "item_name",
@@ -89,28 +89,31 @@ class StorageModel:
                 "batch_serial_number",
                 "created_time",
             ]
-        ]
+        )
 
         # 对其中的item_id列全部调用函数转换成EAN13
-        df["item_id"] = df["item_id"].apply(convert.EAN13Converter.convert_id_to_ean13)
+        df = df.with_columns(
+            pl.col("item_id").map_elements(
+                convert.EAN13Converter.convert_id_to_ean13, return_dtype=pl.Utf8
+            )
+        )
 
         # 重命名列以匹配所需的标题
-        df.columns = [
-            "EAN13",
-            "名称",
-            "品牌",
-            "价格",
-            "批次名",
-            "批次序号",
-            "批次创建时间",
-        ]
+        df = df.rename(
+            dict(
+                zip(
+                    df.columns,
+                    ["EAN13", "名称", "品牌", "价格", "批次名", "批次序号", "批次创建时间"],
+                )
+            )
+        )
 
         # 将DataFrame导出为Excel文件
         save_dir = Path(cfg.get(cfg.storage_path))
         EXCEL_FILE = (
             save_dir / f'入库信息{datetime.now().strftime("%Y-%m-%d-%H-%M-%S")}.xlsx'
         )
-        df.to_excel(EXCEL_FILE, index=False)
+        df.write_excel(EXCEL_FILE)
         loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
         loguru.logger.debug(f"本次导出了{len(dict_list)}条数据到Excel文件")
         os.startfile(save_dir)
@@ -120,26 +123,24 @@ class StorageModel:
         for each in data:
             self._db_controller.set_inventory_return_times_and_is_sold(each["ean13"])
 
-        # 使用 pandas 导出 xlsx
+        # 使用 polars 导出 xlsx
         # 创建一个DataFrame
-        df = pd.DataFrame(data)
+        df = pl.DataFrame(data)
         # 重命名列以匹配所需的标题
-        df.columns = [
-            "名称",
-            "品牌",
-            "价格",
-            "入库时间",
-            "退货次数",
-            "批次序号",
-            "波次序号",
-            "EAN13",
-        ]
+        df = df.rename(
+            dict(
+                zip(
+                    df.columns,
+                    ["名称", "品牌", "价格", "入库时间", "退货次数", "批次序号", "波次序号", "EAN13"],
+                )
+            )
+        )
         # 将DataFrame导出为Excel文件
         save_dir = Path(cfg.get(cfg.storage_path))
         EXCEL_FILE = (
             save_dir / f'退货信息{datetime.now().strftime("%Y-%m-%d-%H-%M-%S")}.xlsx'
         )
-        df.to_excel(EXCEL_FILE, index=False)
+        df.write_excel(EXCEL_FILE)
         loguru.logger.debug(f"导出退货数据到Excel文件:{EXCEL_FILE}")
         loguru.logger.debug(f"本次导出了{len(data)}条数据到Excel文件")
         os.startfile(save_dir)

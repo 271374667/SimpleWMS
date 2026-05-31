@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 from typing import Union
 
-import pandas as pd
+import polars as pl
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QTableWidgetItem
 from qfluentwidgets.components import TableWidget
@@ -69,10 +69,9 @@ class TableHandler(QObject):
     def export_data(self, file_path: Union[Path, str]) -> None:
         """导出表格数据"""
         data = self.get_data()
-        df = pd.DataFrame(data)
-        # 重新设置列名
-        df.columns = self.show_headers
-        df.to_excel(file_path, index=False)
+        df = pl.DataFrame(data)
+        df = df.rename(dict(zip(df.columns, self.show_headers)))
+        df.write_excel(file_path)
 
     def get_last_row_index(self) -> int:
         """获取最后一行的索引, 如果有空值那么直接返回上一行的索引"""
