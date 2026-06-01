@@ -11,13 +11,18 @@ from src.view.splash_view import SplashView
 
 @loguru.logger.catch(reraise=True)
 def main():
+    # 保存强引用，防止 main_presenter 在 start() 返回后被 Python GC 回收
+    # （GC 回收会导致 HomePresenter 等也被回收，信号连接全部断开）
+    _main_presenter = None
+
     def start(permission: AccountPermissionEnum):
+        nonlocal _main_presenter
         splash_view = SplashView()
         splash_view.show()
         splash_view.show_message("正在加载程序...")
 
-        main_presenter = MainPresenter(permission)
-        main_window = main_presenter.get_view()
+        _main_presenter = MainPresenter(permission)
+        main_window = _main_presenter.get_view()
         main_window.show()
 
         splash_view.finish(main_window)
@@ -26,7 +31,6 @@ def main():
         # 将主窗口放到最前面
         main_window.raise_()
         loguru.logger.success("SimpleWMS 启动!")
-        loguru.logger.success("SimpleWMS 已退出!")
 
     # 这里是使用了一个双重启动的方式，第一次启动是pyinstaller启动的，第二次启动是我们自己启动的
     # 因为解压也需要时间
@@ -43,6 +47,7 @@ def main():
         login_view = login_presenter.get_view()
         login_view.show()
     app.exec()
+    loguru.logger.success("SimpleWMS 已退出!")
 
 
 if __name__ == "__main__":

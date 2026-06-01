@@ -76,8 +76,8 @@ class CardFlyoutTableView(QWidget):
             target=self.parent_widget,
             view=self.get_view(),
             duration=30000,
-            tailPosition=TeachingTipTailPosition.BOTTOM,
-            parent=self.parent_window,
+            tailPosition=TeachingTipTailPosition.TOP,
+            parent=self.parent_window.window(),
         )
 
         self.flyout_view.closed.connect(self.flyout_window.close)
