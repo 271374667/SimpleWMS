@@ -4,6 +4,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from PySide6.QtGui import QImage
 
+from src.core.constant import REGULAR_FONT
+
 
 def cv2AddChineseText(img, text, position, textColor=(0, 0, 0), textSize=23):
     """给图片添加中文文字"""
@@ -11,11 +13,8 @@ def cv2AddChineseText(img, text, position, textColor=(0, 0, 0), textSize=23):
         img = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
     # 创建一个可以在给定图像上绘图的对象
     draw = ImageDraw.Draw(img)
-    # 字体的格式
-    # fontStyle = ImageFont.truetype(
-    #     cfg.get('font', 'font_path'), textSize, encoding="utf-8")
     fontStyle = ImageFont.truetype(
-        r"E:\load\python\Project\SimpleWMS\assets\fonts\Alibaba-PuHuiTi-Regular.ttf",
+        str(REGULAR_FONT),
         textSize,
         encoding="utf-8",
     )

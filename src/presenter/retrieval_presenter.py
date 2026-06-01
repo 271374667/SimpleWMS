@@ -65,7 +65,16 @@ class RetrievalPresenter:
             self._append_output_textedit(input_text, "失败")
             return
 
-        # 检测是否是真实的EAN13
+        # EAN13 严格校验：必须恰好 13 位
+        if len(input_text) != 13:
+            ui.show_warning_infobar(
+                title="EAN13长度错误",
+                content=f"EAN13必须为13位数字，当前输入为{len(input_text)}位：{input_text}",
+            )
+            self._append_output_textedit(input_text, "失败")
+            return
+
+        # 检测是否是真实的EAN13（校验位验证）
         if not self.get_model().is_real_ean13(input_text):
             ui.show_warning_infobar(
                 title="不是正确的EAN13",

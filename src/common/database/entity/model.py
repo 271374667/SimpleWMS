@@ -28,7 +28,7 @@ class Batch(Base):
     # wave_serial_number 是批次号，每个批次号对应一个批次，批次号是唯一的
     # 比如2024年1月的第一批货物，批次号就是202401001
     # 后面的 001 是批次号的序号，每个批次号的序号都是从 001 开始递增的,最大为 999
-    batch_serial_number: Mapped[str] = mapped_column(String(9), nullable=False, index=True)
+    batch_serial_number: Mapped[str] = mapped_column(String(9), nullable=False, unique=True, index=True)
     batch_name: Mapped[str] = mapped_column(String(16), nullable=False)
     created_time: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.now
@@ -45,7 +45,7 @@ class Wave(Base):
     # 格式：年(4位) + 月(2位) + 日(2位) + 序号(3位)，共 11 位
     # 例：2024年1月1日的第一波货物，波次号为 20240101001
     # 序号当天从 001 起递增，最大为 999
-    wave_serial_number: Mapped[str] = mapped_column(String(11), nullable=False, index=True)
+    wave_serial_number: Mapped[str] = mapped_column(String(11), nullable=False, unique=True, index=True)
     wave_name: Mapped[str] = mapped_column(String(16), nullable=False)
     created_time: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=datetime.now
@@ -69,7 +69,7 @@ class Inventory(Base):
     wave_id: Mapped[int] = mapped_column(Integer, ForeignKey("wave.id"), nullable=True)
 
     # 使用 backref 参数可以在 Batch 类中通过 batch.inventory 访问到 Inventory 类
-    batch: Mapped[Batch] = relationship("Batch", backref="inventory")
+    batch: Mapped[Batch] = relationship("Batch", backref="inventory", cascade="all, delete-orphan", single_parent=True)
     wave: Mapped[Wave] = relationship("Wave", backref="inventory")
 
     def __repr__(self) -> str:

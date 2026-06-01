@@ -1,2 +1,0 @@
-class WarnModel:
-    pass
