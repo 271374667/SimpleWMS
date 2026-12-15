@@ -1,0 +1,98 @@
+"""HomePresenter 测试：12 张卡片、刷新与浮窗生命周期。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from src.presenter import home_presenter as hp_module
+from src.presenter.home_presenter import HomePresenter
+from tests.presenters.helpers import MessageRecorder
+
+
+@pytest.fixture
+def home_presenter(qapp, inventory_factory, wave_factory, batch_factory, monkeypatch):
+    """构造主页数据与 presenter，并替换浮窗显示避免真实窗口干扰。"""
+
+    def fake_show(self):
+        self.flyout_view = self.get_view()
+
+    monkeypatch.setattr(hp_module.CardFlyoutTableView, "show_flyout", fake_show)
+    now = datetime.now()
+    batch = batch_factory("202612001", created_time=now)
+    wave = wave_factory("20261215001", created_time=now)
+    inventory_factory(item_name="衣", brand="牌", price=10.0, batch=batch, is_sold=0)
+    inventory_factory(
+        item_name="衣", brand="牌", price=20.0, batch=batch, is_sold=1, wave=wave
+    )
+    presenter = HomePresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+class TestHomePresenter:
+    def test_initial_labels_loaded(self, home_presenter):
+        presenter, _ = home_presenter
+        view = presenter.get_view()
+        model = presenter.get_model()
+        assert view.get_current_batch_label().text() == model.get_current_batch_name()
+        assert view.get_current_wave_label().text() == model.get_current_wave_name()
+        assert view.get_current_item_quantity_label().text() == str(
+            model.get_current_item_quantity()
+        )
+        assert view.get_all_batch_label().text() == str(model.get_all_batch_number())
+
+    def test_refresh_button_updates_labels_and_tips(self, home_presenter):
+        presenter, rec = home_presenter
+        view = presenter.get_view()
+        view.get_all_batch_label().setText("stale")
+        view.get_flush_tool_button().click()
+        assert view.get_all_batch_label().text() == str(
+            presenter.get_model().get_all_batch_number()
+        )
+        assert rec.has_infobar("success", "刷新成功", "所有的数据都已经刷新成功了哦~")
+
+    @pytest.mark.parametrize(
+        ("card_getter", "expected_title"),
+        [
+            ("get_current_batch_card", "本月批次数据速览"),
+            ("get_all_batch_card", "全部批次数据速览"),
+            ("get_current_wave_card", "本月波次数据速览"),
+            ("get_all_wave_card", "全部波次数据速览"),
+            ("get_current_item_quantity_card", "本月商品数量速览"),
+            ("get_all_item_quantity_card", "全部商品数量速览"),
+            ("get_current_money_card", "本月商品金额速览"),
+            ("get_all_money_card", "全部商品金额速览"),
+            ("get_current_storage_card", "本月商品入库信息速览"),
+            ("get_all_storage_card", "全部商品入库信息速览"),
+            ("get_current_retrieval_card", "本月商品出库信息速览"),
+            ("get_all_retrieval_card", "全部商品出库信息速览"),
+        ],
+    )
+    def test_card_click_builds_flyout_and_cleans_on_close(
+        self, home_presenter, card_getter, expected_title
+    ):
+        presenter, _ = home_presenter
+        view = presenter.get_view()
+        card = getattr(view, card_getter)()
+        card.clicked.emit()
+        assert len(presenter._active_flyouts) == 1
+        flyout = presenter._active_flyouts[0]
+        assert flyout.title == expected_title
+        assert flyout.table.columnCount() == 3
+        assert flyout.table.rowCount() >= 1
+        # 关闭浮窗后从活跃列表移除
+        flyout.flyout_view.closed.emit()
+        assert presenter._active_flyouts == []
+
+    def test_cleanup_nonexistent_flyout_ignored(self, home_presenter):
+        presenter, _ = home_presenter
+        presenter._cleanup_flyout(object())
+        assert presenter._active_flyouts == []
+
+    def test_getters(self, home_presenter):
+        presenter, _ = home_presenter
+        assert presenter.get_view() is not None
+        assert presenter.get_model() is not None

@@ -1,0 +1,110 @@
+"""StorageView、RetrievalView、HomeView 测试。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from src.view.home_view import HomeView
+from src.view.retrieval_view import RetrievalView
+from src.view.storage_view import StorageView
+
+
+class TestStorageView:
+    def test_getters_and_initial_visibility(self, qapp):
+        view = StorageView()
+        assert view.get_clothes_name_lineedit().isClearButtonEnabled()
+        assert view.get_brand_lineedit().isClearButtonEnabled()
+        assert view.get_price_doublespinbox() is not None
+        assert view.get_batch_spinbox() is not None
+        assert view.get_print_number_spinbox() is not None
+        assert view.get_auto_switch_button() is not None
+        assert view.get_return_switch_button() is not None
+        assert view.get_return_pushbutton() is not None
+        assert view.get_return_lineedit() is not None
+        assert view.get_confirm_button() is not None
+        assert view.get_clear_table_button() is not None
+        assert view.get_save_table_button() is not None
+        assert view.get_delete_current_row_button() is not None
+        assert view.get_table_widget() is not None
+        assert view.get_display_lcd() is not None
+        assert view.get_return_lineedit().isHidden() is True
+        assert view.get_return_pushbutton().isHidden() is True
+
+
+class TestRetrievalView:
+    def test_getters_and_legacy_table_methods(self, qapp):
+        view = RetrievalView()
+        assert view.get_is_repeat_switch_button() is not None
+        assert view.get_wave_spinbox() is not None
+        assert view.get_input_lineedit().isClearButtonEnabled()
+        assert view.get_confirm_input_button() is not None
+        assert view.get_output_textedit() is not None
+        assert view.get_delete_current_row_button() is not None
+        assert view.get_clear_table_button() is not None
+        assert view.get_output_table_button() is not None
+        assert view.get_display_lcd() is not None
+        assert view.get_table_widget().rowCount() == 18
+        assert view.get_table_widget().columnCount() == 6
+        assert view.get_auto_wave_switch_button() is not None
+
+        # 空表格 get_data 返回空
+        assert view.get_data() == []
+        # 添加两行到前两个空位
+        view.add_table_row(
+            "衣", "牌", 10.5, "波次A", datetime(2024, 1, 1, 12, 0), "0000000000017"
+        )
+        view.add_table_row(
+            "裤", "牌", 20.0, "波次B", datetime(2024, 1, 2, 12, 30), "0000000000024"
+        )
+        assert not view.is_row_empty(0)
+        assert not view.is_row_empty(1)
+        assert view.is_row_empty(2)
+        assert view.get_row_values(0) == [
+            "衣",
+            "牌",
+            "10.5",
+            "波次A",
+            "2024-01-01 12:00",
+            "0000000000017",
+        ]
+        data = view.get_data()
+        assert data == [
+            ("衣", "牌", 10.5, "波次A", "2024-01-01 12:00", "0000000000017"),
+            ("裤", "牌", 20.0, "波次B", "2024-01-02 12:30", "0000000000024"),
+        ]
+        # 完全空行被 get_data 跳过（现有实现不会跳过部分空行）
+        assert view.is_row_empty(2) is True
+        assert len(view.get_data()) == 2
+
+
+class TestHomeView:
+    def test_all_card_and_label_getters(self, qapp):
+        view = HomeView()
+        for getter in [
+            "get_current_batch_card",
+            "get_current_batch_label",
+            "get_all_batch_card",
+            "get_all_batch_label",
+            "get_current_wave_card",
+            "get_current_wave_label",
+            "get_all_wave_card",
+            "get_all_wave_label",
+            "get_current_item_quantity_card",
+            "get_current_item_quantity_label",
+            "get_all_item_quantity_card",
+            "get_all_item_quantity_label",
+            "get_current_money_card",
+            "get_current_money_label",
+            "get_all_money_card",
+            "get_all_money_label",
+            "get_current_storage_card",
+            "get_current_storage_label",
+            "get_all_storage_card",
+            "get_all_storage_label",
+            "get_current_retrieval_card",
+            "get_current_retrieval_label",
+            "get_all_retrieval_card",
+            "get_all_retrieval_label",
+            "get_flush_tool_button",
+        ]:
+            assert getattr(view, getter)() is not None
