@@ -1,0 +1,221 @@
+"""DatabasePresenter 测试：插件切换、查询分页、刷新与表格导出。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import openpyxl
+import pytest
+
+from src.core.wms_dataclass import BasicSearchDataclass
+from src.presenter import database_presenter as dp
+from src.presenter.database_presenter import DatabasePresenter
+from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+
+
+@pytest.fixture
+def database_presenter(qapp, monkeypatch):
+    monkeypatch.setattr(dp, "RunInThread", ImmediateRunInThread)
+    presenter = DatabasePresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+@pytest.fixture
+def seeded_search_data(batch_factory, inventory_factory):
+    from datetime import datetime, timedelta
+
+    old_batch = batch_factory(
+        "202401001", created_time=datetime.now() - timedelta(days=5)
+    )
+    today_batch = batch_factory("202401002", created_time=datetime.now())
+    inv1 = inventory_factory(
+        item_name="衣",
+        brand="牌",
+        price=10.0,
+        batch=old_batch,
+        is_sold=0,
+        return_times=0,
+    )
+    inv2 = inventory_factory(
+        item_name="裤",
+        brand="牌",
+        price=20.0,
+        batch=today_batch,
+        is_sold=1,
+        return_times=2,
+    )
+    inv3 = inventory_factory(
+        item_name="帽",
+        brand="牌",
+        price=30.0,
+        batch=today_batch,
+        is_sold=0,
+        return_times=1,
+    )
+    return inv1, inv2, inv3
+
+
+class TestDatabasePresenterInitAndPlugins:
+    def test_init_plugins_table_and_controls(self, database_presenter):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        assert [combo.itemText(i) for i in range(combo.count())] == [
+            "基础搜索",
+            "滞销商品",
+            "脱销商品",
+            "查看退货",
+        ]
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        assert view.get_description_label().text() == plugin.get_description()
+        layout = view.get_custom_widget().layout()
+        assert layout is not None and layout.count() >= 1
+        table = view.get_table()
+        assert table.get_data() == []
+        assert table.get_table().model().columnCount() == len(
+            BasicSearchDataclass.__annotations__
+        )
+
+    def test_switch_plugins_updates_description_widgets_and_table(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        table = view.get_table()
+        # 初始无数据
+        assert table.get_data() == []
+        for index, name in enumerate(["滞销商品", "脱销商品", "查看退货", "基础搜索"]):
+            combo.setCurrentIndex((index + 1) % 4 if index < 3 else 0)
+            plugin = presenter._database_plugin_manager.get_plugin_by_name(
+                combo.currentText()
+            )
+            assert view.get_description_label().text() == plugin.get_description()
+            assert table.get_data() == []
+            assert table._pagination.isHidden()
+
+    def test_plugin_changed_invalid_plugin_shows_error(
+        self, database_presenter, monkeypatch
+    ):
+        presenter, rec = database_presenter
+        monkeypatch.setattr(
+            presenter._database_plugin_manager, "get_plugin_by_name", lambda name: None
+        )
+        presenter._plugin_changed()
+        assert rec.has_infobar("error", "插件初始化失败")
+
+    def test_init_plugins_empty_and_invalid_plugin_errors(
+        self, database_presenter, monkeypatch
+    ):
+        presenter, rec = database_presenter
+        manager = presenter._database_plugin_manager
+        monkeypatch.setattr(manager, "get_all_plugins", lambda: {})
+        presenter._init_plugins()
+        assert rec.has_infobar(
+            "error", "插件初始化失败", "插件初始化失败,没有获取到任何插件"
+        )
+
+        plugin = manager.get_plugin_by_name("基础搜索")
+        monkeypatch.setattr(manager, "get_all_plugins", lambda: {"基础搜索": plugin})
+        monkeypatch.setattr(manager, "get_plugin_by_name", lambda name: None)
+        presenter._init_plugins()
+        assert rec.has_infobar("error", "插件初始化失败", "插件基础搜索初始化失败")
+
+    def test_get_current_plugin_invalid_text_returns_none(self, database_presenter):
+        presenter, _ = database_presenter
+        fake_combo = SimpleNamespace(currentText=lambda: "不存在")
+        assert presenter._get_current_plugin(fake_combo) is None
+
+    def test_submit_with_no_plugin_shows_error(self, database_presenter, monkeypatch):
+        presenter, rec = database_presenter
+        monkeypatch.setattr(
+            presenter._database_plugin_manager, "get_plugin_by_name", lambda name: None
+        )
+        presenter._submit()
+        assert rec.has_infobar("error", "插件初始化失败")
+
+
+class TestDatabasePresenterQueryAndExport:
+    def test_submit_all_plugins(self, database_presenter, seeded_search_data):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        table = view.get_table()
+        for index in range(4):
+            combo.setCurrentIndex(index)
+            view.get_submit_button().click()
+            assert len(table.get_data()) > 0, f"插件索引 {index} 没有查询结果"
+        # 切回基础搜索为分页测试做准备
+        combo.setCurrentIndex(0)
+        view.get_submit_button().click()
+        assert len(table.get_data()) == 3
+
+    def test_pagination_and_signal_reconnect(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        combo.setCurrentIndex(0)
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin.per_page_count = 2
+        view.get_submit_button().click()
+        table = view.get_table()
+        assert len(table.get_data()) == 2
+        assert table._pagination.get_total_pages() == 2
+        assert not table._pagination.isHidden()
+
+        # 分页信号 → 插件 set_current_page + presenter._submit
+        table.get_pagination_current_page_signal().emit(2)
+        assert type(plugin).current_page == 2
+        assert len(table.get_data()) == 1
+        assert table.get_data()[0].商品名称 == "帽"
+
+    def test_refresh_action_refreshes_data(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        view.get_refresh_action().trigger()
+        assert rec.has_infobar("success", "刷新成功", "所有的数据已经重新从数据库获取")
+        assert len(view.get_table().get_data()) == 3
+
+    def test_export_action_cancel_and_success(
+        self, database_presenter, seeded_search_data, tmp_path: Path, monkeypatch
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        view.get_refresh_action().trigger()
+        table_data = view.get_table().get_data()
+        assert len(table_data) == 3
+
+        class FakeDialog:
+            result = ("", "")
+
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return FakeDialog.result
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+        # 取消导出
+        view.get_export_action().trigger()
+        assert rec.state_tooltips == []
+
+        target = tmp_path / "table_export.xlsx"
+        FakeDialog.result = (str(target), "Excel Files (*.xlsx)")
+        view.get_export_action().trigger()
+        assert target.exists()
+        rows = list(openpyxl.load_workbook(target).active.iter_rows(values_only=True))
+        assert rows[0] == tuple(BasicSearchDataclass.__annotations__.keys())
+        assert len(rows) == 4
+        assert rec.state_tooltips and rec.finish_tooltips
+        assert rec.finish_tooltips[-1][0] == "成功"
+        assert rec.finish_tooltips[-1][1] == f"数据已经成功导出到{str(target)[0]}"
+
+    def test_getters(self, database_presenter):
+        presenter, _ = database_presenter
+        assert presenter.get_view() is not None
+        assert presenter.get_model() is not None

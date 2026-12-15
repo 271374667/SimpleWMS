@@ -1,0 +1,129 @@
+"""DatabaseView、ChartView、SettingView 与 CardFlyoutTableView 测试。"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from PySide6.QtWidgets import QWidget
+
+from src.view.component_view import card_flyout_table_view as cf
+from src.view.chart_view import ChartView
+from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
+from src.view.database_view import DatabaseView
+from src.view.setting_view import SettingView
+
+
+class TestDatabaseView:
+    def test_getters_actions_and_context_menu(self, qapp, monkeypatch):
+        view = DatabaseView()
+        assert view.get_plugin_select_comboBox() is not None
+        assert view.get_table() is not None
+        assert view.get_custom_widget() is not None
+        assert view.get_description_label() is not None
+        assert view.get_submit_button() is not None
+        assert view.get_refresh_action().text() == "刷新"
+        assert view.get_export_action().text() == "导出"
+        from PySide6.QtCore import Qt
+
+        assert (
+            view.get_table().contextMenuPolicy()
+            == Qt.ContextMenuPolicy.CustomContextMenu
+        )
+
+        called = []
+        view._round_menu = SimpleNamespace(
+            exec=lambda *args, **kwargs: called.append((args, kwargs))
+        )
+        monkeypatch.setattr(
+            "src.view.database_view.QCursor.pos", staticmethod(lambda: "pos")
+        )
+        view._show_menu((0, 0))
+        assert called
+
+
+class TestChartView:
+    def test_getters(self, qapp):
+        view = ChartView()
+        assert view.get_plugin_select_comboBox() is not None
+        assert view.get_chart_select_comboBox() is not None
+        assert view.get_description_label() is not None
+        assert view.get_submit_button() is not None
+        assert view.get_web_view() is not None
+
+
+class TestSettingView:
+    def test_cards_groups_and_scroll_helpers(self, qapp):
+        view = SettingView()
+        for attr in [
+            "general_group",
+            "appearance_group",
+            "storage_group",
+            "backup_path_card",
+            "storage_path_card",
+            "retrieval_path_card",
+            "email_account_card",
+            "export_database_card",
+            "import_database_card",
+            "max_table_rows_card",
+            "user_manager_card",
+            "log_rotation_days_card",
+            "log_retention_days_card",
+            "font_card",
+        ]:
+            assert getattr(view, attr) is not None
+        progress = view.get_progress_bar()
+        progress.setVal(50)
+        assert progress is not None
+        view.scroll_to_general_group()
+        view.scroll_to_appearance_group()
+        view.scroll_to_storage_group()
+        view.resize(300, 200)
+
+
+class TestCardFlyoutTableView:
+    def test_setters_get_view_and_show_flyout(self, qapp, monkeypatch):
+        window = QWidget()
+        window.resize(400, 300)
+        target = QWidget(window)
+        flyout = CardFlyoutTableView(window, target)
+        flyout.set_title("标题")
+        flyout.set_content("内容")
+        flyout.set_is_closeable(False)
+        assert flyout.get_table() is not None
+        view = flyout.get_view()
+        assert view is flyout.flyout_view
+        assert flyout.title == "标题"
+        assert flyout.content == "内容"
+        assert flyout.is_closeable is False
+
+        closed = []
+        fake_window = SimpleNamespace(close=lambda: closed.append(True))
+        calls = []
+
+        class FakeTeachingTip:
+            @staticmethod
+            def make(**kwargs):
+                calls.append(kwargs)
+                return fake_window
+
+        monkeypatch.setattr(cf, "TeachingTip", FakeTeachingTip)
+        flyout.show_flyout()
+        assert calls
+        assert calls[0]["duration"] == 30000
+        assert calls[0]["target"] is target
+        flyout.flyout_view.closed.emit()
+        assert closed == [True]
+
+    def test_demo_window_click_creates_flyout(self, qapp, monkeypatch):
+        demo_module = cf
+        shown = []
+        monkeypatch.setattr(
+            demo_module.CardFlyoutTableView,
+            "show_flyout",
+            lambda self: shown.append(self),
+        )
+        window = demo_module.MyWindow()
+        window.e_clicked()
+        assert len(shown) == 1
+        assert shown[0].table.rowCount() == 20
+        assert shown[0].table.columnCount() == 4

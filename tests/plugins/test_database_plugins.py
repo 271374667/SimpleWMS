@@ -1,0 +1,208 @@
+"""4 个数据库插件与自定义控件测试。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import QDate
+
+from src.common.plugins.database_plugins.basic_search_plugin import BasicSearchPlugin
+from src.common.plugins.database_plugins.out_of_stock_plugin import (
+    OutOfStockPlugin,
+    OutOfStockWidget,
+)
+from src.common.plugins.database_plugins.return_times_plugin import (
+    CustomWidget,
+    ReturnTimesPlugin,
+)
+from src.common.plugins.database_plugins.unsalable_plugin import (
+    UnsalablePlugin,
+    UnsalableWidget,
+)
+from src.core.wms_dataclass import (
+    OutOfStockDataclass,
+    UnsalableDataclass,
+)
+
+
+class TestBasicSearchPlugin:
+    def test_custom_widget_controls_and_reset(self, qapp):
+        from src.view.component_view.basic_search_plugin_component_view import (
+            BasicSearchPluginComponentView,
+        )
+
+        view = BasicSearchPluginComponentView()
+        view.get_ean13_le().setText("0000000000017")
+        view.get_name_le().setText("衣")
+        view.get_brand_le().setText("牌")
+        view.get_batch_le().setText("202401001")
+        view.get_wave_le().setText("20240101001")
+        view.get_price_sb().setValue(100)
+        view.get_price_operation_cb().setCurrentIndex(1)
+        view.get_price_enable_sb().setChecked(True)
+        view.get_storage_days_sb().setValue(5)
+        view.get_storage_days_operation_cb().setCurrentIndex(2)
+        view.get_storage_days_enable_sb().setChecked(True)
+        view.get_sort_column_cb().setCurrentIndex(2)
+        view.get_sort_order_cb().setCurrentIndex(1)
+        view.get_sort_enable_sb().setChecked(True)
+        view.get_retype_btn().click()
+        assert view.get_ean13_le().text() == ""
+        assert view.get_name_le().text() == ""
+        assert view.get_brand_le().text() == ""
+        assert view.get_batch_le().text() == ""
+        assert view.get_wave_le().text() == ""
+        assert view.get_price_sb().value() == 0
+        assert view.get_price_operation_cb().currentIndex() == 0
+        assert view.get_storage_days_sb().value() == 0
+        assert view.get_storage_days_operation_cb().currentIndex() == 0
+        assert view.get_price_enable_sb().isChecked() is False
+        assert view.get_storage_days_enable_sb().isChecked() is False
+        assert view.get_sort_column_cb().currentIndex() == 0
+        assert view.get_sort_order_cb().currentIndex() == 0
+        assert view.get_sort_enable_sb().isChecked() is False
+        # getter 方法覆盖
+        assert view.get_hide_sold_item_cb() is not None
+        assert view.get_hide_had_returns_item_cb() is not None
+        assert view.get_retype_btn() is not None
+
+    def test_plugin_data_and_description(self, qapp, inventory_factory):
+        inventory_factory(item_name="衣", brand="牌", price=10.0)
+        plugin = BasicSearchPlugin()
+        widget = plugin.get_custom_widget()
+        assert widget is plugin.custom_widget
+        assert "基础搜索" in plugin.get_description()
+        rows = plugin.get_data(limit=10, offset=0)
+        assert len(rows) == 1
+        assert plugin.total_pages == 1
+        BasicSearchPlugin.set_current_page(2)
+        assert BasicSearchPlugin.current_page == 2
+        # 初始化时已创建 custom_widget 与 controller
+        assert plugin._database_plugin_controller is not None
+
+
+class TestUnsalablePlugin:
+    def test_widget_defaults_and_validation_rules(self, qapp):
+        widget = UnsalableWidget()
+        assert widget.first_stage_day_spin_box.value() == 3
+        assert widget.first_state_value_spin_box.value() == 80
+        assert widget.second_stage_day_spin_box.value() == 7
+        assert widget.second_state_value_spin_box.value() == 70
+        assert widget.third_stage_day_spin_box.value() == 30
+
+        widget.first_stage_day_spin_box.setValue(8)
+        assert widget.second_stage_day_spin_box.value() == 9
+
+        widget.second_stage_day_spin_box.setValue(31)
+        assert widget.third_stage_day_spin_box.value() == 32
+
+        widget.first_state_value_spin_box.setValue(60)
+        assert widget.second_state_value_spin_box.value() == 59
+
+    def test_plugin_filter_branches(self, qapp, monkeypatch):
+        plugin = UnsalablePlugin()
+        widget = plugin.get_custom_widget()
+        plugin.custom_widget = widget
+        rows = [
+            UnsalableDataclass("轻", "牌", "1", 4, 8, 10, 80.0),
+            UnsalableDataclass("中", "牌", "2", 8, 7, 10, 70.0),
+            UnsalableDataclass("重", "牌", "3", 30, 9, 10, 90.0),
+            UnsalableDataclass("否", "牌", "4", 1, 1, 10, 10.0),
+        ]
+        monkeypatch.setattr(
+            plugin._database_plugin_controller, "get_unsalable_data", lambda: rows
+        )
+        result = plugin.get_data(limit=1, offset=0)
+        assert {r.商品名称 for r in result} == {"轻", "中", "重"}
+        assert "滞销商品" in plugin.get_description()
+        assert plugin.get_custom_widget() is not None
+        assert plugin.total_pages == 1
+
+
+class TestOutOfStockPlugin:
+    def test_widget_defaults_and_validation_rules(self, qapp):
+        widget = OutOfStockWidget()
+        assert widget.first_stage_day_spin_box.value() == 3
+        assert widget.first_state_value_spin_box.value() == 50
+        assert widget.second_stage_day_spin_box.value() == 7
+        assert widget.second_state_value_spin_box.value() == 30
+
+        widget.first_stage_day_spin_box.setValue(8)
+        assert widget.second_stage_day_spin_box.value() == 9
+
+        widget.first_state_value_spin_box.setValue(20)
+        assert widget.second_state_value_spin_box.value() == 19
+
+    def test_plugin_filter_branches(self, qapp, monkeypatch):
+        plugin = OutOfStockPlugin()
+        widget = plugin.get_custom_widget()
+        plugin.custom_widget = widget
+        rows = [
+            OutOfStockDataclass(
+                "一", "牌", "1", 2, 40, 100, 80.0
+            ),  # 第一阶段库存量<=50
+            OutOfStockDataclass(
+                "二", "牌", "2", 5, 60, 100, 25.0
+            ),  # 第二阶段存货率<=30
+            OutOfStockDataclass("否", "牌", "3", 8, 60, 100, 60.0),  # 都不满足
+        ]
+        monkeypatch.setattr(
+            plugin._database_plugin_controller, "get_out_of_stock_data", lambda: rows
+        )
+        result = plugin.get_data(limit=1, offset=0)
+        assert {r.商品名称 for r in result} == {"一", "二"}
+        assert "脱销商品" in plugin.get_description()
+        assert plugin.get_custom_widget() is not None
+
+
+class TestReturnTimesPlugin:
+    def test_custom_widget_buttons(self, qapp):
+        widget = CustomWidget()
+        widget.start_setting_btn.click()
+        assert widget.start_calendar_picker.getDate() == QDate(2000, 1, 1)
+        widget.end_calendar_btn.click()
+        today = datetime.today()
+        assert widget.end_calendar_picker.getDate() == QDate(
+            today.year, today.month, today.day
+        )
+        assert widget.start_calendar_picker.getDate() == QDate(
+            today.year, today.month, today.day
+        )
+
+    def test_plugin_get_data_date_branches(self, qapp, inventory_factory, ean13_of):
+        inv1 = inventory_factory(item_name="A", return_times=1)
+        inv2 = inventory_factory(item_name="B", return_times=2)
+        # 让 A 的入库时间落在 2024-01-10，B 落在 2024-03-10
+        inv1.batch.created_time = datetime(2024, 1, 10, 12, 0, 0)
+        inv2.batch.created_time = datetime(2024, 3, 10, 12, 0, 0)
+        from src.common.database import Session
+
+        Session.commit()
+
+        plugin = ReturnTimesPlugin()
+        widget = plugin.get_custom_widget()
+        plugin._custom_widget = widget
+        assert "查看退货" in plugin.get_description()
+
+        # 两个日期都无效 → 返回全部
+        all_rows = plugin.get_data()
+        assert len(all_rows) == 2
+
+        # 起始有效、结束无效 → 仍返回全部
+        widget.start_calendar_picker.setDate(QDate(2024, 1, 1))
+        assert len(plugin.get_data()) == 2
+
+        # 两个日期都有效：起止顺序正常与逆序交换均可工作
+        widget.end_calendar_picker.setDate(QDate(2024, 1, 31))
+        result = list(plugin.get_data())
+        assert [r.商品名称 for r in result] == ["A"]
+
+        widget.start_calendar_picker.setDate(QDate(2024, 12, 31))
+        widget.end_calendar_picker.setDate(QDate(2024, 1, 1))
+        result2 = list(plugin.get_data())
+        assert {r.商品名称 for r in result2} == {"A", "B"}
+
+        widget.start_calendar_picker.setDate(QDate(2024, 1, 1))
+        widget.end_calendar_picker.setDate(QDate(2024, 12, 31))
+        result3 = list(plugin.get_data())
+        assert [r.商品名称 for r in result3] == ["B", "A"]
