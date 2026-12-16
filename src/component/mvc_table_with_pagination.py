@@ -20,9 +20,9 @@ Usage:
     >>> table.add_row(Person(name="张三", age=18, birthday=datetime.now()))
 Notes:
     如果你想要运行这个模块，你需要安装下列模块
-    "PySide6-Fluent-Widgets[full]>=1.5.3"
-    "loguru>=0.7.2"
-    "faker>=24.3.0"
+    "PySide6-Fluent-Widgets>=1.11.3"
+    "PySide6>=6.12.1"
+    "loguru>=0.8.0"
 """
 
 from dataclasses import dataclass

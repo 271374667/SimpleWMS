@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-import faker
 from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
 
 from src.component.mvc_table import MVCTable
@@ -18,7 +17,6 @@ class Person:
 class MyWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.faker = faker.Faker(locale="zh_CN")
 
         self.main_layout = QVBoxLayout()
         self.table: MVCTable = MVCTable()

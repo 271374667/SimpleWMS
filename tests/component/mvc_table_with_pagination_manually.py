@@ -1,7 +1,7 @@
+import random
 from dataclasses import dataclass
 from datetime import datetime
 
-import faker
 from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
 
 from src.component.mvc_table_with_pagination import MVCTableWithPagination
@@ -17,7 +17,6 @@ class Person:
 class MyWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.faker = faker.Faker(locale="zh_CN")
 
         self.main_layout = QVBoxLayout()
         self.table: MVCTableWithPagination = MVCTableWithPagination()
@@ -34,9 +33,9 @@ class MyWindow(QWidget):
     def add_data(self):
         self.table.add_row(
             Person(
-                name=self.faker.name(),
-                age=self.faker.random_int(min=0, max=100),
-                birthday=self.faker.date_time_this_century(),
+                name=f"用户{random.randint(1, 100000)}",
+                age=random.randint(0, 100),
+                birthday=datetime.now(),
             )
         )
 
