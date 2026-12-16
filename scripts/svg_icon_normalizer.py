@@ -81,8 +81,8 @@ def normalize_svg_icons(
 def _normalize_single(path: Path, target_size: float, padding_ratio: float) -> bool:
     """归一化单个 SVG 文件，使可见内容居中并缩放填满目标尺寸。
 
-    解析 SVG 并计算绘制内容的包围盒，取其对角线作为统一尺度，结合留白比例
-    反推完整 viewBox，使方形与细长图标视觉分量一致；随后设置 width、height
+    解析 SVG 并计算绘制内容的包围盒，取包围盒最大边长作为统一尺度，结合留白比例
+    反推完整 viewBox，使图标的可见内容占满目标尺寸的 80%；随后设置 width、height
     与新 viewBox 并移除 preserveAspectRatio，最后写回文件。
 
     Args:
@@ -94,7 +94,8 @@ def _normalize_single(path: Path, target_size: float, padding_ratio: float) -> b
         检测到可绘制内容并成功写回时返回 True，否则返回 False。
 
     Note:
-        以包围盒对角线而非最大边长作为尺度，使方形与细长图标的外接圆大小一致。
+        不使用包围盒对角线缩放，否则正方形图标的内容边长会缩小到画布的约 57%，
+        在 16px 等小尺寸渲染时明显偏小；按最大边长适配可保持 80% 的视觉占比。
     """
     _register_namespaces()
     tree = ET.parse(path)
@@ -112,9 +113,9 @@ def _normalize_single(path: Path, target_size: float, padding_ratio: float) -> b
 
     cx = (xmin + xmax) / 2
     cy = (ymin + ymax) / 2
-    # 取内容包围盒的对角线，使方形与细长图标具有相同的视觉分量
-    # （它们的外接圆大小一致）。
-    max_dim = math.sqrt(cw * cw + ch * ch)
+    # 取内容包围盒的最大边长作为适配尺度，保证图标可见内容占满固定比例，
+    # 避免按对角线缩放时正方形图标被缩得过小。
+    max_dim = max(cw, ch)
 
     content_fraction = 1.0 - 2.0 * padding_ratio
     total = max_dim / content_fraction

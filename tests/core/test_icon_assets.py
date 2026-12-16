@@ -30,10 +30,10 @@ class TestSvgIconNormalizer:
         view_box = [float(v) for v in root.get("viewBox", "").split()]
         assert len(view_box) == 4
         assert view_box[2] == view_box[3]
-        # 内容对角线占目标尺寸的 80%，且中心保持在 (50, 50)
+        # 内容最大边长占目标尺寸的 80%，且中心保持在 (50, 50)
         assert view_box[0] + view_box[2] / 2 == pytest.approx(50.0, abs=1e-4)
         assert view_box[1] + view_box[3] / 2 == pytest.approx(50.0, abs=1e-4)
-        assert view_box[2] == pytest.approx(20 * 2**0.5 / 0.8, abs=1e-4)
+        assert view_box[2] == pytest.approx(20 / 0.8, abs=1e-4)
 
     def test_project_svg_icons_are_square_and_normalized(self):
         files = sorted(ICON_DIR.glob("*.svg"))
