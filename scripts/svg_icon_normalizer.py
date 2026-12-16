@@ -4,11 +4,11 @@
 消除不一致的留白，避免图标看起来大小不一。
 
 用法（命令行，默认处理当前项目的 ``assets/images/icons``）：
-    uv run python scripts/svg_icon_normalizer.py [folder] [--size 24] [--padding 0.1] [--no-recursive]
+    uv run python scripts/svg_icon_normalizer.py [folder] [--size 24] [--padding 0.02] [--no-recursive]
 
 用法（API）：
     from scripts.svg_icon_normalizer import normalize_svg_icons
-    normalize_svg_icons("assets/images/icons", target_size=24, padding_ratio=0.1)
+    normalize_svg_icons("assets/images/icons", target_size=24, padding_ratio=0.02)
 """
 from __future__ import annotations
 
@@ -23,7 +23,8 @@ from xml.etree import ElementTree as ET
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_ICON_DIR = ROOT_DIR / "assets" / "images" / "icons"
 DEFAULT_ICON_SIZE = 24.0
-DEFAULT_PADDING_RATIO = 0.1
+# 只保留极窄的抗锯齿安全边距，使内容占画布约 96%，小尺寸渲染时不会显得偏小
+DEFAULT_PADDING_RATIO = 0.02
 
 # ---------------------------------------------------------------------------
 # 公开 API
@@ -31,8 +32,8 @@ DEFAULT_PADDING_RATIO = 0.1
 
 def normalize_svg_icons(
     folder: str,
-    target_size: float = 24.0,
-    padding_ratio: float = 0.1,
+    target_size: float = DEFAULT_ICON_SIZE,
+    padding_ratio: float = DEFAULT_PADDING_RATIO,
     recursive: bool = True,
 ) -> None:
     """遍历 *folder* 下的所有 SVG 文件并归一化其视觉尺寸。
@@ -44,7 +45,7 @@ def normalize_svg_icons(
         folder:        包含 SVG 图标文件的目录。
         target_size:   最终 SVG 的输出像素尺寸（宽 = 高）。
         padding_ratio: 每侧留白占 target_size 的比例。
-                       0.1 表示每侧留白 10%，内容占 80%。
+                       默认 0.02 表示每侧留白 2%，内容约占 96%。
         recursive:     为 True 时同时处理子目录中的 SVG。
     """
     folder_path = Path(folder)
@@ -82,7 +83,7 @@ def _normalize_single(path: Path, target_size: float, padding_ratio: float) -> b
     """归一化单个 SVG 文件，使可见内容居中并缩放填满目标尺寸。
 
     解析 SVG 并计算绘制内容的包围盒，取包围盒最大边长作为统一尺度，结合留白比例
-    反推完整 viewBox，使图标的可见内容占满目标尺寸的 80%；随后设置 width、height
+    反推完整 viewBox，使图标的可见内容占满目标尺寸的绝大部分；随后设置 width、height
     与新 viewBox 并移除 preserveAspectRatio，最后写回文件。
 
     Args:
@@ -95,7 +96,8 @@ def _normalize_single(path: Path, target_size: float, padding_ratio: float) -> b
 
     Note:
         不使用包围盒对角线缩放，否则正方形图标的内容边长会缩小到画布的约 57%，
-        在 16px 等小尺寸渲染时明显偏小；按最大边长适配可保持 80% 的视觉占比。
+        在 16px 等小尺寸渲染时明显偏小；按最大边长适配并把默认留白降到 0.02，
+        既保持视觉占比约 96%，又留出极窄的抗锯齿安全边距。
     """
     _register_namespaces()
     tree = ET.parse(path)
@@ -694,7 +696,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--padding",
         type=float,
         default=DEFAULT_PADDING_RATIO,
-        help="每侧留白占目标尺寸的比例，默认 0.1",
+        help="每侧留白占目标尺寸的比例，默认 0.02（内容占 96%）",
     )
     parser.add_argument(
         "--no-recursive",

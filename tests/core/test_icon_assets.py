@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from scripts.svg_icon_normalizer import normalize_svg_icons
+from scripts.svg_icon_normalizer import DEFAULT_PADDING_RATIO, normalize_svg_icons
 from src.core.theme import Theme
 
 ICON_DIR = Path(__file__).resolve().parents[2] / "assets" / "images" / "icons"
@@ -23,17 +23,20 @@ class TestSvgIconNormalizer:
             '<rect x="40" y="40" width="20" height="20"/></svg>',
             encoding="utf-8",
         )
-        normalize_svg_icons(str(icon_dir), target_size=24.0, padding_ratio=0.1)
+        normalize_svg_icons(str(icon_dir), target_size=24.0)
         root = ET.parse(svg).getroot()
         assert root.get("width") == "24"
         assert root.get("height") == "24"
         view_box = [float(v) for v in root.get("viewBox", "").split()]
         assert len(view_box) == 4
         assert view_box[2] == view_box[3]
-        # 内容最大边长占目标尺寸的 80%，且中心保持在 (50, 50)
+        # 内容最大边长占目标尺寸的 (1 - 2 * padding)，且中心保持在 (50, 50)
+        assert DEFAULT_PADDING_RATIO == 0.02
         assert view_box[0] + view_box[2] / 2 == pytest.approx(50.0, abs=1e-4)
         assert view_box[1] + view_box[3] / 2 == pytest.approx(50.0, abs=1e-4)
-        assert view_box[2] == pytest.approx(20 / 0.8, abs=1e-4)
+        assert view_box[2] == pytest.approx(
+            20 / (1 - 2 * DEFAULT_PADDING_RATIO), abs=1e-4
+        )
 
     def test_project_svg_icons_are_square_and_normalized(self):
         files = sorted(ICON_DIR.glob("*.svg"))
