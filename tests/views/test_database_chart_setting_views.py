@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QWidget
 
 from src.view.component_view import card_flyout_table_view as cf
@@ -74,6 +75,9 @@ class TestSettingView:
         progress = view.get_progress_bar()
         progress.setVal(50)
         assert progress is not None
+        expected_icon = QSize(20, 20)
+        assert view.log_rotation_days_card.iconLabel.size() == expected_icon
+        assert view.font_card.card.iconLabel.size() == expected_icon
         view.scroll_to_general_group()
         view.scroll_to_appearance_group()
         view.scroll_to_storage_group()

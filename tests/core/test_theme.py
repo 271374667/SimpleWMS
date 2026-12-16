@@ -35,6 +35,26 @@ class TestThemeTokens:
         assert "Segoe UI" in Theme.Chart.FONT_FAMILY
         assert Theme.Chart.TITLE_SIZE > Theme.Chart.SUBTITLE_SIZE
 
+    def test_icon_tokens_follow_typography_line_height(self):
+        assert Theme.Icon.STANDARD_SIZES == (16, 20, 24, 28, 32, 48)
+        pairs = (
+            (Theme.Icon.CAPTION, Theme.Typography.CAPTION_LINE_HEIGHT),
+            (Theme.Icon.BODY, Theme.Typography.BODY_LINE_HEIGHT),
+            (Theme.Icon.BODY_LARGE, Theme.Typography.BODY_LARGE_LINE_HEIGHT),
+            (Theme.Icon.SUBTITLE, Theme.Typography.SUBTITLE_LINE_HEIGHT),
+            (Theme.Icon.TITLE, Theme.Typography.TITLE_LINE_HEIGHT),
+            (Theme.Icon.TITLE_LARGE, Theme.Typography.TITLE_LARGE_LINE_HEIGHT),
+            (Theme.Icon.DISPLAY, Theme.Typography.DISPLAY_LINE_HEIGHT),
+        )
+        for icon_size, line_height in pairs:
+            expected = min(
+                Theme.Icon.STANDARD_SIZES,
+                key=lambda size: (abs(size - line_height), -size),
+            )
+            assert icon_size == expected
+        assert Theme.Icon.INLINE == Theme.Icon.BODY
+        assert Theme.Icon.INLINE == Theme.Typography.BODY_LINE_HEIGHT
+
     def test_apply_configures_fluent_widgets_and_app_font(self, qapp, monkeypatch):
         calls: list[tuple[str, object]] = []
         monkeypatch.setattr(

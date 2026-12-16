@@ -216,6 +216,25 @@ class SettingView(MessageBaseView):
         self.storage_group.addSettingCard(self.progress_bar)
         self.storage_group.addSettingCard(self.import_database_card)
 
+        self._apply_icon_size()
+
+    def _apply_icon_size(self) -> None:
+        """按 Fluent 2 行高规范统一设置卡片图标尺寸。"""
+        for card in (
+            self.log_rotation_days_card,
+            self.log_retention_days_card,
+            self.backup_path_card,
+            self.storage_path_card,
+            self.retrieval_path_card,
+            self.email_account_card,
+            self.export_database_card,
+            self.import_database_card,
+            self.max_table_rows_card,
+            self.user_manager_card,
+        ):
+            card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
+        self.font_card.card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
+
     def _initialize(self) -> None:
         """初始化窗体"""
         self.setWindowTitle("设置")

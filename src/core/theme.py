@@ -46,6 +46,15 @@ class Theme:
         TITLE_LARGE: int = 40
         DISPLAY: int = 68
 
+        # Fluent 2 标准行高（单位 px），用于与图标尺寸配对
+        CAPTION_LINE_HEIGHT: int = 16
+        BODY_LINE_HEIGHT: int = 20
+        BODY_LARGE_LINE_HEIGHT: int = 22
+        SUBTITLE_LINE_HEIGHT: int = 26
+        TITLE_LINE_HEIGHT: int = 36
+        TITLE_LARGE_LINE_HEIGHT: int = 52
+        DISPLAY_LINE_HEIGHT: int = 92
+
         WEIGHT_REGULAR: QFont.Weight = QFont.Weight.Normal
         WEIGHT_MEDIUM: QFont.Weight = QFont.Weight.Medium
         WEIGHT_SEMIBOLD: QFont.Weight = QFont.Weight.DemiBold
@@ -90,6 +99,34 @@ class Theme:
         PAGE: int = 16
         CARD: int = 16
         LAYOUT: int = 16
+
+    class Icon:
+        """Fluent 2 图标尺寸规范。
+
+        Fluent 2 要求图标尺寸与配对文本的行高一致，且图标资产只使用标准尺寸档位
+        （16 / 20 / 24 / 28 / 32 / 48）。下面的语义尺寸按 Typography 的对应行高
+        映射到最近的标准档位（距离相同时取较大档）。
+        """
+
+        STANDARD_SIZES: tuple[int, ...] = (16, 20, 24, 28, 32, 48)
+        XS: int = 16
+        S: int = 20
+        M: int = 24
+        L: int = 28
+        XL: int = 32
+        XXL: int = 48
+
+        # 与文字层级配对的行内图标尺寸
+        CAPTION: int = 16
+        BODY: int = 20
+        BODY_LARGE: int = 24
+        SUBTITLE: int = 28
+        TITLE: int = 32
+        TITLE_LARGE: int = 48
+        DISPLAY: int = 48
+
+        # 最常用的行内图标尺寸：对应 Body 行高 20px
+        INLINE: int = 20
 
     class Radius:
         """Fluent 2 圆角规范（单位 px）。"""
