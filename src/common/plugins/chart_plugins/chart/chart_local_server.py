@@ -56,11 +56,14 @@ class ChartLocalServer:
         handler = partial(CustomHTTPRequestHandler, directory=self.local_dir)
         handler.directory = str(self.local_dir)
         loguru.logger.debug(f"获取图表资源的路径: {self.local_dir}")
-        # 获取可用端口
-        while not is_port_available(self.port):
-            loguru.logger.error(f"图表线程启动失败,端口被占用 {self.port},正在尝试切换端口……")
-            self.port += 1
-        self._start_server(handler)
+        # 直接尝试绑定端口，避免"先检查再绑定"之间的竞态（例如 pytest-xdist 多个 worker 同时导入）
+        while True:
+            try:
+                self._start_server(handler)
+                break
+            except OSError:
+                loguru.logger.error(f"图表线程启动失败,端口被占用 {self.port},正在尝试切换端口……")
+                self.port += 1
 
     # 本来不是很想把逻辑拆分成这么多个函数,但是Sourcey一直给我警告,所以我就拆分了
     def _start_server(self, handler):
