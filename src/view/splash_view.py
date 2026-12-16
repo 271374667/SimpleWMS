@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from src.core.constant import SPLASH_IMAGE_PATH
+from src.core.theme import Theme
 from src.utils.singleton import Singleton
 
 
@@ -23,7 +24,7 @@ class SplashView(QSplashScreen):
         self.showMessage(
             message,
             alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignCenter,
-            color=QColor(173, 216, 255),
+            color=QColor(Theme.Colors.SPLASH_TEXT),
         )
         QApplication.instance().processEvents()
 

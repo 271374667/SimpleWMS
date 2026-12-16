@@ -32,7 +32,11 @@ class FakeApp:
     def __init__(self, args):
         self.args = args
         self.exec_count = 0
+        self.fonts = []
         FakeApp.instances.append(self)
+
+    def setFont(self, font):
+        self.fonts.append(font)
 
     def exec(self):
         self.exec_count += 1

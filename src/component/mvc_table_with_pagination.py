@@ -33,6 +33,7 @@ from qfluentwidgets import TableView
 
 from src.component.mvc_table import MVCTable
 from src.component.pagination import Pagination
+from src.core.theme import Theme
 
 
 class MVCTableWithPagination(QWidget):
@@ -66,6 +67,7 @@ class MVCTableWithPagination(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self._main_layout = QVBoxLayout()
+        self._main_layout.setSpacing(Theme.Spacing.S)
         self._table: MVCTable = MVCTable()
         self._pagination: Pagination = Pagination()
 

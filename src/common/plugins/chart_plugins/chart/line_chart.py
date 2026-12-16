@@ -20,6 +20,7 @@ from pyecharts.options import (
 )
 
 from src.common.plugins.chart_plugins.chart.chart_base import PyEChartsBase
+from src.core.theme import Theme
 
 
 class LineChart(PyEChartsBase):
@@ -34,8 +35,8 @@ class LineChart(PyEChartsBase):
         self.chart = Line(
             init_opts=InitOpts(
                 theme=self.echarts_theme,
-                width="100%",
-                height="440px",
+                width=Theme.Chart.WIDTH,
+                height=Theme.Chart.HEIGHT,
                 animation_opts=AnimationOpts(animation_threshold=2),
             )
         )
@@ -78,7 +79,16 @@ class LineChart(PyEChartsBase):
             )
 
         self.chart.set_global_opts(
-            title_opts=TitleOpts(title=chart_title, subtitle=chart_subtitle),
+            title_opts=TitleOpts(
+                title=chart_title,
+                subtitle=chart_subtitle,
+                title_textstyle_opts=self.text_style(
+                    Theme.Chart.TITLE_SIZE, Theme.Colors.TEXT_PRIMARY, "600"
+                ),
+                subtitle_textstyle_opts=self.text_style(
+                    Theme.Chart.SUBTITLE_SIZE, Theme.Colors.TEXT_SECONDARY
+                ),
+            ),
             xaxis_opts=AxisOpts(axislabel_opts=LabelOpts(rotate=-15), name="日期"),
             datazoom_opts=[
                 DataZoomOpts(range_start=0, range_end=100),

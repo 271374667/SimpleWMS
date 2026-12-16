@@ -8,6 +8,7 @@ from src.common.database.controller.database_plugin_controller import (
     )
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.config import cfg
+from src.core.theme import Theme
 from src.core.wms_dataclass import OutOfStockDataclass
 
 
@@ -16,10 +17,12 @@ class OutOfStockWidget(QWidget):
         super().__init__()
 
         self.main_layout = QVBoxLayout()
+        self.main_layout.setSpacing(Theme.Spacing.S)
 
         # 设置第一阶段
         self.first_stage_group = QGroupBox("第一阶段")
         self.first_stage_layout = QHBoxLayout()
+        self.first_stage_layout.setSpacing(Theme.Spacing.S)
         self.first_stage_day_label = BodyLabel()
         self.first_stage_day_spin_box = SpinBox()
         self.first_state_value_label = BodyLabel()
@@ -54,6 +57,7 @@ class OutOfStockWidget(QWidget):
         # 设置第二阶段
         self.second_stage_group = QGroupBox("第二阶段")
         self.second_stage_layout = QHBoxLayout()
+        self.second_stage_layout.setSpacing(Theme.Spacing.S)
         self.second_stage_day_label = BodyLabel()
         self.second_stage_day_spin_box = SpinBox()
         self.second_state_value_label = BodyLabel()

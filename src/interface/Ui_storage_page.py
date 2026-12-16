@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'storage_page.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.6.2
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -47,9 +47,9 @@ class Ui_Form(object):
         self.SimpleCardWidget = SimpleCardWidget(self.scrollAreaWidgetContents)
         self.SimpleCardWidget.setObjectName(u"SimpleCardWidget")
         self.horizontalLayout_3 = QHBoxLayout(self.SimpleCardWidget)
-        self.horizontalLayout_3.setSpacing(15)
+        self.horizontalLayout_3.setSpacing(16)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.horizontalLayout_3.setContentsMargins(15, 15, 15, 15)
+        self.horizontalLayout_3.setContentsMargins(16, 16, 16, 16)
         self.IconWidget = IconWidget(self.SimpleCardWidget)
         self.IconWidget.setObjectName(u"IconWidget")
         sizePolicy = QSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -60,7 +60,7 @@ class Ui_Form(object):
         self.IconWidget.setMinimumSize(QSize(36, 36))
         self.IconWidget.setMaximumSize(QSize(84, 84))
         icon = QIcon()
-        icon.addFile(u":/icons/images/icons/database_export.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon.addFile(u":/icons/images/icons/database_export.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.IconWidget.setIcon(icon)
 
         self.horizontalLayout_3.addWidget(self.IconWidget)
@@ -86,7 +86,7 @@ class Ui_Form(object):
         self.BodyLabel_7.setObjectName(u"BodyLabel_7")
         sizePolicy1.setHeightForWidth(self.BodyLabel_7.sizePolicy().hasHeightForWidth())
         self.BodyLabel_7.setSizePolicy(sizePolicy1)
-        self.BodyLabel_7.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_7.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_14.addWidget(self.BodyLabel_7)
 
@@ -120,7 +120,7 @@ class Ui_Form(object):
         self.lcdNumber.setDigitCount(3)
         self.lcdNumber.setMode(QLCDNumber.Dec)
         self.lcdNumber.setSegmentStyle(QLCDNumber.Flat)
-        self.lcdNumber.setProperty("intValue", 0)
+        self.lcdNumber.setProperty(u"intValue", 0)
 
         self.horizontalLayout_3.addWidget(self.lcdNumber)
 
@@ -134,9 +134,9 @@ class Ui_Form(object):
         self.CardWidget = CardWidget(self.scrollAreaWidgetContents)
         self.CardWidget.setObjectName(u"CardWidget")
         self.verticalLayout = QVBoxLayout(self.CardWidget)
-        self.verticalLayout.setSpacing(15)
+        self.verticalLayout.setSpacing(16)
         self.verticalLayout.setObjectName(u"verticalLayout")
-        self.verticalLayout.setContentsMargins(15, 15, 15, 15)
+        self.verticalLayout.setContentsMargins(16, 16, 16, 16)
         self.SubtitleLabel = SubtitleLabel(self.CardWidget)
         self.SubtitleLabel.setObjectName(u"SubtitleLabel")
         sizePolicy1.setHeightForWidth(self.SubtitleLabel.sizePolicy().hasHeightForWidth())
@@ -152,9 +152,9 @@ class Ui_Form(object):
         self.verticalLayout.addWidget(self.HorizontalSeparator)
 
         self.gridLayout = QGridLayout()
-        self.gridLayout.setSpacing(15)
+        self.gridLayout.setSpacing(16)
         self.gridLayout.setObjectName(u"gridLayout")
-        self.gridLayout.setContentsMargins(15, 15, 15, 15)
+        self.gridLayout.setContentsMargins(16, 16, 16, 16)
         self.BodyLabel_3 = BodyLabel(self.CardWidget)
         self.BodyLabel_3.setObjectName(u"BodyLabel_3")
 
@@ -278,27 +278,27 @@ class Ui_Form(object):
         self.TransparentPushButton_4 = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton_4.setObjectName(u"TransparentPushButton_4")
         icon1 = QIcon()
-        icon1.addFile(u":/icons/images/icons/delete.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon1.addFile(u":/icons/images/icons/delete.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.TransparentPushButton_4.setIcon(icon1)
-        self.TransparentPushButton_4.setProperty("hasIcon", True)
+        self.TransparentPushButton_4.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton_4)
 
         self.TransparentPushButton = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton.setObjectName(u"TransparentPushButton")
         icon2 = QIcon()
-        icon2.addFile(u":/icons/images/icons/erase.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon2.addFile(u":/icons/images/icons/erase.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.TransparentPushButton.setIcon(icon2)
-        self.TransparentPushButton.setProperty("hasIcon", True)
+        self.TransparentPushButton.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton)
 
         self.TransparentPushButton_3 = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton_3.setObjectName(u"TransparentPushButton_3")
         icon3 = QIcon()
-        icon3.addFile(u":/icons/images/icons/sign_out.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon3.addFile(u":/icons/images/icons/sign_out.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.TransparentPushButton_3.setIcon(icon3)
-        self.TransparentPushButton_3.setProperty("hasIcon", True)
+        self.TransparentPushButton_3.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton_3)
 
@@ -345,7 +345,7 @@ class Ui_Form(object):
         self.TableWidget_2.setRowCount(20)
         self.TableWidget_2.setSelectRightClickedRow(False)
         self.TableWidget_2.horizontalHeader().setCascadingSectionResizes(False)
-        self.TableWidget_2.horizontalHeader().setProperty("showSortIndicator", True)
+        self.TableWidget_2.horizontalHeader().setProperty(u"showSortIndicator", True)
         self.TableWidget_2.horizontalHeader().setStretchLastSection(True)
 
         self.verticalLayout_4.addWidget(self.TableWidget_2)
@@ -463,36 +463,36 @@ class Ui_Form(object):
 #endif // QT_CONFIG(tooltip)
         self.TransparentPushButton_3.setText(QCoreApplication.translate("Form", u"\u5165\u5e93", None))
         ___qtablewidgetitem = self.TableWidget_2.horizontalHeaderItem(0)
-        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u540d\u79f0", None));
+        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u540d\u79f0", None))
         ___qtablewidgetitem1 = self.TableWidget_2.horizontalHeaderItem(1)
-        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u54c1\u724c", None));
+        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u54c1\u724c", None))
         ___qtablewidgetitem2 = self.TableWidget_2.horizontalHeaderItem(2)
-        ___qtablewidgetitem2.setText(QCoreApplication.translate("Form", u"\u4ef7\u683c", None));
+        ___qtablewidgetitem2.setText(QCoreApplication.translate("Form", u"\u4ef7\u683c", None))
         ___qtablewidgetitem3 = self.TableWidget_2.horizontalHeaderItem(3)
-        ___qtablewidgetitem3.setText(QCoreApplication.translate("Form", u"\u6279\u6b21", None));
+        ___qtablewidgetitem3.setText(QCoreApplication.translate("Form", u"\u6279\u6b21", None))
         ___qtablewidgetitem4 = self.TableWidget_2.verticalHeaderItem(0)
-        ___qtablewidgetitem4.setText(QCoreApplication.translate("Form", u"1", None));
+        ___qtablewidgetitem4.setText(QCoreApplication.translate("Form", u"1", None))
         ___qtablewidgetitem5 = self.TableWidget_2.verticalHeaderItem(1)
-        ___qtablewidgetitem5.setText(QCoreApplication.translate("Form", u"2", None));
+        ___qtablewidgetitem5.setText(QCoreApplication.translate("Form", u"2", None))
 
         __sortingEnabled = self.TableWidget_2.isSortingEnabled()
         self.TableWidget_2.setSortingEnabled(False)
         ___qtablewidgetitem6 = self.TableWidget_2.item(0, 0)
-        ___qtablewidgetitem6.setText(QCoreApplication.translate("Form", u"Nike\u8fd0\u52a8\u978b", None));
+        ___qtablewidgetitem6.setText(QCoreApplication.translate("Form", u"Nike\u8fd0\u52a8\u978b", None))
         ___qtablewidgetitem7 = self.TableWidget_2.item(0, 1)
-        ___qtablewidgetitem7.setText(QCoreApplication.translate("Form", u"NIKE", None));
+        ___qtablewidgetitem7.setText(QCoreApplication.translate("Form", u"NIKE", None))
         ___qtablewidgetitem8 = self.TableWidget_2.item(0, 2)
-        ___qtablewidgetitem8.setText(QCoreApplication.translate("Form", u"367", None));
+        ___qtablewidgetitem8.setText(QCoreApplication.translate("Form", u"367", None))
         ___qtablewidgetitem9 = self.TableWidget_2.item(0, 3)
-        ___qtablewidgetitem9.setText(QCoreApplication.translate("Form", u"202401001", None));
+        ___qtablewidgetitem9.setText(QCoreApplication.translate("Form", u"202401001", None))
         ___qtablewidgetitem10 = self.TableWidget_2.item(1, 0)
-        ___qtablewidgetitem10.setText(QCoreApplication.translate("Form", u"Nike\u8fd0\u52a8\u978b\u4e0a\u8863", None));
+        ___qtablewidgetitem10.setText(QCoreApplication.translate("Form", u"Nike\u8fd0\u52a8\u978b\u4e0a\u8863", None))
         ___qtablewidgetitem11 = self.TableWidget_2.item(1, 1)
-        ___qtablewidgetitem11.setText(QCoreApplication.translate("Form", u"NIKE", None));
+        ___qtablewidgetitem11.setText(QCoreApplication.translate("Form", u"NIKE", None))
         ___qtablewidgetitem12 = self.TableWidget_2.item(1, 2)
-        ___qtablewidgetitem12.setText(QCoreApplication.translate("Form", u"246", None));
+        ___qtablewidgetitem12.setText(QCoreApplication.translate("Form", u"246", None))
         ___qtablewidgetitem13 = self.TableWidget_2.item(1, 3)
-        ___qtablewidgetitem13.setText(QCoreApplication.translate("Form", u"202401002", None));
+        ___qtablewidgetitem13.setText(QCoreApplication.translate("Form", u"202401002", None))
         self.TableWidget_2.setSortingEnabled(__sortingEnabled)
 
     # retranslateUi

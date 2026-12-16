@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'home_page.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.6.2
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -46,9 +46,9 @@ class Ui_Form(object):
         self.SimpleCardWidget.setObjectName(u"SimpleCardWidget")
         self.SimpleCardWidget.setStyleSheet(u"")
         self.horizontalLayout_3 = QHBoxLayout(self.SimpleCardWidget)
-        self.horizontalLayout_3.setSpacing(15)
+        self.horizontalLayout_3.setSpacing(16)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.horizontalLayout_3.setContentsMargins(15, 15, 15, 15)
+        self.horizontalLayout_3.setContentsMargins(16, 16, 16, 16)
         self.IconWidget = IconWidget(self.SimpleCardWidget)
         self.IconWidget.setObjectName(u"IconWidget")
         sizePolicy = QSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -59,7 +59,7 @@ class Ui_Form(object):
         self.IconWidget.setMinimumSize(QSize(36, 36))
         self.IconWidget.setMaximumSize(QSize(84, 84))
         icon = QIcon()
-        icon.addFile(u":/icons/images/icons/billboard.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon.addFile(u":/icons/images/icons/billboard.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.IconWidget.setIcon(icon)
 
         self.horizontalLayout_3.addWidget(self.IconWidget)
@@ -87,7 +87,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_7.sizePolicy().hasHeightForWidth())
         self.BodyLabel_7.setSizePolicy(sizePolicy1)
         self.BodyLabel_7.setAlignment(Qt.AlignLeading|Qt.AlignLeft|Qt.AlignVCenter)
-        self.BodyLabel_7.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_7.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_14.addWidget(self.BodyLabel_7)
 
@@ -99,7 +99,7 @@ class Ui_Form(object):
         self.ToolButton = ToolButton(self.SimpleCardWidget)
         self.ToolButton.setObjectName(u"ToolButton")
         icon1 = QIcon()
-        icon1.addFile(u":/icons/images/icons/available_updates.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon1.addFile(u":/icons/images/icons/available_updates.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.ToolButton.setIcon(icon1)
 
         self.verticalLayout_16.addWidget(self.ToolButton)
@@ -128,7 +128,7 @@ class Ui_Form(object):
         self.horizontalLayout_2.setObjectName(u"horizontalLayout_2")
         self.ElevatedCardWidget_5 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_5.setObjectName(u"ElevatedCardWidget_5")
-        self.ElevatedCardWidget_5.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_5.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_5.setLineWidth(1)
         self.ElevatedCardWidget_5.setBorderRadius(10)
         self.verticalLayout_9 = QVBoxLayout(self.ElevatedCardWidget_5)
@@ -152,7 +152,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_5.sizePolicy().hasHeightForWidth())
         self.BodyLabel_5.setSizePolicy(sizePolicy1)
         self.BodyLabel_5.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_5.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_5.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_10.addWidget(self.BodyLabel_5)
 
@@ -164,7 +164,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_6 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_6.setObjectName(u"ElevatedCardWidget_6")
-        self.ElevatedCardWidget_6.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_6.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_6.setLineWidth(1)
         self.ElevatedCardWidget_6.setBorderRadius(10)
         self.verticalLayout_11 = QVBoxLayout(self.ElevatedCardWidget_6)
@@ -185,7 +185,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_6.sizePolicy().hasHeightForWidth())
         self.BodyLabel_6.setSizePolicy(sizePolicy1)
         self.BodyLabel_6.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_6.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_6.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_12.addWidget(self.BodyLabel_6)
 
@@ -207,7 +207,7 @@ class Ui_Form(object):
         self.horizontalLayout.setObjectName(u"horizontalLayout")
         self.ElevatedCardWidget = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget.setObjectName(u"ElevatedCardWidget")
-        self.ElevatedCardWidget.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget.setLineWidth(1)
         self.ElevatedCardWidget.setBorderRadius(10)
         self.verticalLayout_2 = QVBoxLayout(self.ElevatedCardWidget)
@@ -228,7 +228,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel.sizePolicy().hasHeightForWidth())
         self.BodyLabel.setSizePolicy(sizePolicy1)
         self.BodyLabel.setAlignment(Qt.AlignCenter)
-        self.BodyLabel.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout.addWidget(self.BodyLabel)
 
@@ -240,7 +240,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_4 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_4.setObjectName(u"ElevatedCardWidget_4")
-        self.ElevatedCardWidget_4.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_4.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_4.setLineWidth(1)
         self.ElevatedCardWidget_4.setBorderRadius(10)
         self.verticalLayout_7 = QVBoxLayout(self.ElevatedCardWidget_4)
@@ -261,7 +261,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_4.sizePolicy().hasHeightForWidth())
         self.BodyLabel_4.setSizePolicy(sizePolicy1)
         self.BodyLabel_4.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_4.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_4.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_8.addWidget(self.BodyLabel_4)
 
@@ -273,7 +273,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_2 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_2.setObjectName(u"ElevatedCardWidget_2")
-        self.ElevatedCardWidget_2.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_2.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_2.setLineWidth(1)
         self.ElevatedCardWidget_2.setBorderRadius(10)
         self.verticalLayout_3 = QVBoxLayout(self.ElevatedCardWidget_2)
@@ -294,7 +294,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_2.sizePolicy().hasHeightForWidth())
         self.BodyLabel_2.setSizePolicy(sizePolicy1)
         self.BodyLabel_2.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_2.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_2.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_4.addWidget(self.BodyLabel_2)
 
@@ -306,7 +306,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_3 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_3.setObjectName(u"ElevatedCardWidget_3")
-        self.ElevatedCardWidget_3.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_3.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_3.setLineWidth(1)
         self.ElevatedCardWidget_3.setBorderRadius(10)
         self.verticalLayout_5 = QVBoxLayout(self.ElevatedCardWidget_3)
@@ -327,7 +327,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_3.sizePolicy().hasHeightForWidth())
         self.BodyLabel_3.setSizePolicy(sizePolicy1)
         self.BodyLabel_3.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_3.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_3.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_6.addWidget(self.BodyLabel_3)
 
@@ -354,7 +354,7 @@ class Ui_Form(object):
         self.horizontalLayout_8.setObjectName(u"horizontalLayout_8")
         self.ElevatedCardWidget_20 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_20.setObjectName(u"ElevatedCardWidget_20")
-        self.ElevatedCardWidget_20.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_20.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_20.setLineWidth(1)
         self.ElevatedCardWidget_20.setBorderRadius(10)
         self.verticalLayout_44 = QVBoxLayout(self.ElevatedCardWidget_20)
@@ -375,7 +375,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_22.sizePolicy().hasHeightForWidth())
         self.BodyLabel_22.setSizePolicy(sizePolicy1)
         self.BodyLabel_22.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_22.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_22.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_45.addWidget(self.BodyLabel_22)
 
@@ -387,7 +387,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_21 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_21.setObjectName(u"ElevatedCardWidget_21")
-        self.ElevatedCardWidget_21.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_21.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_21.setLineWidth(1)
         self.ElevatedCardWidget_21.setBorderRadius(10)
         self.verticalLayout_46 = QVBoxLayout(self.ElevatedCardWidget_21)
@@ -408,7 +408,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_23.sizePolicy().hasHeightForWidth())
         self.BodyLabel_23.setSizePolicy(sizePolicy1)
         self.BodyLabel_23.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_23.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_23.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_47.addWidget(self.BodyLabel_23)
 
@@ -430,7 +430,7 @@ class Ui_Form(object):
         self.horizontalLayout_7.setObjectName(u"horizontalLayout_7")
         self.ElevatedCardWidget_7 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_7.setObjectName(u"ElevatedCardWidget_7")
-        self.ElevatedCardWidget_7.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_7.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_7.setLineWidth(1)
         self.ElevatedCardWidget_7.setBorderRadius(10)
         self.verticalLayout_13 = QVBoxLayout(self.ElevatedCardWidget_7)
@@ -451,7 +451,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_8.sizePolicy().hasHeightForWidth())
         self.BodyLabel_8.setSizePolicy(sizePolicy1)
         self.BodyLabel_8.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_8.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_8.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_15.addWidget(self.BodyLabel_8)
 
@@ -463,7 +463,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_8 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_8.setObjectName(u"ElevatedCardWidget_8")
-        self.ElevatedCardWidget_8.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_8.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_8.setLineWidth(1)
         self.ElevatedCardWidget_8.setBorderRadius(10)
         self.verticalLayout_17 = QVBoxLayout(self.ElevatedCardWidget_8)
@@ -484,7 +484,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_9.sizePolicy().hasHeightForWidth())
         self.BodyLabel_9.setSizePolicy(sizePolicy1)
         self.BodyLabel_9.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_9.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_9.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_18.addWidget(self.BodyLabel_9)
 
@@ -496,7 +496,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_9 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_9.setObjectName(u"ElevatedCardWidget_9")
-        self.ElevatedCardWidget_9.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_9.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_9.setLineWidth(1)
         self.ElevatedCardWidget_9.setBorderRadius(10)
         self.verticalLayout_19 = QVBoxLayout(self.ElevatedCardWidget_9)
@@ -517,7 +517,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_10.sizePolicy().hasHeightForWidth())
         self.BodyLabel_10.setSizePolicy(sizePolicy1)
         self.BodyLabel_10.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_10.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_10.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_20.addWidget(self.BodyLabel_10)
 
@@ -529,7 +529,7 @@ class Ui_Form(object):
 
         self.ElevatedCardWidget_19 = ElevatedCardWidget(self.scrollAreaWidgetContents)
         self.ElevatedCardWidget_19.setObjectName(u"ElevatedCardWidget_19")
-        self.ElevatedCardWidget_19.setCursor(QCursor(Qt.PointingHandCursor))
+        self.ElevatedCardWidget_19.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ElevatedCardWidget_19.setLineWidth(1)
         self.ElevatedCardWidget_19.setBorderRadius(10)
         self.verticalLayout_42 = QVBoxLayout(self.ElevatedCardWidget_19)
@@ -550,7 +550,7 @@ class Ui_Form(object):
         sizePolicy1.setHeightForWidth(self.BodyLabel_21.sizePolicy().hasHeightForWidth())
         self.BodyLabel_21.setSizePolicy(sizePolicy1)
         self.BodyLabel_21.setAlignment(Qt.AlignCenter)
-        self.BodyLabel_21.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_21.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_43.addWidget(self.BodyLabel_21)
 

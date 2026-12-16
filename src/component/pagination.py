@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget
 from qfluentwidgets import ToolTipFilter
 from qfluentwidgets.components import BodyLabel, LineEdit, PushButton, ToggleButton
 
+from src.core.theme import Theme
+
 
 class Pagination(QWidget):
     current_page_changed = Signal(int)
@@ -36,7 +38,9 @@ class Pagination(QWidget):
         self.current_page = 1
 
         self.main_layout = QHBoxLayout(self)
+        self.main_layout.setSpacing(Theme.Spacing.S)
         self.button_layout = QHBoxLayout()
+        self.button_layout.setSpacing(Theme.Spacing.S)
         self.main_layout.addLayout(self.button_layout)
 
         self.buttons: list[Union[ToggleButton, BodyLabel]] = []

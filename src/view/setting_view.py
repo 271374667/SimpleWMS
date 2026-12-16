@@ -18,6 +18,7 @@ from qfluentwidgets.components import (
     )
 
 from src.config import cfg
+from src.core.theme import Theme
 from src.view.message_base_view import MessageBaseView
 
 
@@ -191,8 +192,13 @@ class SettingView(MessageBaseView):
         self.expand_layout.addWidget(self.appearance_group)
         self.expand_layout.addWidget(self.storage_group)
         self.scroll_widget.setLayout(self.expand_layout)
-        self.expand_layout.setSpacing(28)
-        self.expand_layout.setContentsMargins(60, 10, 60, 0)
+        self.expand_layout.setSpacing(Theme.Spacing.XXL)
+        self.expand_layout.setContentsMargins(
+            Theme.Spacing.XXXL,
+            Theme.Spacing.M_NUDGE,
+            Theme.Spacing.XXXL,
+            Theme.Spacing.NONE,
+        )
 
         # 给卡片组添加卡片
         self.general_group.addSettingCard(self.email_account_card)
@@ -218,7 +224,7 @@ class SettingView(MessageBaseView):
         self.smooth_scroll_area.setWidgetResizable(True)
         self.smooth_scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         # self.setting_title.move(60, 65)
-        self.setting_title.setMargin(30)
+        self.setting_title.setMargin(Theme.Spacing.XXXL)
         self.setting_title.setFixedWidth(200)
         # self.smooth_scroll_area.setViewportMargins(0, 120, 0, 0)
 
@@ -227,9 +233,8 @@ class SettingView(MessageBaseView):
         self.setLayout(self.main_layout)
 
         # 这里因为背景色不一样,我手动打个补丁
-        self.setStyleSheet("background-color: #fcfcfc")
-        self.smooth_scroll_area.setStyleSheet("background-color: #fcfcfc")
-        # self.setting_title.setStyleSheet('background-color: #fcfcfc')
+        self.setStyleSheet(Theme.background_style())
+        self.smooth_scroll_area.setStyleSheet(Theme.background_style())
 
         for each in self.findChildren(QWidget):
             each.installEventFilter(ToolTipFilter(each, 200))

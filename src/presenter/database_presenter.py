@@ -10,6 +10,7 @@ from src.model.database_model import DatabaseModel
 from src.utils.excel_handler import ExcelHandler
 from src.utils.run_in_thread import RunInThread
 from src.view.database_view import DatabaseView
+from src.core.theme import Theme
 
 
 class DatabasePresenter:
@@ -60,6 +61,7 @@ class DatabasePresenter:
         # 设置自定义widget
         custom_widget = ui.get_custom_widget()
         inner_layout = QVBoxLayout()
+        inner_layout.setSpacing(Theme.Spacing.S)
         inner_layout.addWidget(current_plugin.get_custom_widget())
         custom_widget.setLayout(inner_layout)
 

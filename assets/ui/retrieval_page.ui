@@ -98,9 +98,9 @@
               </property>
               <property name="lightColor" stdset="0">
                <color>
-                <red>96</red>
-                <green>96</green>
-                <blue>96</blue>
+                <red>97</red>
+                <green>97</green>
+                <blue>97</blue>
                </color>
               </property>
              </widget>
@@ -175,19 +175,19 @@
           <widget class="SimpleCardWidget" name="SimpleCardWidget_3">
            <layout class="QVBoxLayout" name="verticalLayout_3">
             <property name="spacing">
-             <number>15</number>
+             <number>16</number>
             </property>
             <property name="leftMargin">
-             <number>15</number>
+             <number>16</number>
             </property>
             <property name="topMargin">
-             <number>15</number>
+             <number>16</number>
             </property>
             <property name="rightMargin">
-             <number>15</number>
+             <number>16</number>
             </property>
             <property name="bottomMargin">
-             <number>15</number>
+             <number>16</number>
             </property>
             <item>
              <widget class="SubtitleLabel" name="SubtitleLabel_2">

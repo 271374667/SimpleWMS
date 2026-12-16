@@ -8,6 +8,7 @@ from src.common.database.controller.database_plugin_controller import (
     )
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.config import cfg
+from src.core.theme import Theme
 from src.core.wms_dataclass import UnsalableDataclass
 
 
@@ -15,10 +16,12 @@ class UnsalableWidget(QWidget):
     def __init__(self):
         super().__init__()
         self.main_layout = QVBoxLayout()
+        self.main_layout.setSpacing(Theme.Spacing.S)
 
         # 设置第一阶段
         self.first_stage_group = QGroupBox("第一阶段")
         self.first_stage_layout = QHBoxLayout()
+        self.first_stage_layout.setSpacing(Theme.Spacing.S)
         self.first_stage_day_label = BodyLabel()
         self.first_stage_day_spin_box = SpinBox()
         self.first_state_value_label = BodyLabel()
@@ -55,6 +58,7 @@ class UnsalableWidget(QWidget):
         # 设置第二阶段
         self.second_stage_group = QGroupBox("第二阶段")
         self.second_stage_layout = QHBoxLayout()
+        self.second_stage_layout.setSpacing(Theme.Spacing.S)
         self.second_stage_day_label = BodyLabel()
         self.second_stage_day_spin_box = SpinBox()
         self.second_state_value_label = BodyLabel()
@@ -91,6 +95,7 @@ class UnsalableWidget(QWidget):
         # 设置第三阶段
         self.third_stage_group = QGroupBox("第三阶段")
         self.third_stage_layout = QHBoxLayout()
+        self.third_stage_layout.setSpacing(Theme.Spacing.S)
         self.third_stage_day_label = BodyLabel()
         self.third_stage_day_spin_box = SpinBox()
 
@@ -119,7 +124,6 @@ class UnsalableWidget(QWidget):
 
         self.setLayout(self.main_layout)
 
-        # self.setStyleSheet('background-color: #fcfcfc')
         for each in self.findChildren(QWidget):
             each.installEventFilter(ToolTipFilter(each, 200))
 

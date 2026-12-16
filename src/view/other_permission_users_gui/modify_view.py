@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentWindow
 
 from src.common.plugins.chart_plugins import server
+from src.core.theme import Theme
 from src.view import (
     retrieval_view,
     storage_view,
@@ -44,7 +45,7 @@ class ModifyView(FluentWindow):
         desktop = QApplication.screens()[0].availableGeometry()
         w, h = desktop.width(), desktop.height()
         self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
-        self.setStyleSheet("background-color: #fcfcfc")
+        self.setStyleSheet(Theme.background_style())
 
     def closeEvent(self, event):
         server.stop()

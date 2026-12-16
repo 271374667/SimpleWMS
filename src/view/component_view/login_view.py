@@ -9,6 +9,7 @@ from qfluentwidgets.components import (
     )
 from qframelesswindow import FramelessWindow
 
+from src.core.theme import Theme
 from src.view.message_base_view import MessageBaseView
 
 
@@ -60,14 +61,23 @@ class LoginView(FramelessWindow, MessageBaseView):
         self._login_button.setText("登录")
 
         user_name_layout = QHBoxLayout()
+        user_name_layout.setSpacing(Theme.Spacing.S)
         user_name_layout.addWidget(self._username_label)
         user_name_layout.addWidget(self._username_lineEdit)
 
         password_layout = QHBoxLayout()
+        password_layout.setSpacing(Theme.Spacing.S)
         password_layout.addWidget(self._password_label)
         password_layout.addWidget(self._password_lineEdit)
 
         main_layout = QVBoxLayout()
+        main_layout.setSpacing(Theme.Spacing.M)
+        main_layout.setContentsMargins(
+            Theme.Spacing.XXL,
+            Theme.Spacing.XXL,
+            Theme.Spacing.XXL,
+            Theme.Spacing.XXL,
+        )
         main_layout.addWidget(self._title_label)
         main_layout.addLayout(user_name_layout)
         main_layout.addLayout(password_layout)

@@ -11,6 +11,7 @@ from src.common.database.controller.database_plugin_controller import (
     )
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.config import cfg
+from src.core.theme import Theme
 from src.core.wms_dataclass import ReturnTimesDataclass
 
 
@@ -18,9 +19,11 @@ class CustomWidget(QWidget):
     def __init__(self):
         super().__init__()
         self.main_layout = QVBoxLayout()
+        self.main_layout.setSpacing(Theme.Spacing.S)
 
         # 设置起始时间
         self.start_layout = QHBoxLayout()
+        self.start_layout.setSpacing(Theme.Spacing.S)
         self.start_lb = BodyLabel()
         self.start_lb.setText("设置起始时间:")
         self.start_calendar_picker = CalendarPicker()
@@ -37,6 +40,7 @@ class CustomWidget(QWidget):
 
         # 设置结束时间
         self.end_layout = QHBoxLayout()
+        self.end_layout.setSpacing(Theme.Spacing.S)
         self.end_lb = BodyLabel()
         self.end_lb.setText("设置结束时间:")
         self.end_calendar_picker = CalendarPicker()

@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'user_manager_component.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.6.2
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -70,7 +70,7 @@ class Ui_Form(object):
         self.TableWidget.setShowGrid(False)
         self.TableWidget.setSortingEnabled(True)
         self.TableWidget.horizontalHeader().setStretchLastSection(True)
-        self.TableWidget.verticalHeader().setProperty("showSortIndicator", False)
+        self.TableWidget.verticalHeader().setProperty(u"showSortIndicator", False)
 
         self.horizontalLayout.addWidget(self.TableWidget)
 
@@ -125,9 +125,9 @@ class Ui_Form(object):
         Form.setWindowTitle(QCoreApplication.translate("Form", u"Form", None))
         self.TitleLabel.setText(QCoreApplication.translate("Form", u"\u7528\u6237\u8d26\u53f7\u7ba1\u7406", None))
         ___qtablewidgetitem = self.TableWidget.horizontalHeaderItem(0)
-        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u7528\u6237\u540d", None));
+        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u7528\u6237\u540d", None))
         ___qtablewidgetitem1 = self.TableWidget.horizontalHeaderItem(1)
-        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u6743\u9650", None));
+        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u6743\u9650", None))
         self.LineEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u7528\u6237\u540d", None))
         self.LineEdit_2.setPlaceholderText(QCoreApplication.translate("Form", u"\u5bc6\u7801", None))
         self.ComboBox.setText(QCoreApplication.translate("Form", u"\u9009\u62e9\u6743\u9650", None))

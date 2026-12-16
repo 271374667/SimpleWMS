@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'chart_page.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.6.2
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -53,9 +53,9 @@ class Ui_Form(object):
         self.SimpleCardWidget.setObjectName(u"SimpleCardWidget")
         self.SimpleCardWidget.setStyleSheet(u"background-color: rgba(0, 0, 0, 0);")
         self.horizontalLayout_3 = QHBoxLayout(self.SimpleCardWidget)
-        self.horizontalLayout_3.setSpacing(15)
+        self.horizontalLayout_3.setSpacing(16)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.horizontalLayout_3.setContentsMargins(15, 15, 15, 15)
+        self.horizontalLayout_3.setContentsMargins(16, 16, 16, 16)
         self.IconWidget = IconWidget(self.SimpleCardWidget)
         self.IconWidget.setObjectName(u"IconWidget")
         sizePolicy1 = QSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -66,7 +66,7 @@ class Ui_Form(object):
         self.IconWidget.setMinimumSize(QSize(36, 36))
         self.IconWidget.setMaximumSize(QSize(84, 84))
         icon = QIcon()
-        icon.addFile(u":/icons/images/icons/chart_bar.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon.addFile(u":/icons/images/icons/chart_bar.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.IconWidget.setIcon(icon)
 
         self.horizontalLayout_3.addWidget(self.IconWidget)
@@ -92,7 +92,7 @@ class Ui_Form(object):
         self.BodyLabel_7.setObjectName(u"BodyLabel_7")
         sizePolicy2.setHeightForWidth(self.BodyLabel_7.sizePolicy().hasHeightForWidth())
         self.BodyLabel_7.setSizePolicy(sizePolicy2)
-        self.BodyLabel_7.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_7.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_14.addWidget(self.BodyLabel_7)
 

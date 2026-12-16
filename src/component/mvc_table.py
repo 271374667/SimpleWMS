@@ -6,6 +6,8 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
 from PySide6.QtWidgets import QHeaderView, QVBoxLayout, QWidget
 from qfluentwidgets.components import TableView
 
+from src.core.theme import Theme
+
 
 class MVCTableModel(QAbstractTableModel):
     def __init__(
@@ -132,6 +134,7 @@ class MVCTable(QWidget):
         self._view.set_model(self._model)
 
         self._main_layout = QVBoxLayout()
+        self._main_layout.setSpacing(Theme.Spacing.S)
         self._main_layout.addWidget(self._view)
         self.setLayout(self._main_layout)
 

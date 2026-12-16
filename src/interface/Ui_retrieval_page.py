@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'retrieval_page.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.6.2
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -57,7 +57,7 @@ class Ui_Form(object):
         self.IconWidget.setMinimumSize(QSize(36, 36))
         self.IconWidget.setMaximumSize(QSize(84, 84))
         icon = QIcon()
-        icon.addFile(u":/icons/images/icons/sign_out.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon.addFile(u":/icons/images/icons/sign_out.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.IconWidget.setIcon(icon)
 
         self.horizontalLayout_2.addWidget(self.IconWidget)
@@ -83,7 +83,7 @@ class Ui_Form(object):
         self.BodyLabel_7.setObjectName(u"BodyLabel_7")
         sizePolicy1.setHeightForWidth(self.BodyLabel_7.sizePolicy().hasHeightForWidth())
         self.BodyLabel_7.setSizePolicy(sizePolicy1)
-        self.BodyLabel_7.setProperty("lightColor", QColor(96, 96, 96))
+        self.BodyLabel_7.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.verticalLayout_14.addWidget(self.BodyLabel_7)
 
@@ -117,7 +117,7 @@ class Ui_Form(object):
         self.lcdNumber.setDigitCount(3)
         self.lcdNumber.setMode(QLCDNumber.Dec)
         self.lcdNumber.setSegmentStyle(QLCDNumber.Flat)
-        self.lcdNumber.setProperty("intValue", 0)
+        self.lcdNumber.setProperty(u"intValue", 0)
 
         self.horizontalLayout_2.addWidget(self.lcdNumber)
 
@@ -129,9 +129,9 @@ class Ui_Form(object):
         self.SimpleCardWidget_3 = SimpleCardWidget(self.scrollAreaWidgetContents)
         self.SimpleCardWidget_3.setObjectName(u"SimpleCardWidget_3")
         self.verticalLayout_3 = QVBoxLayout(self.SimpleCardWidget_3)
-        self.verticalLayout_3.setSpacing(15)
+        self.verticalLayout_3.setSpacing(16)
         self.verticalLayout_3.setObjectName(u"verticalLayout_3")
-        self.verticalLayout_3.setContentsMargins(15, 15, 15, 15)
+        self.verticalLayout_3.setContentsMargins(16, 16, 16, 16)
         self.SubtitleLabel_2 = SubtitleLabel(self.SimpleCardWidget_3)
         self.SubtitleLabel_2.setObjectName(u"SubtitleLabel_2")
         sizePolicy2.setHeightForWidth(self.SubtitleLabel_2.sizePolicy().hasHeightForWidth())
@@ -238,25 +238,25 @@ class Ui_Form(object):
         self.TransparentPushButton_4 = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton_4.setObjectName(u"TransparentPushButton_4")
         icon1 = QIcon()
-        icon1.addFile(u":/icons/images/icons/delete.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon1.addFile(u":/icons/images/icons/delete.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.TransparentPushButton_4.setIcon(icon1)
-        self.TransparentPushButton_4.setProperty("hasIcon", True)
+        self.TransparentPushButton_4.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton_4)
 
         self.TransparentPushButton_5 = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton_5.setObjectName(u"TransparentPushButton_5")
         icon2 = QIcon()
-        icon2.addFile(u":/icons/images/icons/erase.svg", QSize(), QIcon.Normal, QIcon.Off)
+        icon2.addFile(u":/icons/images/icons/erase.svg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
         self.TransparentPushButton_5.setIcon(icon2)
-        self.TransparentPushButton_5.setProperty("hasIcon", True)
+        self.TransparentPushButton_5.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton_5)
 
         self.TransparentPushButton_6 = TransparentPushButton(self.scrollAreaWidgetContents)
         self.TransparentPushButton_6.setObjectName(u"TransparentPushButton_6")
         self.TransparentPushButton_6.setIcon(icon)
-        self.TransparentPushButton_6.setProperty("hasIcon", True)
+        self.TransparentPushButton_6.setProperty(u"hasIcon", True)
 
         self.horizontalLayout.addWidget(self.TransparentPushButton_6)
 
@@ -290,7 +290,7 @@ class Ui_Form(object):
         self.TableWidget.setColumnCount(6)
         self.TableWidget.setSelectRightClickedRow(False)
         self.TableWidget.horizontalHeader().setCascadingSectionResizes(False)
-        self.TableWidget.horizontalHeader().setProperty("showSortIndicator", True)
+        self.TableWidget.horizontalHeader().setProperty(u"showSortIndicator", True)
         self.TableWidget.horizontalHeader().setStretchLastSection(True)
 
         self.verticalLayout_2.addWidget(self.TableWidget)
@@ -362,16 +362,16 @@ class Ui_Form(object):
 #endif // QT_CONFIG(tooltip)
         self.TransparentPushButton_6.setText(QCoreApplication.translate("Form", u"\u786e\u8ba4\u51fa\u5e93", None))
         ___qtablewidgetitem = self.TableWidget.horizontalHeaderItem(0)
-        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u540d\u79f0", None));
+        ___qtablewidgetitem.setText(QCoreApplication.translate("Form", u"\u540d\u79f0", None))
         ___qtablewidgetitem1 = self.TableWidget.horizontalHeaderItem(1)
-        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u54c1\u724c", None));
+        ___qtablewidgetitem1.setText(QCoreApplication.translate("Form", u"\u54c1\u724c", None))
         ___qtablewidgetitem2 = self.TableWidget.horizontalHeaderItem(2)
-        ___qtablewidgetitem2.setText(QCoreApplication.translate("Form", u"\u4ef7\u683c", None));
+        ___qtablewidgetitem2.setText(QCoreApplication.translate("Form", u"\u4ef7\u683c", None))
         ___qtablewidgetitem3 = self.TableWidget.horizontalHeaderItem(3)
-        ___qtablewidgetitem3.setText(QCoreApplication.translate("Form", u"\u6ce2\u6b21\u7f16\u53f7", None));
+        ___qtablewidgetitem3.setText(QCoreApplication.translate("Form", u"\u6ce2\u6b21\u7f16\u53f7", None))
         ___qtablewidgetitem4 = self.TableWidget.horizontalHeaderItem(4)
-        ___qtablewidgetitem4.setText(QCoreApplication.translate("Form", u"\u5165\u5e93\u65f6\u95f4", None));
+        ___qtablewidgetitem4.setText(QCoreApplication.translate("Form", u"\u5165\u5e93\u65f6\u95f4", None))
         ___qtablewidgetitem5 = self.TableWidget.horizontalHeaderItem(5)
-        ___qtablewidgetitem5.setText(QCoreApplication.translate("Form", u"EAN13\u7801", None));
+        ___qtablewidgetitem5.setText(QCoreApplication.translate("Form", u"EAN13\u7801", None))
     # retranslateUi
 
