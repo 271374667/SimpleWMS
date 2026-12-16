@@ -23,15 +23,17 @@ class TestLoginModel:
 
         model = LoginModel()
         model.add_user("admin", "123", AccountPermissionEnum.Admin)
-        assert model.get_user("admin").username == "admin"
-        assert model.get_user("admin").password == hashlib.md5(b"123").hexdigest()
+        account = model.get_user("admin")
+        assert account.username == "admin"
+        assert account.password.startswith("pbkdf2_sha256$")
+        assert account.password != hashlib.md5(b"123").hexdigest()
         assert model.check_password("admin", "123") is True
         assert model.check_password("admin", "wrong") is False
         assert model.check_password("nobody", "123") is False
         assert len(model.get_all_users()) == 1
         saved = json.loads(Path(lm.ACCOUNT_FILE).read_text(encoding="utf-8"))
         assert saved["admin"]["permissions"] == 0
-        assert saved["admin"]["password"] == hashlib.md5(b"123").hexdigest()
+        assert saved["admin"]["password"].startswith("pbkdf2_sha256$")
 
         model.delete_user("admin")
         assert model.get_all_users() == []
@@ -39,18 +41,20 @@ class TestLoginModel:
         saved2 = json.loads(Path(lm.ACCOUNT_FILE).read_text(encoding="utf-8"))
         assert saved2 == {}
 
-    def test_invalid_json_deletes_file(self):
+    def test_invalid_json_keeps_file(self):
         import src.model.login_model as lm
 
         path = Path(lm.ACCOUNT_FILE)
         path.write_text("{bad json", encoding="utf-8")
         model = LoginModel()
         assert model.get_all_users() == []
-        assert not path.exists()
+        assert path.exists()
 
-    def test_generic_read_error_deletes_file(self, monkeypatch):
+    def test_generic_read_error_keeps_file(self, monkeypatch):
         import src.model.login_model as lm
 
+        path = Path(lm.ACCOUNT_FILE)
+        path.write_text("{}", encoding="utf-8")
         original_open = builtins.open
 
         def fake_open(file, *args, **kwargs):
@@ -61,7 +65,7 @@ class TestLoginModel:
         monkeypatch.setattr(builtins, "open", fake_open)
         model = LoginModel()
         assert model.get_all_users() == []
-        assert not Path(lm.ACCOUNT_FILE).exists()
+        assert path.exists()
 
     def test_load_existing_json_permissions_as_int(self):
         import src.model.login_model as lm
@@ -83,3 +87,7 @@ class TestLoginModel:
         assert user is not None
         assert user.permissions == 2
         assert model.check_password("u", "p") is True
+        # 旧版 MD5 校验成功后自动升级为加盐哈希并写回文件
+        upgraded = json.loads(Path(lm.ACCOUNT_FILE).read_text(encoding="utf-8"))
+        assert upgraded["u"]["password"].startswith("pbkdf2_sha256$")
+        assert upgraded["u"]["permissions"] == 2

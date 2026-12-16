@@ -32,7 +32,7 @@ class StorageModel:
         return row
 
     def get_newest_batch_serial_number(self) -> str:
-        """获取最新的批次"""
+        """计算当前应使用的批次序号，不写入数据库。"""
         return self._db_controller.get_latest_batch_serial_number()
 
     def get_newest_batch_number(self) -> int:
@@ -55,6 +55,13 @@ class StorageModel:
 
     def export_data(self, data: list[StorageDict]) -> None:
         """导出数据到Excel和数据库"""
+        required_keys = set(StorageDict.__annotations__.keys())
+        for each in data:
+            if set(each.keys()) != required_keys:
+                raise ValueError(
+                    "普通入库数据格式错误，必须且只能包含名称、品牌、价格、批次号"
+                )
+
         # 先获取最新的inventory_id
         latest_inventory_id = self._db_controller.get_latest_inventory_id()
 
@@ -103,7 +110,15 @@ class StorageModel:
             dict(
                 zip(
                     df.columns,
-                    ["EAN13", "名称", "品牌", "价格", "批次名", "批次序号", "批次创建时间"],
+                    [
+                        "EAN13",
+                        "名称",
+                        "品牌",
+                        "价格",
+                        "批次名",
+                        "批次序号",
+                        "批次创建时间",
+                    ],
                 )
             )
         )
@@ -111,7 +126,7 @@ class StorageModel:
         # 将DataFrame导出为Excel文件
         save_dir = Path(cfg.get(cfg.storage_path))
         EXCEL_FILE = (
-            save_dir / f'入库信息{datetime.now().strftime("%Y-%m-%d-%H-%M-%S")}.xlsx'
+            save_dir / f"入库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
         )
         df.write_excel(EXCEL_FILE)
         loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
@@ -120,25 +135,34 @@ class StorageModel:
 
     def export_return_data(self, data: list[ReStorageDict]) -> None:
         """前往数据库中将他们的EAN13的return_times+1,同时将is_sold设置为0"""
+        required_keys = set(ReStorageDict.__annotations__.keys())
+        for each in data:
+            if set(each.keys()) != required_keys:
+                raise ValueError(
+                    "退货数据格式错误，必须且只能包含名称、品牌、价格、入库时间、"
+                    "退货次数、批次号、波次号、EAN13"
+                )
+
         for each in data:
             self._db_controller.set_inventory_return_times_and_is_sold(each["ean13"])
 
-        # 使用 polars 导出 xlsx
-        # 创建一个DataFrame
-        df = pl.DataFrame(data)
-        # 重命名列以匹配所需的标题
-        df = df.rename(
-            dict(
-                zip(
-                    df.columns,
-                    ["名称", "品牌", "价格", "入库时间", "退货次数", "批次序号", "波次序号", "EAN13"],
-                )
-            )
+        # 使用 polars 导出 xlsx，统一转换价格、时间与次数的类型
+        df = pl.DataFrame(
+            {
+                "名称": [str(each["name"]) for each in data],
+                "品牌": [str(each["brand"]) for each in data],
+                "价格": [float(each["price"]) for each in data],
+                "入库时间": [self._to_datetime(each["storage_time"]) for each in data],
+                "退货次数": [int(each["return_times"]) for each in data],
+                "批次序号": [str(each["batch_serial_number"]) for each in data],
+                "波次序号": [str(each["wave_serial_number"]) for each in data],
+                "EAN13": [str(each["ean13"]) for each in data],
+            }
         )
         # 将DataFrame导出为Excel文件
         save_dir = Path(cfg.get(cfg.storage_path))
         EXCEL_FILE = (
-            save_dir / f'退货信息{datetime.now().strftime("%Y-%m-%d-%H-%M-%S")}.xlsx'
+            save_dir / f"退货信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
         )
         df.write_excel(EXCEL_FILE)
         loguru.logger.debug(f"导出退货数据到Excel文件:{EXCEL_FILE}")
@@ -151,6 +175,13 @@ class StorageModel:
 
     def is_inventory_sold(self, ean13: str) -> bool:
         return self._db_controller.is_inventory_sold(ean13)
+
+    @staticmethod
+    def _to_datetime(value: object) -> datetime:
+        """将表格中的时间文本或 datetime 值统一转换为 datetime。"""
+        if isinstance(value, datetime):
+            return value
+        return datetime.fromisoformat(str(value).strip())
 
 
 if __name__ == "__main__":

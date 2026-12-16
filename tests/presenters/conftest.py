@@ -18,16 +18,9 @@ def reset_presenter_plugin_state():
         ReturnTimesPlugin,
     )
     from src.common.plugins.database_plugins.unsalable_plugin import UnsalablePlugin
-    from src.common.plugins.plugin_base import ChartSet, DatabasePluginBase
-    from src.common.plugins.plugin_manager import (
-        ChartPluginManager,
-        DatabasePluginManager,
-    )
+    from src.common.plugins.plugin_base import DatabasePluginBase
 
     def _reset():
-        DatabasePluginManager.plugins.clear()
-        ChartPluginManager.plugins.clear()
-        ChartSet.chart_list.clear()
         for cls in (
             BasicSearchPlugin,
             OutOfStockPlugin,

@@ -107,6 +107,27 @@ class TestDatabasePresenterInitAndPlugins:
         presenter._plugin_changed()
         assert rec.has_infobar("error", "插件初始化失败")
 
+    def test_switch_plugin_resets_page_and_connects_signal_once(
+        self, database_presenter, monkeypatch
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        table = view.get_table()
+        base_plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        assert base_plugin is not None
+        base_plugin.set_current_page(3)
+        # 切换到其他插件后再切回，基础搜索页码应被重置为 1
+        combo.setCurrentIndex(1)
+        combo.setCurrentIndex(0)
+        assert type(base_plugin).current_page == 1
+        assert table._pagination.get_current_page() == 1
+        # 来回切换多次后，分页信号只应触发一次 _submit
+        calls = []
+        monkeypatch.setattr(presenter, "_submit", lambda: calls.append(1))
+        table.get_pagination_current_page_signal().emit(1)
+        assert len(calls) == 1
+
     def test_init_plugins_empty_and_invalid_plugin_errors(
         self, database_presenter, monkeypatch
     ):

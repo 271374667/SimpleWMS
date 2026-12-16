@@ -105,6 +105,9 @@ class MVCTableWithPagination(QWidget):
     def set_total_pages(self, total_pages: int) -> None:
         self._pagination.set_total_pages(total_pages)
 
+    def reset_current_page(self) -> None:
+        self._pagination.reset_current_page()
+
     def set_data(self, data: list[dataclass]) -> None:
         self._table.set_data(data)
 

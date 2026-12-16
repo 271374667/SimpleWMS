@@ -8,7 +8,7 @@ from qfluentwidgets.components import BodyLabel, CalendarPicker, PushButton
 
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
-    )
+)
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.config import cfg
 from src.core.theme import Theme
@@ -99,7 +99,7 @@ class ReturnTimesPlugin(DatabasePluginBase):
         if start_time >= end_time:
             start_time, end_time = end_time, start_time
 
-        data = filter(lambda i: start_time <= i.入库时间.date() <= end_time, data)
+        data = [i for i in data if start_time <= i.入库时间.date() <= end_time]
         return data
 
     def get_description(self) -> str:

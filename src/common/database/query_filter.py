@@ -112,7 +112,9 @@ class TimeFilter(Query):
                 model.Inventory.batch.has(model.Batch.created_time >= temp_time)
             )
         elif time_filter_enum == TimeFilterEnum.Month:
-            temp_time = today - timedelta(days=30)
+            # “本月”统一按自然月统计，从当月 1 日开始
+            month_begin = date(today.year, today.month, 1)
+            temp_time = month_begin
             return query.filter(
                 model.Inventory.batch.has(model.Batch.created_time >= temp_time)
             )
@@ -168,7 +170,9 @@ class TimeFilter(Query):
             temp_time = today - timedelta(days=15)
             return query.filter(model.Batch.created_time >= temp_time)
         elif time_filter_enum == TimeFilterEnum.Month:
-            temp_time = today - timedelta(days=30)
+            # “本月”统一按自然月统计，从当月 1 日开始
+            month_begin = date(today.year, today.month, 1)
+            temp_time = month_begin
             return query.filter(model.Batch.created_time >= temp_time)
         elif time_filter_enum == TimeFilterEnum.All:
             return query
@@ -222,7 +226,9 @@ class TimeFilter(Query):
             temp_time = today - timedelta(days=15)
             return query.filter(model.Wave.created_time >= temp_time)
         elif time_filter_enum == TimeFilterEnum.Month:
-            temp_time = today - timedelta(days=30)
+            # “本月”统一按自然月统计，从当月 1 日开始
+            month_begin = date(today.year, today.month, 1)
+            temp_time = month_begin
             return query.filter(model.Wave.created_time >= temp_time)
         elif time_filter_enum == TimeFilterEnum.All:
             return query

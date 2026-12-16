@@ -55,6 +55,7 @@ class DatabasePresenter:
                 "插件初始化失败", f"插件{combox_box.currentText()}初始化失败", 10
             )
             return
+        current_plugin.set_current_page(1)
 
         # 设置描述
         ui.get_description_label().setText(current_plugin.get_description())
@@ -93,7 +94,9 @@ class DatabasePresenter:
 
         self._init_table(current_plugin)
 
-        # 清空分页器
+        # 切换插件时重置页码并清空分页器
+        current_plugin.set_current_page(1)
+        self.get_view().get_table().reset_current_page()
         self.get_view().get_table().set_total_pages(1)
 
     def _get_current_plugin(self, combox_box: ComboBox):
@@ -108,10 +111,22 @@ class DatabasePresenter:
         table = self.get_view().get_table()
         table.clear()
         table.set_dataclass(current_plugin.table_dataclass)
-        current_page_changed_signal = table.get_pagination_current_page_signal()
-        current_page_changed_signal.connect(current_plugin.set_current_page)
-        current_page_changed_signal.connect(self._submit)
         self._excel_handler.set_dataclass(current_plugin.table_dataclass)
+
+    def _on_pagination_changed(self, page: int) -> None:
+        """分页器页码变化时更新当前插件页码并重新查询。"""
+        current_plugin = self._get_current_plugin(
+            self._view.get_plugin_select_comboBox()
+        )
+        if not current_plugin:
+            self.get_view().show_error_infobar(
+                "插件初始化失败",
+                f"插件{self._view.get_plugin_select_comboBox().currentText()}初始化失败",
+                10,
+            )
+            return
+        current_plugin.set_current_page(page)
+        self._submit()
 
     def _submit(self):
         current_plugin = self._get_current_plugin(
@@ -174,6 +189,9 @@ class DatabasePresenter:
         submit_btn.clicked.connect(self._submit)
         ui.get_plugin_select_comboBox().currentIndexChanged.connect(
             self._plugin_changed
+        )
+        ui.get_table().get_pagination_current_page_signal().connect(
+            self._on_pagination_changed
         )
         ui.get_refresh_action().triggered.connect(self._reflesh)
         ui.get_export_action().triggered.connect(self._export_table)

@@ -54,7 +54,7 @@ class StorageController:
             )
 
     def get_latest_batch_serial_number(self) -> str:
-        """获取最新的批次,如果不存在会自动生成一个"""
+        """计算当前应使用的批次序号，不创建批次记录。"""
         return self._get_attribute_service.get_latest_batch_serial_number()
 
     def get_all_inventory_and_batch_greater_than_id(self, id: int) -> List[StorageData]:

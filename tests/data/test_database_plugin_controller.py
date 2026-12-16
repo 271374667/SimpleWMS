@@ -307,17 +307,20 @@ class TestBasicSearch:
         )
         assert len(rows) == 5
 
-    def test_sort_ean13_current_behavior(self, search_data):
+    def test_sort_ean13_asc_and_desc(self, search_data):
         ctrl = DatabasePluginController()
         asc = ctrl.get_basic_search_data(
             BasicSearchParameterDataclass(
                 has_sort=True, sort_by="Ean13码", sort_order="升序"
             )
         )
+        asc_ids = [int(row.Ean13码[:12]) for row in asc]
+        assert asc_ids == sorted(asc_ids)
         assert len(asc) == 5
-        with pytest.raises(AttributeError):
-            ctrl.get_basic_search_data(
-                BasicSearchParameterDataclass(
-                    has_sort=True, sort_by="Ean13码", sort_order="降序"
-                )
+        desc = ctrl.get_basic_search_data(
+            BasicSearchParameterDataclass(
+                has_sort=True, sort_by="Ean13码", sort_order="降序"
             )
+        )
+        desc_ids = [int(row.Ean13码[:12]) for row in desc]
+        assert desc_ids == sorted(desc_ids, reverse=True)

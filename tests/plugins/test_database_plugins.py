@@ -61,6 +61,13 @@ class TestBasicSearchPlugin:
         assert view.get_sort_column_cb().currentIndex() == 0
         assert view.get_sort_order_cb().currentIndex() == 0
         assert view.get_sort_enable_sb().isChecked() is False
+        assert not view.get_hide_sold_item_cb().isChecked()
+        assert not view.get_hide_had_returns_item_cb().isChecked()
+        view.get_hide_sold_item_cb().setChecked(True)
+        view.get_hide_had_returns_item_cb().setChecked(True)
+        view.get_retype_btn().click()
+        assert view.get_hide_sold_item_cb().isChecked() is False
+        assert view.get_hide_had_returns_item_cb().isChecked() is False
         # getter 方法覆盖
         assert view.get_hide_sold_item_cb() is not None
         assert view.get_hide_had_returns_item_cb() is not None
@@ -194,15 +201,18 @@ class TestReturnTimesPlugin:
 
         # 两个日期都有效：起止顺序正常与逆序交换均可工作
         widget.end_calendar_picker.setDate(QDate(2024, 1, 31))
-        result = list(plugin.get_data())
+        result = plugin.get_data()
+        assert isinstance(result, list)
         assert [r.商品名称 for r in result] == ["A"]
 
         widget.start_calendar_picker.setDate(QDate(2024, 12, 31))
         widget.end_calendar_picker.setDate(QDate(2024, 1, 1))
-        result2 = list(plugin.get_data())
+        result2 = plugin.get_data()
+        assert isinstance(result2, list)
         assert {r.商品名称 for r in result2} == {"A", "B"}
 
         widget.start_calendar_picker.setDate(QDate(2024, 1, 1))
         widget.end_calendar_picker.setDate(QDate(2024, 12, 31))
-        result3 = list(plugin.get_data())
+        result3 = plugin.get_data()
+        assert isinstance(result3, list)
         assert [r.商品名称 for r in result3] == ["B", "A"]

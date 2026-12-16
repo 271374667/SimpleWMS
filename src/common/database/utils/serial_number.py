@@ -1,6 +1,10 @@
 from datetime import datetime
 
 
+class BatchSerialNumberLimitError(ValueError):
+    """批次序号超过 999 上限时抛出的异常。"""
+
+
 def sort_serial_number(serial_number_list: list[str]) -> list[str]:
     # 支持 9 位批次号（YYYYMMNNN）和 11 位波次号（YYYYMMDDNNN）
     # 统一按前缀数字降序、序号降序排列
@@ -8,9 +12,15 @@ def sort_serial_number(serial_number_list: list[str]) -> list[str]:
         return serial_number_list
     sample = serial_number_list[0]
     if len(sample) >= 11:
-        key_fn = lambda x: (-int(x[:8]), -int(x[8:]))   # YYYYMMDD + NNN
+
+        def key_fn(x: str) -> tuple[int, int]:
+            return (-int(x[:8]), -int(x[8:]))
+
     else:
-        key_fn = lambda x: (-int(x[:6]), -int(x[6:]))   # YYYYMM + NNN
+
+        def key_fn(x: str) -> tuple[int, int]:
+            return (-int(x[:6]), -int(x[6:]))
+
     return sorted(serial_number_list, key=key_fn)
 
 

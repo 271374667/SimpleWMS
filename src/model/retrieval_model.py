@@ -30,6 +30,7 @@ class RetrievalModel:
         return self._db_controller.is_real_ean13(ean13)
 
     def get_wave_lastest_serial_number(self) -> str:
+        """计算当前应使用的波次序号，不写入数据库。"""
         self.lastest_wave = self._db_controller.get_lastest_wave_serial_number()
         return self.lastest_wave
 
@@ -55,25 +56,31 @@ class RetrievalModel:
         # TODO: 之后这个方法改成yield之后会删去列表推导式
         df = pl.DataFrame(
             {
-                "名称": [each["name"] for each in data],
-                "品牌": [each["brand"] for each in data],
-                "价格": [each["price"] for each in data],
+                "名称": [str(each["name"]) for each in data],
+                "品牌": [str(each["brand"]) for each in data],
+                "价格": [float(each["price"]) for each in data],
                 "波次名称": [
                     self._db_controller.convert_wave_serial_number_to_wave_name(
                         each["wave_serial_number"]
                     )
                     for each in data
                 ],
-                "入库时间": [each["storage_time"] for each in data],
-                "EAN13": [each["ean13"] for each in data],
+                "入库时间": [self._to_datetime(each["storage_time"]) for each in data],
+                "EAN13": [str(each["ean13"]) for each in data],
             }
         )
         save_dir = Path(cfg.get(cfg.retrieval_path))
         EXCEL_FILE = (
-            save_dir
-            / f'出库信息{datetime.now().strftime("%Y-%m-%d-%H-%M-%S")}.xlsx'
+            save_dir / f"出库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
         )
         df.write_excel(EXCEL_FILE)
         loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
         loguru.logger.debug(f"本次导出了{df.height}条数据到Excel文件")
         os.startfile(save_dir)
+
+    @staticmethod
+    def _to_datetime(value: object) -> datetime:
+        """将表格中的时间文本或 datetime 值统一转换为 datetime。"""
+        if isinstance(value, datetime):
+            return value
+        return datetime.fromisoformat(str(value).strip())

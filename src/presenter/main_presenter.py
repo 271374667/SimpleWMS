@@ -1,3 +1,5 @@
+from typing import Optional
+
 from PySide6.QtCore import QObject
 
 from src.core.enums import AccountPermissionEnum
@@ -22,22 +24,32 @@ class MainPresenter(QObject):
         account_permission = AccountPermissionEnum(account_permission)
         self._splash_view = SplashView()
 
-        self._splash_view.show_message("正在加载出库模块...(1/8)")
-        self._retrieval_presenter = retrieval_presenter.RetrievalPresenter()
-        self._splash_view.show_message("正在加载入库模块...(2/8)")
-        self._storage_presenter = storage_presenter.StoragePresenter()
-        self._splash_view.show_message("正在加载主页模块...(3/8)")
-        self._home_presenter = home_presenter.HomePresenter()
-        self._splash_view.show_message("正在加载设置模块...(4/8)")
-        self._setting_presenter = setting_presenter.SettingPresenter()
-        self._splash_view.show_message("正在加载数据库模块...(5/8)")
-        self._database_presenter = database_presenter.DatabasePresenter()
-        self._splash_view.show_message("正在加载图表模块...(6/8)")
-        self._chart_presenter = chart_presenter.ChartPresenter()
+        # 所有子 Presenter 属性提前声明，按权限只实例化需要的模块
+        self._retrieval_presenter: Optional[retrieval_presenter.RetrievalPresenter] = (
+            None
+        )
+        self._storage_presenter: Optional[storage_presenter.StoragePresenter] = None
+        self._home_presenter: Optional[home_presenter.HomePresenter] = None
+        self._setting_presenter: Optional[setting_presenter.SettingPresenter] = None
+        self._database_presenter: Optional[database_presenter.DatabasePresenter] = None
+        self._chart_presenter: Optional[chart_presenter.ChartPresenter] = None
 
-        self._splash_view.show_message("正在加载主窗口...(7/8)")
         match account_permission:
             case AccountPermissionEnum.Admin:
+                self._splash_view.show_message("正在加载出库模块...(1/8)")
+                self._retrieval_presenter = retrieval_presenter.RetrievalPresenter()
+                self._splash_view.show_message("正在加载入库模块...(2/8)")
+                self._storage_presenter = storage_presenter.StoragePresenter()
+                self._splash_view.show_message("正在加载主页模块...(3/8)")
+                self._home_presenter = home_presenter.HomePresenter()
+                self._splash_view.show_message("正在加载设置模块...(4/8)")
+                self._setting_presenter = setting_presenter.SettingPresenter()
+                self._splash_view.show_message("正在加载数据库模块...(5/8)")
+                self._database_presenter = database_presenter.DatabasePresenter()
+                self._splash_view.show_message("正在加载图表模块...(6/8)")
+                self._chart_presenter = chart_presenter.ChartPresenter()
+
+                self._splash_view.show_message("正在加载主窗口...(7/8)")
                 self._view = MainView(
                     home_view=self._home_presenter.get_view(),
                     storage_view=self._storage_presenter.get_view(),
@@ -47,18 +59,34 @@ class MainPresenter(QObject):
                     setting_view=self._setting_presenter.get_view(),
                 )
             case AccountPermissionEnum.Viewer:
+                self._splash_view.show_message("正在加载主页模块...")
+                self._home_presenter = home_presenter.HomePresenter()
+                self._splash_view.show_message("正在加载数据库模块...")
+                self._database_presenter = database_presenter.DatabasePresenter()
+                self._splash_view.show_message("正在加载图表模块...")
+                self._chart_presenter = chart_presenter.ChartPresenter()
+
+                self._splash_view.show_message("正在加载主窗口...")
                 self._view = ViewerView(
                     home_view=self._home_presenter.get_view(),
                     database_view=self._database_presenter.get_view(),
                     chart_view=self._chart_presenter.get_view(),
                 )
             case AccountPermissionEnum.Worker:
+                self._splash_view.show_message("正在加载出库模块...")
+                self._retrieval_presenter = retrieval_presenter.RetrievalPresenter()
+                self._splash_view.show_message("正在加载入库模块...")
+                self._storage_presenter = storage_presenter.StoragePresenter()
+
+                self._splash_view.show_message("正在加载主窗口...")
                 self._view = ModifyView(
                     storage_view=self._storage_presenter.get_view(),
                     retrieval_view=self._retrieval_presenter.get_view(),
                 )
             case _:
-                raise ValueError(f"错误的权限组:没有找到对应的权限组{account_permission}")
+                raise ValueError(
+                    f"错误的权限组:没有找到对应的权限组{account_permission}"
+                )
 
         self._splash_view.show_message("正在初始化主模型...(8/8)")
         self._model = MainModel()
@@ -75,6 +103,6 @@ if __name__ == "__main__":
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([])
-    presenter = MainPresenter()
+    presenter = MainPresenter(AccountPermissionEnum.Admin)
     presenter.get_view().show()
     app.exec()

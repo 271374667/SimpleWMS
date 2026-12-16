@@ -39,7 +39,7 @@ class TestMainPresenter:
         assert presenter.get_model() is not None
         assert presenter._splash_view.messages
 
-    def test_viewer_view_constructs_all_presenters(self, qapp, fake_splash):
+    def test_viewer_view_constructs_only_required_presenters(self, qapp, fake_splash):
         presenter = MainPresenter(AccountPermissionEnum.Viewer)
         view = presenter.get_view()
         assert isinstance(view, ViewerView)
@@ -47,17 +47,27 @@ class TestMainPresenter:
         assert view.databaseInterface is not None
         assert view.chartInterface is not None
         assert not hasattr(view, "storageInterface")
-        # 现有实现仍然构造全部子 Presenter
-        assert presenter._storage_presenter is not None
-        assert presenter._retrieval_presenter is not None
+        # 按权限按需构造：查看者不会初始化入库/出库/设置模块
+        assert presenter._home_presenter is not None
+        assert presenter._database_presenter is not None
+        assert presenter._chart_presenter is not None
+        assert presenter._storage_presenter is None
+        assert presenter._retrieval_presenter is None
+        assert presenter._setting_presenter is None
 
-    def test_worker_view(self, qapp, fake_splash):
+    def test_worker_view_constructs_only_required_presenters(self, qapp, fake_splash):
         presenter = MainPresenter(AccountPermissionEnum.Worker)
         view = presenter.get_view()
         assert isinstance(view, ModifyView)
         assert view.storageInterface is not None
         assert view.retrievalInterface is not None
         assert not hasattr(view, "homeInterface")
+        assert presenter._storage_presenter is not None
+        assert presenter._retrieval_presenter is not None
+        assert presenter._home_presenter is None
+        assert presenter._database_presenter is None
+        assert presenter._chart_presenter is None
+        assert presenter._setting_presenter is None
 
     def test_invalid_permission_raises(self, qapp, fake_splash):
         with pytest.raises(ValueError):

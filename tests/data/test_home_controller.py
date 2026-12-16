@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from src.common.database.controller.home_controller import HomeController
+from src.common.database.entity import model
 
 
 @pytest.fixture
@@ -95,13 +96,15 @@ class TestHomeControllerCards:
         assert ctrl.get_all_storage() == 5
         assert ctrl.get_all_retrieval() == 2
 
-    def test_current_batch_and_wave_names_auto_create(self):
+    def test_current_batch_and_wave_names_preview_without_creating(self, session):
         ctrl = HomeController()
         now = datetime.now()
         batch_name = ctrl.get_current_batch_name()
         wave_name = ctrl.get_current_wave_name()
         assert batch_name == f"{now.year}年{now.month:02d}月第001批"
         assert wave_name == f"{now.year}年{now.month:02d}月{now.day:02d}日第001波"
+        assert session.query(model.Batch).count() == 0
+        assert session.query(model.Wave).count() == 0
 
     def test_current_batch_card_data(self, flyout_data):
         rows = HomeController().get_current_batch_card_data()
@@ -191,3 +194,29 @@ class TestHomeControllerCards:
         rows = HomeController().get_all_retrieval_card_data()
         mapping = {(r["name"], r["brand"]): r["retrieval_number"] for r in rows}
         assert mapping == {("S", "甲"): 1, ("S", "乙"): 1, ("O", "丙"): 1}
+
+    def test_empty_batch_and_wave_group_counts(
+        self, batch_factory, wave_factory, inventory_factory
+    ):
+        now = datetime.now()
+        empty_batch = batch_factory("202402010", created_time=now)
+        used_batch = batch_factory("202402011", created_time=now)
+        inventory_factory(item_name="衣", brand="牌", batch=used_batch)
+        empty_wave = wave_factory("20240201001", created_time=now)
+        used_wave = wave_factory("20240201002", created_time=now)
+        inventory_factory(
+            item_name="衣", brand="牌", batch=used_batch, wave=used_wave, is_sold=1
+        )
+        ctrl = HomeController()
+        batch_rows = {
+            r["batch_serial_number"]: r["item_quantity"]
+            for r in ctrl.get_all_batch_card_data()
+        }
+        assert batch_rows[empty_batch.batch_serial_number] == 0
+        assert batch_rows[used_batch.batch_serial_number] == 2
+        wave_rows = {
+            r["wave_serial_number"]: r["item_quantity"]
+            for r in ctrl.get_all_wave_card_data()
+        }
+        assert wave_rows[empty_wave.wave_serial_number] == 0
+        assert wave_rows[used_wave.wave_serial_number] == 1

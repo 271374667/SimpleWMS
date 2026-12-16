@@ -42,7 +42,7 @@ def _scan(presenter, ean: str, use_enter: bool = False):
 
 
 class TestRetrievalPresenterScan:
-    def test_init_state(self, retrieval_presenter):
+    def test_init_state(self, retrieval_presenter, session):
         presenter, _ = retrieval_presenter
         view = presenter.get_view()
         assert view.get_auto_wave_switch_button().isChecked() is True
@@ -51,6 +51,10 @@ class TestRetrievalPresenterScan:
             view.get_display_lcd().value()
             == presenter.get_model().get_wave_lastest_number()
         )
+        from src.common.database.entity import model
+
+        # 初始化只预览波次号，不写入数据库
+        assert session.query(model.Wave).count() == 0
 
     def test_scan_validation_failures_and_logs(self, retrieval_presenter, ean13_of):
         presenter, rec = retrieval_presenter

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import func
 
 from src.common.database.entity import model
@@ -113,45 +114,100 @@ class TestGetAttributeService:
         assert svc.get_all_batch_serial_number_this_month() == ["202401001"]
         assert svc.get_all_wave_serial_number_this_month() == ["20240101001"]
 
-    def test_get_latest_batch_creates_first_when_none(self, session):
+    def test_get_latest_batch_calculates_first_when_none_without_creating(
+        self, session
+    ):
         svc = GetAttributeService()
         serial = svc.get_latest_batch_serial_number()
         now = datetime.now()
         assert serial == f"{now.year}{now.month:02d}001"
-        assert session.query(model.Batch).count() == 1
+        assert session.query(model.Batch).count() == 0
 
     def test_get_latest_batch_reuses_today(self, session, batch_factory):
         batch_factory("202401007", created_time=datetime.now())
         assert GetAttributeService().get_latest_batch_serial_number() == "202401007"
         assert session.query(model.Batch).count() == 1
 
-    def test_get_latest_batch_creates_next_when_latest_not_today(
+    def test_get_latest_batch_calculates_next_when_latest_not_today(
         self, session, batch_factory
     ):
         batch_factory("202401007", created_time=datetime.now() - timedelta(days=2))
         serial = GetAttributeService().get_latest_batch_serial_number()
         now = datetime.now()
         assert serial == f"{now.year}{now.month:02d}008"
-        assert session.query(model.Batch).count() == 2
+        # 只计算不落库
+        assert session.query(model.Batch).count() == 1
 
-    def test_get_latest_wave_creates_first_when_none(self, session):
+    def test_get_latest_batch_compares_year_month_day(self, monkeypatch):
+        from datetime import date
+
+        import src.common.database.service.get_attribute_service as attr_mod
+
+        class FakeDate(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 12, 15)
+
+        monkeypatch.setattr(attr_mod, "date", FakeDate)
+        # 跨年同月同日不能复用
+        batch = model.Batch(
+            batch_serial_number="202512007",
+            batch_name="2025年12月第007批",
+            created_time=datetime(2025, 12, 15, 10, 0, 0),
+        )
+        from src.common.database import Session
+
+        Session.add(batch)
+        Session.commit()
+        svc = GetAttributeService()
+        # 本月没有批次时按规则返回当月第 001 批
+        assert svc.get_latest_batch_serial_number() == "202612001"
+        # 本月已有批次后，即使最新一条是去年同月同日，也不复用旧批次号
+        current = model.Batch(
+            batch_serial_number="202612003",
+            batch_name="2026年12月第003批",
+            created_time=datetime(2026, 12, 1, 10, 0, 0),
+        )
+        Session.add(current)
+        Session.commit()
+        old_same_day = model.Batch(
+            batch_serial_number="202512008",
+            batch_name="2025年12月第008批",
+            created_time=datetime(2025, 12, 15, 10, 0, 0),
+        )
+        Session.add(old_same_day)
+        Session.commit()
+        assert svc.get_latest_batch_serial_number() == "202612009"
+
+    def test_get_latest_batch_raises_when_sequence_999(self, session, batch_factory):
+        from src.common.database.utils.serial_number import (
+            BatchSerialNumberLimitError,
+        )
+
+        batch_factory("202401999", created_time=datetime.now() - timedelta(days=2))
+        with pytest.raises(BatchSerialNumberLimitError, match="999"):
+            GetAttributeService().get_latest_batch_serial_number()
+
+    def test_get_latest_wave_calculates_first_when_none_without_creating(self, session):
         svc = GetAttributeService()
         serial = svc.get_latest_wave_serial_number()
         now = datetime.now()
         assert serial == f"{now.year}{now.month:02d}{now.day:02d}001"
-        assert session.query(model.Wave).count() == 1
+        assert session.query(model.Wave).count() == 0
 
     def test_get_latest_wave_reuses_today(self, session, wave_factory):
         wave_factory("20240101009", created_time=datetime.now())
         assert GetAttributeService().get_latest_wave_serial_number() == "20240101009"
         assert session.query(model.Wave).count() == 1
 
-    def test_get_latest_wave_creates_today_when_latest_old(self, session, wave_factory):
+    def test_get_latest_wave_calculates_today_when_latest_old_without_creating(
+        self, session, wave_factory
+    ):
         wave_factory("20240101009", created_time=datetime.now() - timedelta(days=1))
         serial = GetAttributeService().get_latest_wave_serial_number()
         now = datetime.now()
         assert serial == f"{now.year}{now.month:02d}{now.day:02d}001"
-        assert session.query(model.Wave).count() == 2
+        assert session.query(model.Wave).count() == 1
 
     def test_group_by_batch_brand_name_queries(
         self, session, batch_factory, inventory_factory

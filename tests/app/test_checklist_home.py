@@ -9,7 +9,6 @@ from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from src.common.database.entity import model
 from src.common.database.service.set_model_service import SetModelService
@@ -148,8 +147,8 @@ class TestChecklistHome:
 
         batch_factory("202611001", created_time=LAST_MONTH_FIRST)
         _refresh(presenter)
-        # 当前源码按最新批次序号 +1 创建当前月第 002 批；与原清单“仍是第 1 批”不同
-        assert view.get_current_batch_label().text() == "2026年12月第002批"
+        # 只读预览不落库：本月没有批次时始终显示本月第 001 批
+        assert view.get_current_batch_label().text() == "2026年12月第001批"
 
     def test_zhuye003_batch_card_sequence(self, home_env, batch_factory, session):
         """ZhuYe003：批次卡片数据在新增/删除批次后的变化。"""
@@ -191,10 +190,9 @@ class TestChecklistHome:
         assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
         wave_factory("20261101001", created_time=LAST_MONTH_FIRST)
-        # 当前源码会再次创建今天 001 波，触发唯一约束；与原清单“仍是第 1 波”不同
-        with pytest.raises(IntegrityError):
-            presenter._flush_all_label()
-        session.rollback()
+        # 只读刷新不再写库，旧月份波次不会触发唯一约束冲突，标签显示今日 001 波
+        presenter._flush_all_label()
+        assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
     def test_zhuye005_wave_card_sequence(self, home_env, wave_factory, session):
         """ZhuYe005：波次卡片数据在新增/删除波次后的变化。"""
@@ -325,16 +323,17 @@ class TestChecklistHome:
         """ZhuYe010：创业回顾总批次数卡片随批次增减变化。"""
         presenter, _, _ = home_env
         view = presenter.get_view()
-        assert view.get_all_batch_label().text() == "1"
+        # 初始化只做查询统计，不再自动创建批次
+        assert view.get_all_batch_label().text() == "0"
 
         batch2 = batch_factory("202612002", created_time=FIXED_NOW)
         _refresh(presenter)
-        assert view.get_all_batch_label().text() == "2"
+        assert view.get_all_batch_label().text() == "1"
 
         session.delete(batch2)
         session.commit()
         _refresh(presenter)
-        assert view.get_all_batch_label().text() == "1"
+        assert view.get_all_batch_label().text() == "0"
 
     def test_zhuye011_batch_card_data_sequence(self, home_env, batch_factory, session):
         """ZhuYe011：创业回顾侧批次数据序列。"""
@@ -376,9 +375,8 @@ class TestChecklistHome:
         assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
         wave_factory("20261101001", created_time=LAST_MONTH_FIRST)
-        with pytest.raises(IntegrityError):
-            presenter._flush_all_label()
-        session.rollback()
+        presenter._flush_all_label()
+        assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
     def test_zhuye013_all_wave_count_and_data_card(
         self, home_env, wave_factory, session
@@ -386,29 +384,30 @@ class TestChecklistHome:
         """ZhuYe013：创业回顾总波次数与波次数据变化。"""
         presenter, _, _ = home_env
         view = presenter.get_view()
-        assert view.get_all_wave_label().text() == "1"
+        # 初始化只做查询统计，不再自动创建波次
+        assert view.get_all_wave_label().text() == "0"
         assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
         wave2 = wave_factory("20261215002", created_time=FIXED_NOW)
         _refresh(presenter)
-        assert view.get_all_wave_label().text() == "2"
+        assert view.get_all_wave_label().text() == "1"
         assert view.get_current_wave_label().text() == "2026年12月15日第002波"
 
         wave3 = wave_factory("20261215003", created_time=FIXED_NOW)
         _refresh(presenter)
-        assert view.get_all_wave_label().text() == "3"
+        assert view.get_all_wave_label().text() == "2"
         assert view.get_current_wave_label().text() == "2026年12月15日第003波"
 
         session.delete(wave2)
         session.commit()
         _refresh(presenter)
-        assert view.get_all_wave_label().text() == "2"
+        assert view.get_all_wave_label().text() == "1"
         assert view.get_current_wave_label().text() == "2026年12月15日第003波"
 
         session.delete(wave3)
         session.commit()
         _refresh(presenter)
-        assert view.get_all_wave_label().text() == "1"
+        assert view.get_all_wave_label().text() == "0"
         assert view.get_current_wave_label().text() == "2026年12月15日第001波"
 
     def test_zhuye014_all_item_quantity_card(self, home_env, batch_factory, session):

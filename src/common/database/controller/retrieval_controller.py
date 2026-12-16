@@ -46,6 +46,7 @@ class RetrievalController:
         return really_ean13 == ean13
 
     def get_lastest_wave_serial_number(self) -> str:
+        """计算当前应使用的波次序号，不创建波次记录。"""
         return self._get_attribute_service.get_latest_wave_serial_number()
 
     def is_inventory_sold(self, ean13: str) -> bool:

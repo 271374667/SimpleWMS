@@ -152,7 +152,10 @@ class TestStorageModel:
             "EAN13",
         )
         assert rows[1][0] == "退货衣"
-        assert rows[1][4] == "1"
+        assert isinstance(rows[1][2], (int, float)) and rows[1][2] == 10.0
+        assert isinstance(rows[1][3], datetime)
+        assert rows[1][3] == datetime(2024, 1, 1, 12, 0, 0)
+        assert rows[1][4] == 1
         assert opened_paths == [str(storage_dir)]
 
     def test_helper_delegates(self, inventory_factory, ean13_of):

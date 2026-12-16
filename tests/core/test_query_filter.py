@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import func
@@ -17,10 +17,21 @@ from src.common.database.query_filter import (
 from src.core.enums import TimeFilterEnum
 
 
+def _expected_month_offsets() -> set[int]:
+    """按自然月口径计算 0/5/10/20/40 天前中落在本月的偏移集合。"""
+    today = date.today()
+    month_begin = today.replace(day=1)
+    return {
+        offset
+        for offset in (0, 5, 10, 20, 40)
+        if today - timedelta(days=offset) >= month_begin
+    }
+
+
 @pytest.fixture
 def time_data(session, batch_factory, wave_factory, inventory_factory, fixed_times):
     """构造 0/5/10/20/40 天前五组批次、波次与库存。"""
-    today, at = fixed_times
+    _, at = fixed_times
     result = []
     for offset in (0, 5, 10, 20, 40):
         batch = batch_factory(f"202401{offset + 1:03d}", created_time=at(offset))
@@ -123,7 +134,7 @@ class TestTimeFilterInventory:
             (TimeFilterEnum.Today, {0}),
             (TimeFilterEnum.Week, {0, 5}),
             (TimeFilterEnum.FiftenDays, {0, 5, 10}),
-            (TimeFilterEnum.Month, {0, 5, 10, 20}),
+            (TimeFilterEnum.Month, _expected_month_offsets()),
             (TimeFilterEnum.All, {0, 5, 10, 20, 40}),
         ],
     )
@@ -164,7 +175,7 @@ class TestTimeFilterBatch:
             (TimeFilterEnum.Today, {0}),
             (TimeFilterEnum.Week, {0, 5}),
             (TimeFilterEnum.FiftenDays, {0, 5, 10}),
-            (TimeFilterEnum.Month, {0, 5, 10, 20}),
+            (TimeFilterEnum.Month, _expected_month_offsets()),
             (TimeFilterEnum.All, {0, 5, 10, 20, 40}),
         ],
     )
@@ -194,6 +205,34 @@ class TestTimeFilterBatch:
                 session.query(model.Batch), time_filter_enum=123
             )
 
+    def test_month_filter_uses_natural_month_boundary(
+        self, session, batch_factory, monkeypatch
+    ):
+        from datetime import date, datetime
+
+        import src.common.database.query_filter as query_filter_mod
+
+        class FakeDate(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 12, 15)
+
+        monkeypatch.setattr(query_filter_mod, "date", FakeDate)
+        last_month = batch_factory(
+            "202611001", created_time=datetime(2026, 11, 30, 23, 59, 59)
+        )
+        month_start = batch_factory(
+            "202612001", created_time=datetime(2026, 12, 1, 0, 0, 0)
+        )
+        today_batch = batch_factory(
+            "202612002", created_time=datetime(2026, 12, 15, 10, 0, 0)
+        )
+        result = TimeFilter.batch_created_time(
+            session.query(model.Batch), time_filter_enum=TimeFilterEnum.Month
+        ).all()
+        assert {b.id for b in result} == {month_start.id, today_batch.id}
+        assert last_month.id not in {b.id for b in result}
+
 
 class TestTimeFilterWave:
     @pytest.mark.parametrize(
@@ -202,7 +241,7 @@ class TestTimeFilterWave:
             (TimeFilterEnum.Today, {0}),
             (TimeFilterEnum.Week, {0, 5}),
             (TimeFilterEnum.FiftenDays, {0, 5, 10}),
-            (TimeFilterEnum.Month, {0, 5, 10, 20}),
+            (TimeFilterEnum.Month, _expected_month_offsets()),
             (TimeFilterEnum.All, {0, 5, 10, 20, 40}),
         ],
     )

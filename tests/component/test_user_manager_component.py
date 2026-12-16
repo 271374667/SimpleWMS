@@ -60,7 +60,9 @@ class TestUserManagerComponent:
         account = component.get_model().get_user(username)
         assert account is not None
         assert account.permissions is expected_enum
-        assert account.password == hashlib.md5(password.encode()).hexdigest()
+        assert account.password.startswith("pbkdf2_sha256$")
+        assert account.password != hashlib.md5(password.encode()).hexdigest()
+        assert component.get_model().check_password(username, password) is True
 
         table = view.get_table()
         assert table.item(0, 0).text() == username

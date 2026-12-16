@@ -129,17 +129,18 @@ class TestPluginBase:
 class TestPluginManagerBase:
     def test_register_get_and_duplicate(self):
         class Manager(PluginManagerBase):
-            plugins = {}
+            pass
 
-        first = Manager.register(DummyPlugin)
+        manager = Manager()
+        first = manager.register(DummyPlugin)
         assert first is DummyPlugin
-        assert "dummy" in Manager.plugins
-        assert isinstance(Manager.plugins["dummy"], DummyPlugin)
+        assert "dummy" in manager.plugins
+        assert isinstance(manager.plugins["dummy"], DummyPlugin)
         # 已存在时不再覆盖
-        assert Manager.register(DummyPlugin) is None
-        assert Manager.get_all_plugins() is Manager.plugins
-        assert Manager.get_plugin_by_name("dummy") is Manager.plugins["dummy"]
-        assert Manager.get_plugin_by_name("missing") is None
+        assert manager.register(DummyPlugin) is None
+        assert manager.get_all_plugins() is manager.plugins
+        assert manager.get_plugin_by_name("dummy") is manager.plugins["dummy"]
+        assert manager.get_plugin_by_name("missing") is None
 
     def test_load_plugins_with_directory(self, tmp_path: Path, monkeypatch):
         import src.common.plugins.plugin_manager as pm
@@ -155,7 +156,6 @@ class TestPluginManagerBase:
         )
 
         class ManagerWithDir(PluginManagerBase):
-            plugins = {}
             plugins_dir = dir_path
 
         mgr = ManagerWithDir()
@@ -177,9 +177,11 @@ class TestConcreteManagers:
         ]
         assert mgr.get_plugin_by_name("基础搜索") is plugins["基础搜索"]
         assert mgr.get_plugin_by_name("不存在") is None
-        # 再次实例化复用同一批插件对象
+        # 实例级状态：再次实例化得到独立的插件字典与插件对象
         mgr2 = DatabasePluginManager()
         assert list(mgr2.get_all_plugins().keys()) == list(plugins.keys())
+        assert mgr2.get_all_plugins() is not plugins
+        assert mgr2.get_plugin_by_name("基础搜索") is not plugins["基础搜索"]
 
     def test_chart_plugin_manager(self):
         mgr = ChartPluginManager()
@@ -189,6 +191,9 @@ class TestConcreteManagers:
         assert plugin is not None
         assert mgr.get_plugin_by_name("不存在") is None
         assert len(plugin.chart_list) == 4
-        # 再次实例化会向类级 chart_list 继续追加（现状行为）
-        ChartPluginManager()
-        assert len(plugin.chart_list) == 8
+        # 实例级 chart_list：再次实例化不会再叠加成 8 个
+        mgr2 = ChartPluginManager()
+        plugin2 = mgr2.get_plugin_by_name("商品相关数据的统计")
+        assert plugin2 is not plugin
+        assert len(plugin2.chart_list) == 4
+        assert len(plugin.chart_list) == 4

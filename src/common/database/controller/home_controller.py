@@ -9,6 +9,7 @@ from src.common.database.query_filter import AttrFilter, TimeFilter, TimeFilterE
 from src.common.database.service.get_attribute_service import GetAttributeService
 from src.common.database.service.get_model_service import GetModelService
 from src.common.database.utils import convert
+from src.common.database.utils.serial_number import BatchSerialNumberLimitError
 
 
 class HomeController:
@@ -17,8 +18,20 @@ class HomeController:
         self._get_attribute_service = GetAttributeService()
 
     def get_current_batch_name(self) -> str:
+        try:
+            batch_serial_number = (
+                self._get_attribute_service.get_latest_batch_serial_number()
+            )
+        except BatchSerialNumberLimitError:
+            # 达到上限时展示数据库中实际存在的最新批次，不触发创建
+            persisted = (
+                self._get_attribute_service.get_latest_persisted_batch_serial_number()
+            )
+            if persisted is None:
+                return "暂无批次"
+            batch_serial_number = persisted
         return convert.BatchConverter.convert_batch_serial_number_to_batch_name(
-            self._get_attribute_service.get_latest_batch_serial_number()
+            batch_serial_number
         )
 
     def get_current_wave_name(self) -> str:
@@ -81,12 +94,16 @@ class HomeController:
                 self._get_model_service.get_custom_query(
                     model.Batch.batch_serial_number,
                     model.Batch.created_time,
-                    func.count(1),
+                    func.count(model.Inventory.id),
                 )
-                .join(model.Inventory, isouter=True)
+                .join(
+                    model.Inventory,
+                    model.Inventory.batch_id == model.Batch.id,
+                    isouter=True,
+                )
                 .where(model.Batch.created_time >= month_begin)
                 .where(model.Inventory.is_sold == 0)
-                .group_by(model.Inventory.batch_id)
+                .group_by(model.Batch.id)
             )
             .order_by(model.Batch.created_time.desc())
             .all()
@@ -108,10 +125,14 @@ class HomeController:
                 self._get_model_service.get_custom_query(
                     model.Batch.batch_serial_number,
                     model.Batch.created_time,
-                    func.count(1),
+                    func.count(model.Inventory.id),
                 )
-                .join(model.Inventory, isouter=True)
-                .group_by(model.Inventory.batch_id)
+                .join(
+                    model.Inventory,
+                    model.Inventory.batch_id == model.Batch.id,
+                    isouter=True,
+                )
+                .group_by(model.Batch.id)
             )
             .order_by(model.Batch.created_time.desc())
             .all()
@@ -135,12 +156,12 @@ class HomeController:
                 self._get_model_service.get_custom_query(
                     model.Wave.wave_serial_number,
                     model.Wave.created_time,
-                    func.count(1),
+                    func.count(model.Inventory.id),
                 )
-                .join(model.Inventory)
+                .join(model.Inventory, model.Inventory.wave_id == model.Wave.id)
                 .where(model.Wave.created_time >= month_begin)
                 .where(model.Inventory.is_sold == 1)
-                .group_by(model.Inventory.wave_id)
+                .group_by(model.Wave.id)
             )
             .order_by(model.Wave.created_time.desc())
             .all()
@@ -159,10 +180,14 @@ class HomeController:
                 self._get_model_service.get_custom_query(
                     model.Wave.wave_serial_number,
                     model.Wave.created_time,
-                    func.count(1),
+                    func.count(model.Inventory.id),
                 )
-                .join(model.Inventory, isouter=True)
-                .group_by(model.Inventory.wave_id)
+                .join(
+                    model.Inventory,
+                    model.Inventory.wave_id == model.Wave.id,
+                    isouter=True,
+                )
+                .group_by(model.Wave.id)
             )
             .order_by(model.Wave.created_time.desc())
             .all()

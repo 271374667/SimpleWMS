@@ -9,7 +9,7 @@ from src.common.database.entity import model
 from src.common.database.service.get_attribute_service import (
     GetAttributeService,
     GetModelService,
-    )
+)
 from src.common.database.utils import convert
 from src.core.enums import BasicSearchCombboxOperationEnum
 from src.core.wms_dataclass import (
@@ -18,7 +18,7 @@ from src.core.wms_dataclass import (
     OutOfStockDataclass,
     ReturnTimesDataclass,
     UnsalableDataclass,
-    )
+)
 
 
 class DatabasePluginController:
@@ -281,6 +281,7 @@ class DatabasePluginController:
     def _get_sort_column(self, sort_by: str) -> sqltypes:
         """将字符串转换成sqlalchemy的列类型"""
         str2model_dict = {
+            "Ean13码": model.Inventory.id,
             "商品名称": model.Inventory.item_name,
             "品牌名称": model.Inventory.brand,
             "价格": model.Inventory.price,

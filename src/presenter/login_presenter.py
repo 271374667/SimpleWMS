@@ -37,12 +37,7 @@ class LoginPresenter(QObject):
         return True
 
     def _connect_signals(self) -> None:
-        self.get_view().get_login_button().clicked.connect(
-            lambda: self.login(
-                self.get_view().get_username_lineEdit().text(),
-                self.get_view().get_password_lineEdit().text(),
-            )
-        )
+        self.get_view().login_signal.connect(self.login)
 
 
 if __name__ == "__main__":

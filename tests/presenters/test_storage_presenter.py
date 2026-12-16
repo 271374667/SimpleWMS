@@ -37,7 +37,7 @@ def _table_rows(presenter):
 
 
 class TestStoragePresenterNormalForm:
-    def test_init_state(self, storage_presenter):
+    def test_init_state(self, storage_presenter, session):
         presenter, _ = storage_presenter
         view = presenter.get_view()
         assert presenter.get_model() is not None
@@ -48,6 +48,59 @@ class TestStoragePresenterNormalForm:
         assert view.get_display_lcd().value() == int(
             presenter.get_model().get_newest_batch_number()
         )
+        from src.common.database.entity import model
+
+        # 初始化只预览批次号，不写入数据库
+        assert session.query(model.Batch).count() == 0
+
+    def test_confirm_blocked_in_return_mode(self, storage_presenter):
+        presenter, rec = storage_presenter
+        view = presenter.get_view()
+        rec.dialog_result = True
+        view.get_return_switch_button().setChecked(True)
+        view.get_clothes_name_lineedit().setText("衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(10.0)
+        view.get_confirm_button().click()
+        assert rec.has_infobar("warning", "当前为退货模式")
+        assert _table_rows(presenter) == []
+
+    def test_return_input_blocked_in_normal_mode(self, storage_presenter):
+        presenter, rec = storage_presenter
+        view = presenter.get_view()
+        view.get_return_lineedit().setText("0000000000017")
+        view.get_return_lineedit().returnPressed.emit()
+        assert rec.has_infobar("warning", "当前不是退货模式")
+        assert _table_rows(presenter) == []
+
+    def test_batch_sequence_999_shows_unsupported_error(
+        self, qapp, monkeypatch, batch_factory, session
+    ):
+        from datetime import date as real_date
+
+        import src.common.database.service.get_attribute_service as attr_mod
+        from src.common.database.entity import model
+
+        class FakeDate(real_date):
+            @classmethod
+            def today(cls):
+                return real_date(2026, 12, 15)
+
+        monkeypatch.setattr(attr_mod, "date", FakeDate)
+        monkeypatch.setattr(sp, "RunInThread", ImmediateRunInThread)
+        batch_factory("202612999", created_time=datetime(2026, 12, 10, 10, 0, 0))
+        presenter = StoragePresenter()
+        rec = MessageRecorder()
+        rec.attach(presenter.get_view())
+        view = presenter.get_view()
+        view.get_clothes_name_lineedit().setText("衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(10.0)
+        view.get_confirm_button().click()
+        assert rec.has_infobar("error", "批次号已达上限")
+        assert "不支持" in rec.last_kind("error")[1]
+        assert _table_rows(presenter) == []
+        assert session.query(model.Batch).count() == 1
 
     def test_confirm_form_validation_branches(self, storage_presenter):
         presenter, rec = storage_presenter
@@ -287,10 +340,10 @@ class TestStoragePresenterTableActionsAndExport:
     def test_delete_clear_buttons_and_branches(self, storage_presenter):
         presenter, rec = storage_presenter
         view = presenter.get_view()
-        # 未选中行删除
+        # 未选中行删除：只提示警告，不再额外触发错误的清除完成提示
         view.get_delete_current_row_button().click()
         assert rec.has_infobar("warning", "没有选中任何行！")
-        assert rec.finish_tooltips  # 删除按钮额外绑定 finish_state_tooltip
+        assert rec.finish_tooltips == []
 
         # 添加行后取消删除
         view.get_clothes_name_lineedit().setText("衣")

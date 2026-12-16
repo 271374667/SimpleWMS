@@ -1,4 +1,4 @@
-from typing import Optional, Tuple
+from typing import Optional
 
 import loguru
 from PySide6.QtWidgets import QWidget
@@ -90,6 +90,8 @@ class ChartSet(PluginBase):
 
     def __init__(self):
         super().__init__()
+        # 每个图表集合实例独享自己的图表列表，避免类级列表被重复追加
+        self.chart_list = list(type(self).chart_list)
         if self.has_initialize:
             self._initialize()
 

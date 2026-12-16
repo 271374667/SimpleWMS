@@ -108,4 +108,7 @@ class TestRetrievalModel:
         assert rows[0] == ("名称", "品牌", "价格", "波次名称", "入库时间", "EAN13")
         assert rows[1][3] == "2024年01月01日第001波"
         assert rows[2][3] == "2024年01月01日第002波"
+        assert isinstance(rows[1][2], (int, float)) and rows[1][2] == 10.0
+        assert isinstance(rows[1][4], datetime)
+        assert rows[1][4] == datetime(2024, 1, 1, 12, 0, 0)
         assert opened_paths == [str(retrieval_dir)]

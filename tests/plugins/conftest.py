@@ -1,4 +1,4 @@
-"""plugins 目录夹具：隔离插件管理器的类级共享状态。"""
+"""plugins 目录夹具：隔离插件类级页码状态。"""
 
 from __future__ import annotations
 
@@ -7,20 +7,30 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def reset_plugin_state():
-    """每个用例前后清空类级共享字典与图表列表，避免用例互相污染。"""
-    from src.common.plugins.plugin_base import ChartSet
-    from src.common.plugins.plugin_manager import (
-        ChartPluginManager,
-        DatabasePluginManager,
+    """每个用例前后重置插件类级页码状态。"""
+    from src.common.plugins.database_plugins.basic_search_plugin import (
+        BasicSearchPlugin,
     )
+    from src.common.plugins.database_plugins.out_of_stock_plugin import OutOfStockPlugin
+    from src.common.plugins.database_plugins.return_times_plugin import (
+        ReturnTimesPlugin,
+    )
+    from src.common.plugins.database_plugins.unsalable_plugin import UnsalablePlugin
+    from src.common.plugins.plugin_base import DatabasePluginBase
 
-    DatabasePluginManager.plugins.clear()
-    ChartPluginManager.plugins.clear()
-    ChartSet.chart_list.clear()
+    def _reset():
+        for cls in (
+            BasicSearchPlugin,
+            OutOfStockPlugin,
+            ReturnTimesPlugin,
+            UnsalablePlugin,
+            DatabasePluginBase,
+        ):
+            cls.current_page = 1
+
+    _reset()
     yield
-    DatabasePluginManager.plugins.clear()
-    ChartPluginManager.plugins.clear()
-    ChartSet.chart_list.clear()
+    _reset()
 
 
 @pytest.fixture(autouse=True)

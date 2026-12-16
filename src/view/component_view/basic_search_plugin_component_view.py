@@ -8,7 +8,7 @@ from qfluentwidgets.components import (
     PushButton,
     SpinBox,
     SwitchButton,
-    )
+)
 
 from src.core.enums import BasicSearchCombboxOperationEnum
 from src.core.wms_dataclass import BasicSearchDataclass
@@ -98,6 +98,8 @@ class BasicSearchPluginComponentView(QWidget):
         self.get_sort_column_cb().setCurrentIndex(0)
         self.get_sort_order_cb().setCurrentIndex(0)
         self.get_sort_enable_sb().setChecked(False)
+        self.get_hide_sold_item_cb().setChecked(False)
+        self.get_hide_had_returns_item_cb().setChecked(False)
 
 
 if __name__ == "__main__":

@@ -10,11 +10,11 @@ from src.common.database.query_filter import (
     GroupByFilter,
     TimeFilter,
     TimeFilterEnum,
-    )
+)
 from src.common.database.service.get_attribute_service import (
     GetAttributeService,
     GetModelService,
-    )
+)
 
 
 class ChartPluginController:
@@ -43,7 +43,7 @@ class ChartPluginController:
             )
 
         query = GroupByFilter.brand(query)
-        query.order_by(count.desc())
+        query = query.order_by(count.desc())
         return query.all()
 
 

@@ -1,5 +1,6 @@
 import loguru
 
+from src.common.database.utils.serial_number import BatchSerialNumberLimitError
 from src.core.dict_typing import ReStorageDict, StorageDict
 from src.model.storage_model import StorageModel
 from src.table_handler import TableHandler
@@ -14,9 +15,11 @@ class StoragePresenter:
         self._table_handler = TableHandler(
             self.get_view().get_table_widget(), StorageDict
         )
-        self.get_view().get_display_lcd().display(
-            self.get_model().get_newest_batch_number()
-        )
+        try:
+            latest_batch_number = self.get_model().get_newest_batch_number()
+        except BatchSerialNumberLimitError:
+            latest_batch_number = 999
+        self.get_view().get_display_lcd().display(latest_batch_number)
         self._connect_signals()
 
         # 设置自动波次开关默认开启
@@ -31,6 +34,11 @@ class StoragePresenter:
     def _on_confirm_button_clicked(self) -> None:
         """确认按钮点击事件,将数据添加到表格中"""
         ui = self.get_view()
+        if ui.get_return_switch_button().isChecked():
+            ui.show_warning_infobar(
+                title="当前为退货模式", content="退货模式下不支持使用普通入库表单"
+            )
+            return
         item_name = ui.get_clothes_name_lineedit().text()
         brand = ui.get_brand_lineedit().text()
         price = ui.get_price_doublespinbox().value()
@@ -61,7 +69,11 @@ class StoragePresenter:
             return
 
         if not auto_switch:
-            latest_batch = self.get_model().get_newest_batch_number()
+            try:
+                latest_batch = self.get_model().get_newest_batch_number()
+            except BatchSerialNumberLimitError as error:
+                self._show_batch_limit_error(error)
+                return
             if batch > latest_batch + 1:
                 ui.show_warning_infobar(
                     "批次过大!", "您的批次号不能超过当前最新的批次号+1"
@@ -85,7 +97,11 @@ class StoragePresenter:
             return
 
         # 如果是自动切换，那么就需要先获取最新的批次
-        batch_serial_number = self.get_model().get_newest_batch_serial_number()
+        try:
+            batch_serial_number = self.get_model().get_newest_batch_serial_number()
+        except BatchSerialNumberLimitError as error:
+            self._show_batch_limit_error(error)
+            return
         new_data_list: list[StorageDict] = []
         for _ in range(quantity):
             new_data: StorageDict = {
@@ -145,6 +161,11 @@ class StoragePresenter:
     def _on_return_lineedit_enter(self) -> None:
         """退货按钮文本框按下回车事件"""
         ui = self.get_view()
+        if not ui.get_return_switch_button().isChecked():
+            ui.show_warning_infobar(
+                title="当前不是退货模式", content="请先开启退货模式后再录入退货商品"
+            )
+            return
         current_text = ui.get_return_lineedit().text()
         if not current_text:
             ui.show_warning_infobar(
@@ -221,6 +242,11 @@ class StoragePresenter:
 
     def _export_normal_data_to_excel(self) -> None:
         """导出数据到Excel"""
+        if self.get_view().get_return_switch_button().isChecked():
+            self.get_view().show_warning_infobar(
+                title="当前为退货模式", content="退货模式下不支持普通入库导出"
+            )
+            return
         data: list[StorageDict] = self._table_handler.get_data()
         if not data:
             self.get_view().show_warning_infobar(
@@ -256,6 +282,11 @@ class StoragePresenter:
         self.get_view().show_state_tooltip("正在导出数据", "请稍等...")
 
     def _export_return_data_to_excel(self) -> None:
+        if not self.get_view().get_return_switch_button().isChecked():
+            self.get_view().show_warning_infobar(
+                title="当前不是退货模式", content="请先开启退货模式后再提交退货数据"
+            )
+            return
         data: list[ReStorageDict] = self._table_handler.get_data()
         if not data:
             self.get_view().show_warning_infobar(
@@ -293,20 +324,25 @@ class StoragePresenter:
     def _on_batch_spinbox_value_changed(self, value: int) -> None:
         """批次号输入框值改变事件"""
         ui = self.get_view()
-        latest_batch = self.get_model().get_newest_batch_number()
+        try:
+            latest_batch = self.get_model().get_newest_batch_number()
+        except BatchSerialNumberLimitError as error:
+            self._show_batch_limit_error(error)
+            return
         if value > latest_batch + 1:
             ui.show_warning_infobar("批次过大!", "您的批次号不能超过当前最新的批次号+1")
             ui.get_batch_spinbox().setValue(latest_batch + 1)
             return
+
+    def _show_batch_limit_error(self, error: BatchSerialNumberLimitError) -> None:
+        """显示批次序号达到上限的错误提示。"""
+        self.get_view().show_error_infobar(title="批次号已达上限", content=str(error))
 
     def _connect_signals(self) -> None:
         ui = self.get_view()
         ui.get_confirm_button().clicked.connect(self._on_confirm_button_clicked)
         ui.get_clear_table_button().clicked.connect(self._clear_all_table)
         ui.get_delete_current_row_button().clicked.connect(self._delete_current_row)
-        ui.get_delete_current_row_button().clicked.connect(
-            lambda: self.get_view().finish_state_tooltip("成功!", "清除完成")
-        )
         ui.get_save_table_button().clicked.connect(self._export_mode_factory)
         ui.get_return_switch_button().checkedChanged.connect(
             self._on_return_mode_switch_btn_clicked

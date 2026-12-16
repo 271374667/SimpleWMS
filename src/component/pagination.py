@@ -96,6 +96,11 @@ class Pagination(QWidget):
 
         self._update_page(page)
 
+    def reset_current_page(self) -> None:
+        """仅重置内部页码并刷新按钮，不触发页码变化信号。"""
+        self.current_page = 1
+        self._update_buttons()
+
     def set_total_pages(self, total_pages: int) -> None:
         if total_pages <= 1:
             self.hide()
