@@ -60,9 +60,8 @@ class ChartPresenter:
         # 设置描述
         ui.get_description_label().setText(current_plugin.get_description())
 
-        # 视图已经可见时立即渲染；否则等待首次显示信号，避免在隐藏状态下加载出现黑屏或闪烁
-        if self._view.isVisible():
-            self._render_current_chart()
+        # 启动阶段预先加载初始图表，页面首次显示时直接呈现已渲染画面
+        self._render_current_chart()
 
     def _mode_select_changed(self) -> None:
         """统计模式切换时重建图表样式下拉框并刷新描述。"""
@@ -114,7 +113,6 @@ class ChartPresenter:
         self._view.get_plugin_select_comboBox().currentIndexChanged.connect(
             self._mode_select_changed
         )
-        self._view.first_shown.connect(self._render_current_chart)
 
 
 if __name__ == "__main__":

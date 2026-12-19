@@ -56,6 +56,22 @@ class TestChartView:
         assert spin_box.value() == 10
         assert not hasattr(view.ui, "SmoothScrollArea")
 
+    def test_render_mask_syncs_and_reveals_on_ready_title(self, qapp, monkeypatch):
+        view = ChartView()
+        web_view = view.get_web_view()
+        mask = view._render_mask
+        assert mask is not None
+        assert not mask.isHidden()
+        monkeypatch.setattr(view, "_request_frame_ready", lambda: None)
+        view.show()
+        qapp.processEvents()
+        assert mask.geometry() == web_view.rect()
+        view._is_waiting_for_frame = True
+        view._ready_token = "test-ready"
+        view._on_title_changed("test-ready")
+        assert mask.isHidden()
+        view.close()
+
 
 class TestSettingView:
     def test_cards_groups_and_scroll_helpers(self, qapp):

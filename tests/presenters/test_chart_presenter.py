@@ -59,30 +59,19 @@ class TestChartPresenter:
         view.get_submit_button().click()
         assert calls == [(2, 5)]
 
-    def test_initial_render_deferred_until_first_shown(
-        self, chart_presenter, monkeypatch, qapp
-    ):
-        presenter, _ = chart_presenter
-        view = presenter.get_view()
-        plugin = presenter._chart_plugin_manager.get_plugin_by_name(
-            "商品相关数据的统计"
-        )
+    def test_init_preloads_initial_chart(self, qapp, monkeypatch):
+        from src.common.plugins.chart_plugins.inventory_chart import BrandChartSet
+
         calls = []
 
-        def spy(index, max_items=None):
+        def spy(self, index, max_items=None):
             calls.append((index, max_items))
             return "<html></html>"
 
-        monkeypatch.setattr(plugin, "get_html", spy)
-        assert calls == []
-        view.show()
-        qapp.processEvents()
+        monkeypatch.setattr(BrandChartSet, "get_html", spy)
+        presenter = ChartPresenter()
         assert calls == [(0, 10)]
-        view.hide()
-        view.show()
-        qapp.processEvents()
-        assert calls == [(0, 10)]
-        view.close()
+        presenter.get_view().close()
 
     def test_init_plugins_errors(self, chart_presenter, monkeypatch):
         presenter, rec = chart_presenter
