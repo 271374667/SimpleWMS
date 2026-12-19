@@ -1,18 +1,25 @@
-"""AudioService 与 AudioClickFilter 测试（使用假播放器/假合成引擎，不产生真实声音）。"""
+"""AudioService 与 AudioUiFilter 测试（使用假播放器/假合成引擎，不产生真实声音）。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QContextMenuEvent, QIcon, QMouseEvent
+from PySide6.QtWidgets import QDialog, QPushButton, QSlider, QWidget
+from qfluentwidgets import (
+    CheckBox,
+    ComboBox,
+    EditableComboBox,
+    NavigationPushButton,
+    SwitchButton,
+)
 
 from src.common.audio.audio_settings import AudioSettings
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
-from src.utils.audio_click_filter import AudioClickFilter
+from src.utils.audio_ui_filter import AudioUiFilter
 from src.utils.audio_service import AudioService
 
 
@@ -179,29 +186,121 @@ class TestAudioService:
         AudioService.reset_instance()
 
 
-class TestAudioClickFilter:
-    def test_click_on_button_plays_click_effect(self, qapp, monkeypatch):
+class TestAudioUiFilter:
+    @staticmethod
+    def _mouse_event(event_type: QEvent.Type) -> QMouseEvent:
+        return QMouseEvent(
+            event_type,
+            QPointF(5, 5),
+            QPointF(5, 5),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+
+    def _setup(self, qapp, monkeypatch):
         calls: list[SoundEffect] = []
 
         class FakeService:
-            @classmethod
-            def instance(cls) -> "FakeService":
-                return cls()
-
             def play_effect(self, effect: SoundEffect) -> None:
                 calls.append(effect)
 
+        fake = FakeService()
         monkeypatch.setattr(
-            "src.utils.audio_click_filter.AudioService.instance",
-            classmethod(lambda cls: FakeService()),
+            "src.utils.audio_ui_filter.AudioService.instance",
+            classmethod(lambda cls: fake),
         )
+        return AudioUiFilter(qapp), calls
+
+    def test_button_click_and_context_menu(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
         button = QPushButton("测试")
         button.resize(80, 30)
-        button.show()
-        click_filter = AudioClickFilter(qapp)
-        try:
-            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
-            assert calls == [SoundEffect.CLICK]
-        finally:
-            qapp.removeEventFilter(click_filter)
-            button.deleteLater()
+        ui_filter.eventFilter(button, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert calls[-1] is SoundEffect.CLICK
+        ui_filter.eventFilter(
+            button,
+            QContextMenuEvent(
+                QContextMenuEvent.Reason.Mouse, QPoint(5, 5), QPoint(5, 5)
+            ),
+        )
+        assert calls[-1] is SoundEffect.MENU_OPEN
+        qapp.removeEventFilter(ui_filter)
+        button.deleteLater()
+
+    def test_combo_and_editable_combo_drop_button(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        combo = ComboBox()
+        combo.resize(120, 32)
+        ui_filter.eventFilter(combo, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert calls[-1] is SoundEffect.COMBO_OPEN
+        editable = EditableComboBox()
+        editable.resize(120, 32)
+        ui_filter.eventFilter(
+            editable.dropButton,
+            self._mouse_event(QEvent.Type.MouseButtonRelease),
+        )
+        assert calls[-1] is SoundEffect.COMBO_OPEN
+        qapp.removeEventFilter(ui_filter)
+        combo.deleteLater()
+        editable.deleteLater()
+
+    def test_slider_grab_and_release(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.resize(120, 24)
+        ui_filter.eventFilter(slider, self._mouse_event(QEvent.Type.MouseButtonPress))
+        assert calls[-1] is SoundEffect.SLIDER_GRAB
+        ui_filter.eventFilter(slider, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert calls[-1] is SoundEffect.SLIDER_RELEASE
+        qapp.removeEventFilter(ui_filter)
+        slider.deleteLater()
+
+    def test_switch_on_and_off(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        switch = SwitchButton()
+        switch.resize(100, 22)
+        switch.setChecked(False)
+        ui_filter.eventFilter(switch, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        switch.setChecked(True)
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.SWITCH_ON
+        ui_filter.eventFilter(switch, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        switch.setChecked(False)
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.SWITCH_OFF
+        qapp.removeEventFilter(ui_filter)
+        switch.deleteLater()
+
+    def test_checkbox_on_and_off(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        check = CheckBox("选项")
+        check.resize(100, 24)
+        check.setChecked(False)
+        ui_filter.eventFilter(check, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        check.setChecked(True)
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.CHECK_ON
+        ui_filter.eventFilter(check, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        check.setChecked(False)
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.CHECK_OFF
+        qapp.removeEventFilter(ui_filter)
+        check.deleteLater()
+
+    def test_navigation_button_plays_nav_sound(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        nav = NavigationPushButton(QIcon(), "主页", False)
+        nav.resize(120, 40)
+        ui_filter.eventFilter(nav, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert calls[-1] is SoundEffect.NAV
+        qapp.removeEventFilter(ui_filter)
+        nav.deleteLater()
+
+    def test_dialog_show_plays_question(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        dialog = QDialog()
+        ui_filter.eventFilter(dialog, QEvent(QEvent.Type.Show))
+        assert calls[-1] is SoundEffect.QUESTION
+        qapp.removeEventFilter(ui_filter)
+        dialog.deleteLater()

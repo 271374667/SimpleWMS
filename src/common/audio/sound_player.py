@@ -60,16 +60,7 @@ class SoundPlayer:
 
     def _load_players(self) -> None:
         loaded_any = False
-        for effect in (
-            SoundEffect.CLICK,
-            SoundEffect.SCAN_SUCCESS,
-            SoundEffect.SCAN_ERROR,
-            SoundEffect.SUCCESS,
-            SoundEffect.QUESTION,
-            SoundEffect.SWITCH,
-            SoundEffect.DROP,
-            SoundEffect.CLEAR,
-        ):
+        for effect in SoundEffect:
             player = self._make_player(effect.value)
             if player is not None:
                 self._effect_players[effect] = player
