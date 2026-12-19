@@ -42,14 +42,20 @@ MAPPING: dict[str, tuple[str, str, str]] = {
     "CHECK_OFF": ("block/amethyst/place2.ogg", "mc_check_off.wav", "复选框取消（紫水晶放置 2）"),
     "MENU_OPEN": ("item/book/open_flip3.ogg", "mc_menu_open.wav", "菜单展开（翻书页 3）"),
     "QUESTION": ("note/harp.ogg", "mc_question.wav", "对话框弹出（竖琴短音）"),
-    "SWITCH": ("note/iron_xylophone.ogg", "mc_switch.wav", "退货模式切换（铁木琴）"),
+    "SWITCH": ("note/guitar.ogg", "mc_switch.wav", "退货模式切换（吉他）"),
     "DROP": ("item/book/close_put1.ogg", "mc_drop.wav", "删除当前行（合书轻放）"),
     "CLEAR": ("block/chest/close2.ogg", "mc_clear.wav", "清空表格（关闭箱子 2）"),
+    "SCAN_SUCCESS": ("note/iron_xylophone.ogg", "mc_scan_success.wav", "逐件扫码成功（铁木琴短音）"),
+    "SCAN_ERROR": ("mob/villager/no2.ogg", "mc_error.wav", "逐件扫码失败（村民摇头 no，明显失败提示）"),
+    "SUCCESS": ("random/levelup.ogg", "mc_success.wav", "入库/出库/退货提交成功（升级音）"),
+    "ERROR": ("mob/villager/no2.ogg", "mc_error.wav", "通用失败（同 SCAN_ERROR）"),
 }
 
 TARGET_PEAK = 0.88
 PEAK_OVERRIDES: dict[str, float] = {
     "ROW_SELECT": 0.70,
+    "SCAN_ERROR": 0.88,
+    "ERROR": 0.88,
 }
 EDGE_FADE_SEC = 0.003
 LEAD_PAD_SEC = 0.008
