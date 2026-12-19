@@ -66,12 +66,9 @@ class TestUpdateDialog:
         assert dialog.release_date_label.text() == "2026-12-19"
         assert dialog.update_type_label.text() == "增量更新"
         assert dialog.download_size_label.text() == "12.1 KB"
-        assert dialog.base_version_label.text() == "v0.0.9"
-        assert dialog.package_id_label.text() == "Bemake.SimpleWMS"
-        assert "delta.nupkg" in dialog.file_names_label.text()
         assert metadata.source in dialog.source_label.text()
-        assert "ABCDEF1234567890" in dialog.checksum_label.text()
         assert "新增自动更新" in dialog.notes_browser.toPlainText()
+        assert dialog.notes_browser.minimumHeight() >= 360
         assert dialog.progress_bar.isHidden() is False
         assert dialog.yesButton.isEnabled() is False
 
@@ -99,7 +96,5 @@ class TestUpdateDialog:
         dialog.show_update(_metadata(is_delta=False))
         assert dialog.update_type_label.text() == "完整更新"
         assert dialog.download_size_label.text() == "488.3 KB"
-        assert dialog.base_version_label.text() == "-"
-        assert "full.nupkg" in dialog.file_names_label.text()
         dialog.close()
         parent.close()

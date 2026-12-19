@@ -41,31 +41,22 @@ class UpdateDialog(MessageBoxBase):
         self.info_layout.setVerticalSpacing(8)
 
         self.current_version_label = BodyLabel("-", self.info_widget)
-        self.latest_version_label = BodyLabel("-", self.info_widget)
+        self.latest_version_label = StrongBodyLabel("-", self.info_widget)
         self.release_date_label = BodyLabel("-", self.info_widget)
         self.update_type_label = BodyLabel("-", self.info_widget)
         self.download_size_label = BodyLabel("-", self.info_widget)
         self.full_size_label = BodyLabel("-", self.info_widget)
-        self.base_version_label = BodyLabel("-", self.info_widget)
-        self.package_id_label = BodyLabel("-", self.info_widget)
-        self.file_names_label = BodyLabel("-", self.info_widget)
-        self.file_names_label.setWordWrap(True)
         self.source_label = BodyLabel("-", self.info_widget)
         self.source_label.setWordWrap(True)
-        self.checksum_label = BodyLabel("-", self.info_widget)
 
-        rows: tuple[tuple[str, BodyLabel], ...] = (
+        rows: tuple[tuple[str, BodyLabel | StrongBodyLabel], ...] = (
             ("当前版本", self.current_version_label),
             ("最新版本", self.latest_version_label),
             ("发布日期", self.release_date_label),
             ("更新方式", self.update_type_label),
             ("本次下载大小", self.download_size_label),
             ("完整包大小", self.full_size_label),
-            ("基础版本", self.base_version_label),
-            ("更新包 ID", self.package_id_label),
-            ("更新包文件名", self.file_names_label),
             ("更新源", self.source_label),
-            ("SHA256", self.checksum_label),
         )
         for row_index, (caption, value_label) in enumerate(rows):
             caption_label = CaptionLabel(caption, self.info_widget)
@@ -79,7 +70,7 @@ class UpdateDialog(MessageBoxBase):
         self.notes_title_label = StrongBodyLabel("更新说明", self.widget)
         self.notes_browser = TextBrowser(self.widget)
         self.notes_browser.setOpenExternalLinks(True)
-        self.notes_browser.setMinimumHeight(180)
+        self.notes_browser.setMinimumHeight(360)
         self.notes_browser.setPlainText("正在获取更新信息……")
 
         self.progress_bar = ProgressBar(self.widget)
@@ -161,19 +152,7 @@ class UpdateDialog(MessageBoxBase):
             UpdateMetadata.format_size(metadata.download_size)
         )
         self.full_size_label.setText(UpdateMetadata.format_size(metadata.full_size))
-        self.base_version_label.setText(
-            f"v{metadata.base_version}" if metadata.base_version else "-"
-        )
-        self.package_id_label.setText(metadata.package_id)
-        self.file_names_label.setText("\n".join(metadata.file_names) or "-")
         self.source_label.setText(metadata.source)
-        short_checksum = (
-            f"{metadata.sha256[:16]}…{metadata.sha256[-8:]}"
-            if metadata.sha256
-            else "-"
-        )
-        self.checksum_label.setText(short_checksum)
-        self.checksum_label.setToolTip(metadata.sha256 or "无校验值")
 
         if metadata.notes_markdown:
             self.notes_browser.setMarkdown(metadata.notes_markdown)
@@ -231,14 +210,9 @@ class UpdateDialog(MessageBoxBase):
             self.update_type_label,
             self.download_size_label,
             self.full_size_label,
-            self.base_version_label,
-            self.package_id_label,
-            self.file_names_label,
             self.source_label,
-            self.checksum_label,
         ):
             label.setText("-")
-        self.checksum_label.setToolTip("")
 
 
 if __name__ == "__main__":
