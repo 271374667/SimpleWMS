@@ -109,6 +109,33 @@ class TestSettingPresenterCards:
         assert cfg.get(cfg.log_rotation_days) == 5
         assert cfg.get(cfg.log_retention_days) == 20
 
+    def test_audio_cards_update_cfg_and_call_audio_service(
+        self, setting_presenter, monkeypatch
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        calls: list[str] = []
+        fake_audio = SimpleNamespace(
+            reload_settings=lambda: calls.append("reload"),
+            test_voice=lambda: calls.append("test"),
+        )
+        monkeypatch.setattr(
+            sp.AudioService,
+            "instance",
+            classmethod(lambda cls: fake_audio),
+        )
+        view.sound_enabled_card.setChecked(False)
+        view.voice_enabled_card.setChecked(False)
+        view.sound_volume_card.valueChanged.emit(25)
+        view.voice_volume_card.valueChanged.emit(85)
+        view.voice_test_card.clicked.emit()
+        assert cfg.get(cfg.sound_enabled) is False
+        assert cfg.get(cfg.voice_enabled) is False
+        assert cfg.get(cfg.sound_volume) == 25
+        assert cfg.get(cfg.voice_volume) == 85
+        assert calls.count("reload") >= 4
+        assert calls.count("test") == 1
+
     def test_email_setting_cancel_and_confirm(self, setting_presenter):
         presenter, rec = setting_presenter
         view = presenter.get_view()

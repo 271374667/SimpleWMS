@@ -38,6 +38,10 @@ _CONFIG_ITEM_NAMES = (
     "storage_path",
     "retrieval_path",
     "font",
+    "sound_enabled",
+    "voice_enabled",
+    "sound_volume",
+    "voice_volume",
 )
 
 

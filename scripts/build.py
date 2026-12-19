@@ -70,6 +70,8 @@ def _generate_spec(root: Path) -> str:
     splash = repr(str(root / "assets" / "images" / "splash.png"))
     icon = repr(str(root / "assets" / "images" / "icons" / "area_chart.ico"))
     pyecharts = repr(str(root / "assets" / "pyecharts_assets"))
+    sounds = repr(str(root / "assets" / "sounds"))
+    voices = repr(str(root / "assets" / "voices"))
 
     upx_lines = ",\n        ".join(f"'{x}'" for x in _UPX_EXCLUDE)
 
@@ -84,6 +86,8 @@ a = Analysis(
     datas=[
         ({splash}, './assets/images/'),
         ({pyecharts}, './assets/pyecharts_assets/'),
+        ({sounds}, './assets/sounds/'),
+        ({voices}, './assets/voices/'),
     ],
     hiddenimports=[],
     hookspath=[],
@@ -148,6 +152,9 @@ def _check_requirements(root: Path) -> None:
         root / "assets" / "images" / "splash.png",
         root / "assets" / "images" / "icons" / "area_chart.ico",
         root / "assets" / "pyecharts_assets",
+        root / "assets" / "sounds",
+        root / "assets" / "voices",
+        root / "assets" / "voices" / "manifest.json",
     ]:
         if not path.exists():
             missing.append(path)

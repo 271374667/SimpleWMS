@@ -22,6 +22,10 @@ class TestSettingModel:
         model.set_log_retention_days(20)
         model.set_email_account("a@qq.com")
         model.set_email_secret_key("key")
+        model.set_sound_enabled(False)
+        model.set_voice_enabled(False)
+        model.set_sound_volume(30)
+        model.set_voice_volume(60)
         assert Path(cfg.get(cfg.backup_path)) == tmp_path / "backup"
         assert Path(cfg.get(cfg.retrieval_path)) == tmp_path / "retrieval"
         assert Path(cfg.get(cfg.storage_path)) == tmp_path / "storage"
@@ -30,6 +34,10 @@ class TestSettingModel:
         assert cfg.get(cfg.log_retention_days) == 20
         assert cfg.get(cfg.email_account) == "a@qq.com"
         assert cfg.get(cfg.email_secret_key) == "key"
+        assert cfg.get(cfg.sound_enabled) is False
+        assert cfg.get(cfg.voice_enabled) is False
+        assert cfg.get(cfg.sound_volume) == 30
+        assert cfg.get(cfg.voice_volume) == 60
 
     def test_progress_signal(self):
         model = SettingModel()

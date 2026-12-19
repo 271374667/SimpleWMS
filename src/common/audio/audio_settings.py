@@ -1,0 +1,18 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AudioSettings:
+    """音频设置快照。
+
+    Attributes:
+        sound_enabled: 是否启用按键/操作音效。
+        voice_enabled: 是否启用语音播报。
+        sound_volume: 音效音量，范围 0-100。
+        voice_volume: 语音音量，范围 0-100。
+    """
+
+    sound_enabled: bool = True
+    voice_enabled: bool = True
+    sound_volume: int = 70
+    voice_volume: int = 100

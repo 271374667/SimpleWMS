@@ -44,6 +44,22 @@ class SettingModel:
     def set_email_secret_key(self, secret_key: str) -> None:
         self._cfg.set(cfg.email_secret_key, secret_key)
 
+    def set_sound_enabled(self, enabled: bool) -> None:
+        """设置是否启用按键音效。"""
+        self._cfg.set(cfg.sound_enabled, enabled)
+
+    def set_voice_enabled(self, enabled: bool) -> None:
+        """设置是否启用语音播报。"""
+        self._cfg.set(cfg.voice_enabled, enabled)
+
+    def set_sound_volume(self, volume: int) -> None:
+        """设置音效音量（0-100）。"""
+        self._cfg.set(cfg.sound_volume, volume)
+
+    def set_voice_volume(self, volume: int) -> None:
+        """设置语音音量（0-100）。"""
+        self._cfg.set(cfg.voice_volume, volume)
+
     def export_database(self, file_path: Path) -> None:
         """导出数据库"""
         data = self._setting_controller.export_database()

@@ -9,6 +9,7 @@ from qfluentwidgets import (
     PushSettingCard,
     RangeSettingCard,
     SettingCardGroup,
+    SwitchSettingCard,
     )
 from qfluentwidgets.components import (
     ExpandLayout,
@@ -58,6 +59,10 @@ class SettingView(MessageBaseView):
         """滚动到外观的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.appearance_group.y())
 
+    def scroll_to_audio_group(self) -> None:
+        """滚动到声音的卡片组"""
+        self.smooth_scroll_area.verticalScrollBar().setValue(self.audio_group.y())
+
     def scroll_to_storage_group(self) -> None:
         """滚动到存储的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.storage_group.y())
@@ -66,6 +71,7 @@ class SettingView(MessageBaseView):
         """创建卡片组"""
         self.general_group = SettingCardGroup("通用", self.scroll_widget)
         self.appearance_group = SettingCardGroup("外观", self.scroll_widget)
+        self.audio_group: SettingCardGroup = SettingCardGroup("声音", self.scroll_widget)
         self.storage_group = SettingCardGroup("存储", self.scroll_widget)
 
     def _create_card(self) -> None:
@@ -155,6 +161,42 @@ class SettingView(MessageBaseView):
             self.general_group,
         )
 
+        self.voice_enabled_card: SwitchSettingCard = SwitchSettingCard(
+            Icon(FluentIcon.SPEAKERS),
+            "语音播报",
+            "开启后在确认/完成操作和失败时进行人声播报",
+            cfg.voice_enabled,
+            self.audio_group,
+        )
+        self.sound_enabled_card: SwitchSettingCard = SwitchSettingCard(
+            Icon(FluentIcon.VOLUME),
+            "按键音效",
+            "开启后按钮点击、扫码结果与操作完成时播放音效",
+            cfg.sound_enabled,
+            self.audio_group,
+        )
+        self.sound_volume_card: RangeSettingCard = RangeSettingCard(
+            cfg.sound_volume,
+            Icon(FluentIcon.VOLUME),
+            "音效音量",
+            "设置按键音效与操作音效的音量",
+            self.audio_group,
+        )
+        self.voice_volume_card: RangeSettingCard = RangeSettingCard(
+            cfg.voice_volume,
+            Icon(FluentIcon.SPEAKERS),
+            "语音音量",
+            "设置人声播报的音量",
+            self.audio_group,
+        )
+        self.voice_test_card: PushSettingCard = PushSettingCard(
+            "试听",
+            Icon(FluentIcon.MUSIC),
+            "试听语音",
+            "播放一句测试语音，检查语音资源与音量是否正常",
+            self.audio_group,
+        )
+
     def _set_up_tooltip(self) -> None:
         """设置卡片的提示"""
         self.log_rotation_days_card.setToolTip(
@@ -183,6 +225,11 @@ class SettingView(MessageBaseView):
         )
 
         self.user_manager_card.setToolTip("管理用户")
+        self.voice_enabled_card.setToolTip("关闭后将不再进行人声播报")
+        self.sound_enabled_card.setToolTip("关闭后将不再播放按键与操作音效")
+        self.sound_volume_card.setToolTip("音效音量，范围 0-100，默认 70")
+        self.voice_volume_card.setToolTip("语音音量，范围 0-100，默认 100")
+        self.voice_test_card.setToolTip("点击播放测试语音，用于确认语音资源与音量")
 
     def _set_up_layout(self) -> None:
         """设置布局"""
@@ -190,6 +237,7 @@ class SettingView(MessageBaseView):
 
         self.expand_layout.addWidget(self.general_group)
         self.expand_layout.addWidget(self.appearance_group)
+        self.expand_layout.addWidget(self.audio_group)
         self.expand_layout.addWidget(self.storage_group)
         self.scroll_widget.setLayout(self.expand_layout)
         self.expand_layout.setSpacing(Theme.Spacing.XXL)
@@ -208,6 +256,12 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.user_manager_card)
 
         self.appearance_group.addSettingCard(self.font_card)
+
+        self.audio_group.addSettingCard(self.voice_enabled_card)
+        self.audio_group.addSettingCard(self.sound_enabled_card)
+        self.audio_group.addSettingCard(self.sound_volume_card)
+        self.audio_group.addSettingCard(self.voice_volume_card)
+        self.audio_group.addSettingCard(self.voice_test_card)
 
         self.storage_group.addSettingCard(self.backup_path_card)
         self.storage_group.addSettingCard(self.storage_path_card)
@@ -231,6 +285,11 @@ class SettingView(MessageBaseView):
             self.import_database_card,
             self.max_table_rows_card,
             self.user_manager_card,
+            self.voice_enabled_card,
+            self.sound_enabled_card,
+            self.sound_volume_card,
+            self.voice_volume_card,
+            self.voice_test_card,
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.font_card.card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)

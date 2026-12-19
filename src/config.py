@@ -69,6 +69,12 @@ class Config(QConfig):
         EnumSerializer(Font),
     )
 
+    # 声音
+    sound_enabled = ConfigItem("Audio", "按键音效", True, None)
+    voice_enabled = ConfigItem("Audio", "语音播报", True, None)
+    sound_volume = RangeConfigItem("Audio", "音效音量", 70, RangeValidator(0, 100))
+    voice_volume = RangeConfigItem("Audio", "语音音量", 100, RangeValidator(0, 100))
+
 
 cfg = Config()
 cfg.file = CONFIG_FILE

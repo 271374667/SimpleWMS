@@ -1,9 +1,12 @@
 import loguru
 
+from src.common.audio.sound_effect import SoundEffect
+from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import WaveConverter
 from src.core.dict_typing import RetrievalDict
 from src.model.retrieval_model import RetrievalModel
 from src.table_handler import TableHandler
+from src.utils.audio_service import AudioService
 from src.utils.run_in_thread import RunInThread
 from src.view.retrieval_view import RetrievalView
 
@@ -30,10 +33,36 @@ class RetrievalPresenter:
     def get_model(self) -> RetrievalModel:
         return self._model
 
+    def _current_wave_numbers(self) -> list[int]:
+        """从当前表格数据汇总波次序号列表（供播报使用）。"""
+        waves: list[int] = []
+        for row in self._table_handler.get_data():
+            serial = str(row.get("wave_serial_number", ""))
+            if serial:
+                waves.append(WaveConverter.convert_wave_serial_number_to_int(serial))
+        return waves
+
+    def _prefetch_confirm_speech(self) -> None:
+        """表格变化后预拼接确认句与成功句，弹出确认框时可直接命中缓存。"""
+        data = self._table_handler.get_data()
+        if not data:
+            return
+        count = len(data)
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.outbound_confirm(count, self._current_wave_numbers()))
+        audio.prefetch(SpeechText.outbound_success(count))
+
+    def _play_scan_error(self, segments: list[str]) -> None:
+        """播放逐件扫码失败音效与失败短词。"""
+        audio = AudioService.instance()
+        audio.play_scan_result(False)
+        audio.speak(segments)
+
     def _clear_all_table(self) -> None:
         ui = self.get_view()
         if ui.show_mask_dialog(title="清空表格", content="确定要清空表格吗？"):
             self._table_handler.clear()
+            AudioService.instance().play_effect(SoundEffect.CLEAR)
 
     def _delete_current_row(self) -> None:
         ui = self.get_view()
@@ -45,6 +74,8 @@ class RetrievalPresenter:
             return
         if ui.show_mask_dialog(title="删除当前行", content="确定要删除当前行吗？"):
             ui.get_table_widget().removeRow(current_row)
+            AudioService.instance().play_effect(SoundEffect.DROP)
+            self._prefetch_confirm_speech()
 
     def _new_retrieval(self) -> None:
         self._count += 1
@@ -59,6 +90,7 @@ class RetrievalPresenter:
 
         # 如果输入的是数字，那么就根据EAN13查询
         if not input_text.isdigit():
+            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
             self.get_view().show_warning_infobar(
                 title="必须是数字!", content="请输入正确的EAN13,输入必须为数字"
             )
@@ -67,6 +99,7 @@ class RetrievalPresenter:
 
         # EAN13 严格校验：必须恰好 13 位
         if len(input_text) != 13:
+            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
             ui.show_warning_infobar(
                 title="EAN13长度错误",
                 content=f"EAN13必须为13位数字，当前输入为{len(input_text)}位：{input_text}",
@@ -76,6 +109,7 @@ class RetrievalPresenter:
 
         # 检测是否是真实的EAN13（校验位验证）
         if not self.get_model().is_real_ean13(input_text):
+            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
             ui.show_warning_infobar(
                 title="不是正确的EAN13",
                 content=f"请输入正确的EAN13，检查您的输入:{input_text}",
@@ -88,6 +122,7 @@ class RetrievalPresenter:
             if self._table_handler.is_null(row):
                 break
             elif input_text == ui.get_table_widget().item(row, 5).text():
+                self._play_scan_error(SpeechText.fixed(SpeechText.ERR_DUP))
                 ui.show_warning_infobar(
                     title="商品已经存在",
                     content=f"EAN13为{input_text}的商品在表格中已经存在,不要重复添加",
@@ -97,6 +132,7 @@ class RetrievalPresenter:
 
         inventory = self.get_model().get_inventory_by_ean13(input_text)
         if inventory is None:
+            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_NOT_FOUND))
             ui.show_warning_infobar(
                 title="没有找到该商品", content=f"没有找到EAN13为{input_text}的商品"
             )
@@ -108,6 +144,7 @@ class RetrievalPresenter:
             self.get_model().is_inventory_sold(input_text)
             and not ui.get_is_repeat_switch_button().isChecked()
         ):
+            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_SOLD))
             ui.show_warning_infobar(
                 title="商品已经出库", content=f"EAN13为{input_text}的商品已经出库"
             )
@@ -134,6 +171,8 @@ class RetrievalPresenter:
 
         self._append_output_textedit(input_text, "成功")
         self._table_handler.add_row(new_data)
+        AudioService.instance().play_scan_result(True)
+        self._prefetch_confirm_speech()
         loguru.logger.debug(f"添加了一行数据:{inventory}")
         return
 
@@ -141,10 +180,21 @@ class RetrievalPresenter:
         ui = self.get_view()
         data = self._table_handler.get_data()
         if not data:
+            audio = AudioService.instance()
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.fixed(SpeechText.SYS_NO_DATA))
             ui.show_warning_infobar(
                 title="无数据", content="当前没有任何数据可以导出,导出操作已终止"
             )
             return
+
+        count = len(data)
+        confirm_segments = SpeechText.outbound_confirm(count, self._current_wave_numbers())
+        success_segments = SpeechText.outbound_success(count)
+        audio = AudioService.instance()
+        audio.prefetch(confirm_segments)
+        audio.prefetch(success_segments)
+        audio.speak(confirm_segments)
 
         mask_title = "确认出库?"
         mask_content = "点击确认将会清空表格并将数据写入到数据库然后输出xlsx,出库之后无法重新入库,重新入库会当成两件衣服处理,请谨慎操作"
@@ -155,6 +205,8 @@ class RetrievalPresenter:
             self.get_model().export_data(data)
 
         def finish_func():
+            audio.play_effect(SoundEffect.SUCCESS)
+            audio.speak(success_segments)
             ui.show_success_infobar(
                 title="导出成功",
                 content="文件被成功导出,您可以在指定文件夹下查看对应文件",

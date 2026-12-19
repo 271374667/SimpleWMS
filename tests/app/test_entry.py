@@ -33,10 +33,15 @@ class FakeApp:
         self.args = args
         self.exec_count = 0
         self.fonts = []
+        self.aboutToQuit = FakeSignal()
+        self.event_filters = []
         FakeApp.instances.append(self)
 
     def setFont(self, font):
         self.fonts.append(font)
+
+    def installEventFilter(self, filter_obj):
+        self.event_filters.append(filter_obj)
 
     def exec(self):
         self.exec_count += 1

@@ -7,6 +7,8 @@ from src.core.enums import AccountPermissionEnum
 from src.core.theme import Theme
 from src.presenter.login_presenter import LoginPresenter
 from src.presenter.main_presenter import MainPresenter
+from src.utils.audio_click_filter import AudioClickFilter
+from src.utils.audio_service import AudioService
 from src.view.splash_view import SplashView
 
 
@@ -40,6 +42,10 @@ def main():
 
     app = QApplication([])
     Theme.apply(app)
+    audio_service = AudioService.instance()
+    audio_service.reload_settings()
+    audio_click_filter = AudioClickFilter(app)
+    app.aboutToQuit.connect(audio_service.shutdown)
     if not ACCOUNT_FILE.exists():
         loguru.logger.warning("没有账户文件,将直接进入管理员模式!")
         start(AccountPermissionEnum.Admin.value)

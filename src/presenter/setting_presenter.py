@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFileDialog
 from src.component.email_setting_component import EmailSettingComponent
 from src.component.user_manager_component import UserManagerComponent
 from src.model.setting_model import SettingModel
+from src.utils.audio_service import AudioService
 from src.utils.run_in_thread import RunInThread
 from src.view.setting_view import SettingView
 
@@ -62,6 +63,25 @@ class SettingPresenter:
 
     def _log_retention_days_card_value_changed(self, value: int) -> None:
         self.get_model().set_log_retention_days(value)
+
+    def _sound_enabled_card_checked_changed(self, enabled: bool) -> None:
+        self.get_model().set_sound_enabled(enabled)
+        AudioService.instance().reload_settings()
+
+    def _voice_enabled_card_checked_changed(self, enabled: bool) -> None:
+        self.get_model().set_voice_enabled(enabled)
+        AudioService.instance().reload_settings()
+
+    def _sound_volume_card_value_changed(self, value: int) -> None:
+        self.get_model().set_sound_volume(value)
+        AudioService.instance().reload_settings()
+
+    def _voice_volume_card_value_changed(self, value: int) -> None:
+        self.get_model().set_voice_volume(value)
+        AudioService.instance().reload_settings()
+
+    def _voice_test_card_clicked(self) -> None:
+        AudioService.instance().test_voice()
 
     def _email_setting_component_clicked(self) -> None:
         email_setting_window = EmailSettingComponent(self.get_view())
@@ -154,6 +174,19 @@ class SettingPresenter:
         ui.log_retention_days_card.valueChanged.connect(
             self._log_retention_days_card_value_changed
         )
+        ui.sound_enabled_card.checkedChanged.connect(
+            self._sound_enabled_card_checked_changed
+        )
+        ui.voice_enabled_card.checkedChanged.connect(
+            self._voice_enabled_card_checked_changed
+        )
+        ui.sound_volume_card.valueChanged.connect(
+            self._sound_volume_card_value_changed
+        )
+        ui.voice_volume_card.valueChanged.connect(
+            self._voice_volume_card_value_changed
+        )
+        ui.voice_test_card.clicked.connect(self._voice_test_card_clicked)
         ui.email_account_card.clicked.connect(
             lambda: self._email_setting_component_clicked()
         )
