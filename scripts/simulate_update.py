@@ -32,7 +32,7 @@ import release as release_tool  # noqa: E402
 
 ROOT_DIR = release_tool.ROOT_DIR
 DIST_DIR = release_tool.DIST_DIR
-DEFAULT_WORKSPACE = ROOT_DIR / "temp" / "0002_本地更新模拟"
+DEFAULT_WORKSPACE = ROOT_DIR / "temp" / "0007_本地更新模拟"
 
 # 与 src/model/update_model.py / src/core/constant.py 中保持一致（脚本不导入 src，避免触发应用初始化副作用）
 UPDATE_SOURCE_ENV = "SIMPLEWMS_UPDATE_SOURCE"
