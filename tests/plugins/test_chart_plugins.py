@@ -85,6 +85,14 @@ class TestChartBaseAndPie:
         assert options["series"][0]["label"]["position"] == "top"
         assert options["series"][0]["label"]["formatter"] == "{c}"
         assert chart.render_html().startswith("<!DOCTYPE html>")
+        # 相同数据渲染出的 HTML 必须完全一致，首页切回时才能跳过重复加载
+        same_chart = MonthlyBrandRetrievalChart(
+            [
+                {"brand": "品牌甲", "retrieval_number": 8},
+                {"brand": "品牌乙", "retrieval_number": 3},
+            ]
+        )
+        assert chart.render_html() == same_chart.render_html()
 
         empty_chart = MonthlyBrandRetrievalChart([])
         assert empty_chart.render_html() == NoContentHTML

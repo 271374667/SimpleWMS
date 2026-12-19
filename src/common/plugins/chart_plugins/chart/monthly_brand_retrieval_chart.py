@@ -32,8 +32,10 @@ class MonthlyBrandRetrievalChart(PyEChartsBase):
         """
         super().__init__()
         self._data = data
+        # 固定 chart_id，让相同数据始终生成完全一致的 HTML，首页切回时可跳过重复加载
         self.chart = Bar(
             init_opts=InitOpts(
+                chart_id="home_brand_retrieval_chart",
                 theme=self.echarts_theme,
                 width=Theme.Chart.WIDTH,
                 height="360px",

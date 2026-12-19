@@ -86,6 +86,39 @@ class TestRetrievalView:
 
 
 class TestHomeView:
+    def test_brand_chart_render_mask_syncs_and_reveals_on_ready_title(
+        self, qapp, monkeypatch
+    ):
+        view = HomeView()
+        web_view = view.get_brand_chart_view()
+        mask = view._render_mask
+        assert mask is not None
+        assert not mask.isHidden()
+        monkeypatch.setattr(view, "_request_frame_ready", lambda: None)
+        view.show()
+        qapp.processEvents()
+        assert mask.geometry() == web_view.rect()
+        view._is_waiting_for_frame = True
+        view._ready_token = "test-ready"
+        view._on_title_changed("test-ready")
+        assert mask.isHidden()
+        view.close()
+
+    def test_brand_chart_skips_duplicate_html_reload(self, qapp, monkeypatch):
+        view = HomeView()
+        calls: list[str] = []
+        monkeypatch.setattr(
+            view.get_brand_chart_view(), "setHtml", lambda html: calls.append(html)
+        )
+        view.set_brand_retrieval_chart("<html>a</html>", 5)
+        view.set_brand_retrieval_chart("<html>a</html>", 5)
+        assert calls == ["<html>a</html>"]
+        assert view.get_brand_chart_title_label().text() == "本月出库品牌 TOP 5"
+
+        view.set_brand_retrieval_chart("<html>b</html>", 10)
+        assert calls == ["<html>a</html>", "<html>b</html>"]
+        assert view.get_brand_chart_title_label().text() == "本月出库品牌 TOP 10"
+
     def test_all_card_and_label_getters(self, qapp):
         view = HomeView()
         for getter in [

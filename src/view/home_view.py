@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,6 +21,9 @@ class HomeView(MessageBaseView):
 
     home_page_shown = Signal()
 
+    # 页面加载完成后等待首帧渲染的超时时间（毫秒），超时后强制揭开遮挡遮罩
+    REVEAL_TIMEOUT_MS: int = 1200
+
     ui: Ui_Form
     _total_inbound_value_label: QLabel
     _current_inventory_value_label: QLabel
@@ -28,6 +31,13 @@ class HomeView(MessageBaseView):
     _monthly_outbound_value_label: QLabel
     _brand_chart_title_label: QLabel
     _brand_chart_view: FramelessWebEngineView
+    _render_mask: QWidget | None
+    _is_page_loaded: bool
+    _is_waiting_for_frame: bool
+    _ready_token: str
+    _token_seq: int
+    _ready_timer: QTimer | None
+    _last_chart_html: str | None
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """创建首页视图。
@@ -36,6 +46,13 @@ class HomeView(MessageBaseView):
             parent: 可选的父控件。
         """
         super().__init__(parent=parent)
+        self._render_mask = None
+        self._is_page_loaded = False
+        self._is_waiting_for_frame = False
+        self._ready_token = ""
+        self._token_seq = 0
+        self._ready_timer = None
+        self._last_chart_html = None
         self.ui = Ui_Form()
         self.ui.setupUi(self)
 
@@ -121,12 +138,146 @@ class HomeView(MessageBaseView):
             display_count: 图表展示的品牌数量。
         """
         self._brand_chart_title_label.setText(f"本月出库品牌 TOP {display_count}")
+        if html == self._last_chart_html:
+            return
+        self._last_chart_html = html
+        self._prepare_render_mask()
         self._brand_chart_view.setHtml(html)
 
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """跟随 WebView 尺寸变化同步遮罩几何尺寸。
+
+        Args:
+            watched: 触发事件的对象。
+            event: Qt 事件对象。
+
+        Returns:
+            是否拦截事件，默认交由基类处理。
+        """
+        if watched is self._brand_chart_view and event.type() == QEvent.Type.Resize:
+            self._sync_render_mask_geometry()
+        return super().eventFilter(watched, event)
+
     def showEvent(self, event: QShowEvent) -> None:
-        """页面显示时通知 Presenter 刷新概览数据。"""
+        """页面显示时同步遮罩、刷新概览数据并在需要时等待首帧渲染。
+
+        Args:
+            event: Qt 显示事件。
+        """
         super().showEvent(event)
+        self._sync_render_mask_geometry()
+        QTimer.singleShot(0, self._sync_render_mask_geometry)
         self.home_page_shown.emit()
+        if (
+            self._is_page_loaded
+            and self._render_mask is not None
+            and not self._render_mask.isHidden()
+        ):
+            self._request_frame_ready()
+
+    def _initialize_render_mask(self) -> None:
+        """在图表 WebView 上创建首帧遮罩并监听加载与尺寸事件。"""
+        web_view = self._brand_chart_view
+        # WebEngine 首次显示时会先绘制黑色表面，完成首帧后才呈现页面内容。
+        # 用画布色遮罩覆盖到页面真正完成首帧渲染后再移开，避免切换页面或刷新图表时闪烁。
+        mask = QWidget(web_view)
+        mask.setObjectName("homeChartRenderMask")
+        mask.setStyleSheet(f"background-color: {Theme.Colors.BACKGROUND_CANVAS};")
+        mask.setGeometry(web_view.rect())
+        mask.raise_()
+        mask.show()
+        self._render_mask = mask
+
+        self._ready_timer = QTimer(self)
+        self._ready_timer.setSingleShot(True)
+        self._ready_timer.timeout.connect(self._reveal_web_view)
+
+        web_view.loadStarted.connect(self._on_load_started)
+        web_view.loadFinished.connect(self._on_load_finished)
+        web_view.titleChanged.connect(self._on_title_changed)
+        web_view.installEventFilter(self)
+
+    def _prepare_render_mask(self) -> None:
+        """在开始加载新图表前重置首帧等待状态并显示遮罩。"""
+        self._is_page_loaded = False
+        self._is_waiting_for_frame = False
+        if self._ready_timer is not None:
+            self._ready_timer.stop()
+        if self._render_mask is None:
+            return
+        self._sync_render_mask_geometry()
+        self._render_mask.show()
+        self._render_mask.raise_()
+
+    def _sync_render_mask_geometry(self) -> None:
+        """让遮罩始终覆盖整个 WebView。"""
+        if self._render_mask is None:
+            return
+        self._render_mask.setGeometry(self._brand_chart_view.rect())
+        self._render_mask.raise_()
+
+    def _on_load_started(self) -> None:
+        """页面开始加载时重置首帧等待状态。"""
+        self._is_page_loaded = False
+        self._is_waiting_for_frame = False
+        if self._ready_timer is not None:
+            self._ready_timer.stop()
+
+    def _on_load_finished(self, is_ok: bool) -> None:
+        """页面加载完成后，在页面可见且遮罩未揭开时等待首帧渲染。
+
+        Args:
+            is_ok: 页面是否加载成功。
+        """
+        self._is_page_loaded = is_ok
+        if self._render_mask is None or self._render_mask.isHidden():
+            return
+        if not self.isVisible():
+            return
+        if is_ok:
+            self._request_frame_ready()
+        else:
+            self._reveal_web_view()
+
+    def _request_frame_ready(self) -> None:
+        """通过连续两帧 requestAnimationFrame 确认首帧已真正绘制。"""
+        if self._is_waiting_for_frame or not self.isVisible():
+            return
+        if self._render_mask is None or self._render_mask.isHidden():
+            return
+        self._is_waiting_for_frame = True
+        self._token_seq += 1
+        self._ready_token = f"home-chart-ready-{self._token_seq}"
+        self._sync_render_mask_geometry()
+        if self._ready_timer is not None:
+            self._ready_timer.start(self.REVEAL_TIMEOUT_MS)
+        script = (
+            "(function(){"
+            "requestAnimationFrame(function(){"
+            "requestAnimationFrame(function(){"
+            f"document.title='{self._ready_token}';"
+            "});"
+            "});"
+            "})();"
+        )
+        self._brand_chart_view.page().runJavaScript(script)
+
+    def _on_title_changed(self, title: str) -> None:
+        """收到首帧完成标记后移开遮罩。
+
+        Args:
+            title: WebView 页面标题。
+        """
+        if title == self._ready_token and self._is_waiting_for_frame:
+            self._reveal_web_view()
+
+    def _reveal_web_view(self) -> None:
+        """隐藏遮罩，显示 WebView 已渲染好的画面。"""
+        self._is_waiting_for_frame = False
+        if self._ready_timer is not None:
+            self._ready_timer.stop()
+        if self._render_mask is not None:
+            self._render_mask.hide()
 
     def _create_overview_panel(self) -> None:
         panel = QWidget(self.ui.scrollAreaWidgetContents)
@@ -197,6 +348,7 @@ class HomeView(MessageBaseView):
             f"background-color: {Theme.Colors.BACKGROUND_CANVAS};"
         )
         chart_card_layout.addWidget(self._brand_chart_view)
+        self._initialize_render_mask()
         panel_layout.addWidget(chart_card)
 
         self.ui.verticalLayout_48.insertWidget(1, panel)
