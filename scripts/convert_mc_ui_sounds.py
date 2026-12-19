@@ -24,7 +24,7 @@ DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "assets" / "sounds"
 MAPPING: dict[str, tuple[str, str, str]] = {
     "CLICK": ("random/click.ogg", "mc_click.wav", "普通按钮点击（经典石质点击）"),
     "CARD_CLICK": ("random/orb.ogg", "mc_card_click.wav", "主页卡片点击（经验球提示音）"),
-    "ROW_SELECT": ("note/bit.ogg", "mc_row_select.wav", "表格行/单元格选中（音符盒 bit）"),
+    "ROW_SELECT": ("block/chiseled_bookshelf/pickup1.ogg", "mc_row_select.wav", "表格行/单元格选中（书架拾取，轻柔）"),
     "SPIN_STEP": ("note/cow_bell.ogg", "mc_spin_step.wav", "数字框步进按钮/滚轮（牛铃声）"),
     "SIDEBAR_OPEN": ("ui/toast/in.ogg", "mc_sidebar_open.wav", "侧边栏展开（Toast 滑入）"),
     "SIDEBAR_CLOSE": ("ui/toast/out.ogg", "mc_sidebar_close.wav", "侧边栏收起（Toast 滑出）"),
@@ -48,6 +48,9 @@ MAPPING: dict[str, tuple[str, str, str]] = {
 }
 
 TARGET_PEAK = 0.88
+PEAK_OVERRIDES: dict[str, float] = {
+    "ROW_SELECT": 0.70,
+}
 EDGE_FADE_SEC = 0.003
 LEAD_PAD_SEC = 0.008
 TAIL_PAD_SEC = 0.060
@@ -85,7 +88,9 @@ def _decode_mono_48k(path: Path) -> np.ndarray:
     return np.frombuffer(result.stdout, dtype="<f4").astype(np.float64)
 
 
-def _process(audio: np.ndarray, sample_rate: int = 48000) -> np.ndarray:
+def _process(
+    audio: np.ndarray, sample_rate: int = 48000, target_peak: float = TARGET_PEAK
+) -> np.ndarray:
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
     if peak <= 1e-9:
         return audio
@@ -98,14 +103,14 @@ def _process(audio: np.ndarray, sample_rate: int = 48000) -> np.ndarray:
     processed = audio[start:end].copy()
     peak = float(np.max(np.abs(processed)))
     if peak > 1e-9:
-        processed *= TARGET_PEAK / peak
+        processed *= target_peak / peak
     fade = max(1, int(sample_rate * EDGE_FADE_SEC))
     if len(processed) > 2 * fade:
         processed[:fade] *= np.linspace(0.0, 1.0, fade)
         processed[-fade:] *= np.linspace(1.0, 0.0, fade)
     peak = float(np.max(np.abs(processed)))
     if peak > 1e-9:
-        processed *= TARGET_PEAK / peak
+        processed *= target_peak / peak
     return processed
 
 
@@ -132,7 +137,10 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     for key, (mc_relative, output_name, _desc) in MAPPING.items():
         source = _source_file(mc_relative, objects, mc_dir)
-        audio = _process(_decode_mono_48k(source))
+        audio = _process(
+            _decode_mono_48k(source),
+            target_peak=PEAK_OVERRIDES.get(key, TARGET_PEAK),
+        )
         _write_wav(output_dir / output_name, audio)
         print(
             f"{key:14s} {output_name:22s} {len(audio) / 48000.0:.3f}s "
