@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QContextMenuEvent, QIcon, QMouseEvent
-from PySide6.QtWidgets import QDialog, QPushButton, QSlider, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QDialog,
+    QPushButton,
+    QSlider,
+    QTableWidgetItem,
+    QWidget,
+)
 from qfluentwidgets import (
     CheckBox,
     ComboBox,
@@ -17,7 +24,9 @@ from qfluentwidgets import (
     NavigationPushButton,
     OptionsSettingCard,
     RadioButton,
+    SpinBox,
     SwitchButton,
+    TableWidget,
 )
 
 from src.common.audio.audio_settings import AudioSettings
@@ -391,3 +400,31 @@ class TestAudioUiFilter:
         assert calls.count(SoundEffect.SLIDER_TICK) == 1
         qapp.removeEventFilter(ui_filter)
         slider.deleteLater()
+
+    def test_table_cell_click_plays_row_select(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        table = TableWidget()
+        table.setRowCount(3)
+        table.setColumnCount(3)
+        table.setItem(0, 0, QTableWidgetItem("A"))
+        table.resize(200, 120)
+        table.viewport().resize(200, 120)
+        ui_filter.eventFilter(
+            table.viewport(), self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
+        assert calls[-1] is SoundEffect.ROW_SELECT
+        qapp.removeEventFilter(ui_filter)
+        table.deleteLater()
+
+    def test_spinbox_step_button_plays_spin_step(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        spin = SpinBox()
+        spin.resize(120, 32)
+        buttons = spin.findChildren(QAbstractButton)
+        assert buttons
+        ui_filter.eventFilter(
+            buttons[0], self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
+        assert calls[-1] is SoundEffect.SPIN_STEP
+        qapp.removeEventFilter(ui_filter)
+        spin.deleteLater()

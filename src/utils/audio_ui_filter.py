@@ -4,6 +4,8 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
     QDialog,
     QMenu,
@@ -192,6 +194,15 @@ class AudioUiFilter(QObject):
             ):
                 self._play_slider_tick(watched)
                 return False
+        if (
+            event_type == QEvent.Type.Wheel
+            and isinstance(watched, (QAbstractSpinBox, QWidget))
+            and watched.isEnabled()
+        ):
+            spin_parent = watched if isinstance(watched, QAbstractSpinBox) else watched.parent()
+            if isinstance(spin_parent, QAbstractSpinBox):
+                AudioService.instance().play_effect(SoundEffect.SPIN_STEP)
+                return False
         if not isinstance(event, QMouseEvent):
             return False
         if event.button() != Qt.MouseButton.LeftButton:
@@ -254,6 +265,18 @@ class AudioUiFilter(QObject):
         # 弹出菜单 / 下拉框选项被点击（事件目标是菜单内部视图或其 viewport）
         if isinstance(watched.window(), QMenu):
             service.play_effect(SoundEffect.OPTION_SELECT)
+            return False
+        # 表格/列表/树视图的单元格点击（viewport 的父级是 QAbstractItemView）
+        if isinstance(watched.parent(), QAbstractItemView) and self._inside(watched, event):
+            service.play_effect(SoundEffect.ROW_SELECT)
+            return False
+        # 数字框上下步进按钮（SpinButton/CompactSpinButton 的父级是 QAbstractSpinBox）
+        if (
+            isinstance(watched, QAbstractButton)
+            and isinstance(watched.parent(), QAbstractSpinBox)
+            and self._inside(watched, event)
+        ):
+            service.play_effect(SoundEffect.SPIN_STEP)
             return False
         if isinstance(watched, QAbstractButton) and self._inside(watched, event):
             service.play_effect(SoundEffect.CLICK)

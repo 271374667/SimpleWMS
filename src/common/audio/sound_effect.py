@@ -10,6 +10,8 @@ class SoundEffect(Enum):
 
     CLICK = "mc_click.wav"
     CARD_CLICK = "mc_card_click.wav"
+    ROW_SELECT = "mc_row_select.wav"
+    SPIN_STEP = "mc_spin_step.wav"
     NAV = "mc_nav.wav"
     SIDEBAR_OPEN = "mc_sidebar_open.wav"
     SIDEBAR_CLOSE = "mc_sidebar_close.wav"
