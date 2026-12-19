@@ -1,29 +1,33 @@
-"""开发期语音片段生成脚本：调用 piper 预渲染中文语音片段并写入 assets/voices。
+"""开发期语音片段生成脚本：调用 sherpa-onnx（vits-zh-hf-fanchen-C）预渲染中文语音片段。
 
 运行示例：
     uv run python scripts/render_voice_assets.py
 
-运行时程序不加载 piper 模型，只读取本脚本生成的片段 WAV 与 manifest.json；
+运行时程序不加载 TTS 模型，只读取本脚本生成的片段 WAV 与 manifest.json；
 因此修改了片段文案或音色后才需要重新运行本脚本。
+
+Note:
+    模型目录必须位于纯 ASCII 路径下，sherpa-onnx 底层 kaldifst 读取 rule_fsts 时
+    遇到中文路径会报错。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import logging
 import wave
 from pathlib import Path
 
 import numpy as np
+import sherpa_onnx
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "assets" / "voices"
-DEFAULT_VERSION = "2026-12-19"
-MODEL_CANDIDATES = (
-    ROOT_DIR / "data" / "models" / "piper" / "zh_CN-huayan-x_low.onnx",
-    ROOT_DIR / "自我小测试" / "zh_CN-huayan-x_low.onnx",
-)
+DEFAULT_VERSION = "2026-12-19-fanchen"
+DEFAULT_MODEL_DIR = ROOT_DIR / "data" / "models" / "vits-zh-hf-fanchen-C"
+RULE_FSTS = ("date.fst", "number.fst", "phone.fst", "new_heteronym.fst")
+SID = 0
+SPEED = 1.0
 
 TARGET_RMS = 0.17
 PEAK_LIMIT = 0.95
@@ -90,20 +94,56 @@ class RenderVoiceAssets:
         "ERR_RETURN_FAIL": "退货失败",
     }
 
-    def __init__(self, model_path: Path, output_dir: Path, version: str) -> None:
-        self._model_path = model_path
+    def __init__(self, model_dir: Path, output_dir: Path, version: str) -> None:
+        self._model_dir = model_dir
         self._output_dir = output_dir
         self._version = version
 
     @staticmethod
-    def resolve_model_path(explicit: str | None) -> Path:
-        """按命令行参数或候选路径解析 piper 模型位置。"""
+    def resolve_model_dir(explicit: str | None) -> Path:
+        """按命令行参数解析 sherpa-onnx 模型目录（允许传入 .onnx 或目录路径）。"""
         if explicit:
-            return Path(explicit).expanduser().resolve()
-        for candidate in MODEL_CANDIDATES:
-            if candidate.exists():
-                return candidate
-        return MODEL_CANDIDATES[0]
+            path = Path(explicit).expanduser().resolve()
+            return path.parent if path.is_file() else path
+        return DEFAULT_MODEL_DIR
+
+    def _create_tts(self) -> "sherpa_onnx.OfflineTts":
+        model_dir = self._model_dir
+        if not model_dir.is_dir():
+            raise FileNotFoundError(
+                f"未找到 TTS 模型目录: {model_dir}；请下载解压 "
+                "vits-zh-hf-fanchen-C 后通过 --model 指定目录"
+            )
+        if not str(model_dir).isascii():
+            raise ValueError(
+                f"模型目录必须为纯 ASCII 路径（sherpa-onnx/kaldifst 限制）: {model_dir}"
+            )
+        required = [
+            model_dir / "vits-zh-hf-fanchen-C.onnx",
+            model_dir / "lexicon.txt",
+            model_dir / "tokens.txt",
+            model_dir / "dict",
+            *[model_dir / name for name in RULE_FSTS],
+        ]
+        missing = [str(path) for path in required if not path.exists()]
+        if missing:
+            raise FileNotFoundError(f"模型目录缺少必要文件: {', '.join(missing)}")
+        config = sherpa_onnx.OfflineTtsConfig(
+            model=sherpa_onnx.OfflineTtsModelConfig(
+                vits=sherpa_onnx.OfflineTtsVitsModelConfig(
+                    model=str(model_dir / "vits-zh-hf-fanchen-C.onnx"),
+                    lexicon=str(model_dir / "lexicon.txt"),
+                    tokens=str(model_dir / "tokens.txt"),
+                    dict_dir=str(model_dir / "dict"),
+                ),
+                num_threads=2,
+                provider="cpu",
+                debug=False,
+            ),
+            rule_fsts=",".join(str(model_dir / name) for name in RULE_FSTS),
+            max_num_sentences=1,
+        )
+        return sherpa_onnx.OfflineTts(config)
 
     def _trim_silence(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
         indices = np.where(np.abs(audio) > TRIM_THRESHOLD)[0]
@@ -145,25 +185,20 @@ class RenderVoiceAssets:
 
     def render(self) -> None:
         """渲染全部片段并写出清单。"""
-        logging.getLogger("piper_tts").setLevel(logging.ERROR)
-        from piper_tts import PiperVoice, SynthesisConfig
-
-        if not self._model_path.exists():
-            raise FileNotFoundError(
-                f"未找到 piper 模型: {self._model_path}；"
-                "请通过 --model 指定 zh_CN-huayan-x_low.onnx 路径"
-            )
-        voice = PiperVoice.load(self._model_path)
-        sample_rate = voice.config.sample_rate
+        tts = self._create_tts()
+        sample_rate = int(tts.sample_rate)
         self._output_dir.mkdir(parents=True, exist_ok=True)
         manifest_fragments: dict[str, dict[str, object]] = {}
         for key, text in self.FRAGMENTS.items():
-            chunks = list(voice.synthesize(text, syn_config=SynthesisConfig()))
-            if not chunks:
+            generated = tts.generate(text, sid=SID, speed=SPEED)
+            audio = np.asarray(generated.samples, dtype=np.float64)
+            if audio.size == 0:
                 raise RuntimeError(f"合成失败（空音频）: {key} {text!r}")
-            audio = np.concatenate(
-                [chunk.audio_float_array for chunk in chunks]
-            ).astype(np.float64)
+            audio_sample_rate = int(generated.sample_rate)
+            if audio_sample_rate != sample_rate:
+                raise RuntimeError(
+                    f"片段采样率不一致: {audio_sample_rate} != {sample_rate}"
+                )
             raw_duration = len(audio) / sample_rate
             processed = self._postprocess(audio, sample_rate)
             if len(processed) == 0:
@@ -197,14 +232,16 @@ class RenderVoiceAssets:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="生成 SimpleWMS 语音片段资源")
-    parser.add_argument("--model", default=None, help="piper 模型 .onnx 路径")
+    parser.add_argument(
+        "--model", default=None, help="sherpa-onnx 模型目录（默认 data/models/vits-zh-hf-fanchen-C）"
+    )
     parser.add_argument(
         "--output", default=str(DEFAULT_OUTPUT_DIR), help="输出目录（默认 assets/voices）"
     )
     parser.add_argument("--version", default=DEFAULT_VERSION, help="音库版本号")
     args = parser.parse_args()
-    model_path = RenderVoiceAssets.resolve_model_path(args.model)
-    renderer = RenderVoiceAssets(model_path, Path(args.output), args.version)
+    model_dir = RenderVoiceAssets.resolve_model_dir(args.model)
+    renderer = RenderVoiceAssets(model_dir, Path(args.output), args.version)
     renderer.render()
 
 
