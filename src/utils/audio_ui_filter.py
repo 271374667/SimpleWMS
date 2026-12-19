@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QMenu,
+    QRadioButton,
     QSlider,
     QWidget,
 )
@@ -13,9 +14,14 @@ from qfluentwidgets import (
     CheckBox,
     ComboBox,
     EditableComboBox,
+    ExpandSettingCard,
     NavigationAvatarWidget,
     NavigationPushButton,
     SwitchButton,
+)
+from qfluentwidgets.components.settings.expand_setting_card import (
+    ExpandButton,
+    HeaderSettingCard,
 )
 
 from src.common.audio.sound_effect import SoundEffect
@@ -63,7 +69,7 @@ class AudioUiFilter(QObject):
 
     @staticmethod
     def _schedule_toggle_sound(
-        widget: SwitchButton | CheckBox,
+        widget: SwitchButton | CheckBox | QRadioButton,
         on_effect: SoundEffect,
         off_effect: SoundEffect,
     ) -> None:
@@ -75,6 +81,34 @@ class AudioUiFilter(QObject):
             except RuntimeError:
                 return
             AudioService.instance().play_effect(on_effect if checked else off_effect)
+
+        QTimer.singleShot(0, _play)
+
+    @staticmethod
+    def _find_expand_card(watched: QObject) -> ExpandSettingCard | None:
+        if isinstance(watched, HeaderSettingCard):
+            parent = watched.parent()
+            return parent if isinstance(parent, ExpandSettingCard) else None
+        if isinstance(watched, ExpandButton):
+            header = watched.parent()
+            if isinstance(header, HeaderSettingCard):
+                parent = header.parent()
+                return parent if isinstance(parent, ExpandSettingCard) else None
+        return None
+
+    @staticmethod
+    def _schedule_expand_sound(card: ExpandSettingCard) -> None:
+        """在展开/收起状态切换后播放对应音效。"""
+
+        def _play() -> None:
+            try:
+                expanded = bool(card.isExpand)
+            except RuntimeError:
+                return
+            effect = (
+                SoundEffect.EXPAND_ON if expanded else SoundEffect.EXPAND_OFF
+            )
+            AudioService.instance().play_effect(effect)
 
         QTimer.singleShot(0, _play)
 
@@ -126,6 +160,17 @@ class AudioUiFilter(QObject):
                 self._schedule_toggle_sound(
                     watched, SoundEffect.CHECK_ON, SoundEffect.CHECK_OFF
                 )
+            return False
+        if isinstance(watched, QRadioButton):
+            if self._inside(watched, event):
+                self._schedule_toggle_sound(
+                    watched, SoundEffect.OPTION_SELECT, SoundEffect.OPTION_SELECT
+                )
+            return False
+        expand_card = self._find_expand_card(watched)
+        if expand_card is not None:
+            if self._inside(watched, event):
+                self._schedule_expand_sound(expand_card)
             return False
         if isinstance(watched, (NavigationPushButton, NavigationAvatarWidget)):
             if self._inside(watched, event):

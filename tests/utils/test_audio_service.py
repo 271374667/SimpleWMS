@@ -13,6 +13,8 @@ from qfluentwidgets import (
     ComboBox,
     EditableComboBox,
     NavigationPushButton,
+    OptionsSettingCard,
+    RadioButton,
     SwitchButton,
 )
 
@@ -20,6 +22,7 @@ from src.common.audio.audio_settings import AudioSettings
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.utils.audio_ui_filter import AudioUiFilter
+from src.config import cfg
 from src.utils.audio_service import AudioService
 
 
@@ -304,3 +307,33 @@ class TestAudioUiFilter:
         assert calls[-1] is SoundEffect.QUESTION
         qapp.removeEventFilter(ui_filter)
         dialog.deleteLater()
+
+    def test_expandable_setting_card_on_and_off(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        card = OptionsSettingCard(
+            cfg.font, QIcon(), "字体", "描述", ["细", "常规"], None
+        )
+        card.resize(400, 80)
+        card.setExpand(True)
+        card.card.resize(400, 60)
+        ui_filter.eventFilter(card.card, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.EXPAND_ON
+        card.setExpand(False)
+        ui_filter.eventFilter(card.card, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.EXPAND_OFF
+        qapp.removeEventFilter(ui_filter)
+        card.deleteLater()
+
+    def test_radio_button_plays_option_select(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        radio = RadioButton("选项")
+        radio.resize(100, 24)
+        radio.setChecked(False)
+        ui_filter.eventFilter(radio, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        radio.setChecked(True)
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.OPTION_SELECT
+        qapp.removeEventFilter(ui_filter)
+        radio.deleteLater()

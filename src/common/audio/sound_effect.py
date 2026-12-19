@@ -10,6 +10,8 @@ class SoundEffect(Enum):
 
     CLICK = "glass_click.wav"
     NAV = "glass_nav.wav"
+    EXPAND_ON = "glass_expand_on.wav"
+    EXPAND_OFF = "glass_expand_off.wav"
     COMBO_OPEN = "glass_combo_open.wav"
     SLIDER_GRAB = "glass_slider_grab.wav"
     SLIDER_RELEASE = "glass_slider_release.wav"
