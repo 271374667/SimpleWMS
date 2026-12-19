@@ -180,6 +180,28 @@ def _dotnet_runtimes() -> list[int]:
     return sorted(majors)
 
 
+def _find_cached_vpk(cache_dir: Path, runtimes: list[int]) -> Path | None:
+    """在缓存目录中查找与当前 .NET 运行时兼容的 vpk.dll。
+
+    Note:
+        vpk 会按 ``AppContext.BaseDirectory/../../../vendor`` 查找 update_x64.exe 等辅助文件，
+        因此缓存目录必须保留 nupkg 内的 ``tools/netX.0/any`` 与同级 ``vendor`` 布局。
+    """
+    if not (cache_dir / "vendor" / "update_x64.exe").exists():
+        return None
+    candidates: list[tuple[int, Path]] = []
+    for dll_file in cache_dir.glob("tools/net*/any/vpk.dll"):
+        match = re.search(r"net(\d+)\.0", str(dll_file))
+        if match is None:
+            continue
+        major = int(match.group(1))
+        if major in runtimes:
+            candidates.append((major, dll_file))
+    if not candidates:
+        return None
+    return max(candidates)[1]
+
+
 def _download_file(url: str, destination: Path) -> None:
     """下载文件并打印简单进度。"""
     request = urllib.request.Request(url, headers={"User-Agent": "SimpleWMS-Release"})
@@ -246,10 +268,12 @@ def ensure_vpk(root: Path) -> list[str]:
 
     version = _velopack_version()
     cache_dir = VPK_CACHE_ROOT / version
-    cached_dll = cache_dir / "vpk.dll"
-    if cached_dll.exists():
+    cached_dll = _find_cached_vpk(cache_dir, runtimes)
+    if cached_dll is not None:
         return ["dotnet", str(cached_dll)]
 
+    if cache_dir.exists():
+        shutil.rmtree(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     archive_path = cache_dir / f"vpk.{version}.nupkg"
     download_url = (
@@ -274,17 +298,17 @@ def ensure_vpk(root: Path) -> list[str]:
             selected_major = max(compatible)
             prefix = available_tfms[selected_major]
             for member in archive.namelist():
-                if not member.startswith(prefix) or member.endswith("/"):
+                if member.endswith("/"):
                     continue
-                relative = member[len(prefix) :]
-                if not relative:
+                if not (member.startswith(prefix) or member.startswith("vendor/")):
                     continue
-                target = cache_dir / relative
+                target = cache_dir / member
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(member) as source, open(target, "wb") as dest:
                     shutil.copyfileobj(source, dest)
-        if not cached_dll.exists():
-            raise SystemExit("解压 vpk 包失败：未找到 vpk.dll")
+        cached_dll = _find_cached_vpk(cache_dir, runtimes)
+        if cached_dll is None:
+            raise SystemExit("解压 vpk 包失败：未找到可用的 vpk.dll")
         print(f"vpk CLI 已缓存到 {cache_dir}（net{selected_major}.0）")
     finally:
         if archive_path.exists():

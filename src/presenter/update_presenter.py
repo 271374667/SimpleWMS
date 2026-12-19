@@ -96,7 +96,6 @@ class UpdatePresenter(QObject):
 
     def _on_check_finished(self, outcome: _CheckOutcome) -> None:
         """处理检查更新结果。"""
-        self._check_thread = None
         dialog = self._dialog
         if dialog is None:
             loguru.logger.info("检查更新完成时弹窗已关闭，忽略界面更新")
@@ -148,7 +147,6 @@ class UpdatePresenter(QObject):
 
     def _on_download_finished(self, outcome: _DownloadOutcome) -> None:
         """处理下载更新结果。"""
-        self._download_thread = None
         dialog = self._dialog
         if dialog is None:
             loguru.logger.info("更新下载完成时弹窗已关闭，忽略界面更新")

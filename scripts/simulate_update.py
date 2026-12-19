@@ -202,6 +202,25 @@ def main() -> None:
         release_notes_label="[1/3] 打包旧版本（仅便携版 + 完整更新包）...",
     )
 
+    # 注意：vpk pack 每次都会覆盖 <packId>-win-Portable.zip 为最新版本，
+    # 因此必须在打包新版本之前先把旧版本便携包解压到模拟目录。
+    portable_zip = (
+        releases_dir
+        / f"{release_tool.PACK_ID}-{release_tool.CHANNEL}-Portable.zip"
+    )
+    if not portable_zip.exists():
+        raise SystemExit(f"未找到旧版本便携包：{portable_zip}")
+    print(f"解压旧版本便携包到模拟环境: {portable_dir}")
+    with zipfile.ZipFile(portable_zip) as archive:
+        archive.extractall(portable_dir)
+
+    packages_dir = portable_dir / "packages"
+    packages_dir.mkdir(parents=True, exist_ok=True)
+    old_full_package = releases_dir / f"{release_tool.PACK_ID}-{old_version}-full.nupkg"
+    if not old_full_package.exists():
+        raise SystemExit(f"未找到旧版本完整包：{old_full_package}")
+    shutil.copy2(old_full_package, packages_dir / old_full_package.name)
+
     new_app_dir = outputs_dir / "app_new"
     print(f"[2/3] 准备新版本应用目录（硬链接克隆）: {new_app_dir}")
     _clone_tree(DIST_DIR, new_app_dir)
@@ -219,23 +238,6 @@ def main() -> None:
         no_installer=True,
         release_notes_label="[3/3] 打包新版本并生成增量包...",
     )
-
-    portable_zip = (
-        releases_dir
-        / f"{release_tool.PACK_ID}-{release_tool.CHANNEL}-Portable.zip"
-    )
-    if not portable_zip.exists():
-        raise SystemExit(f"未找到旧版本便携包：{portable_zip}")
-    print(f"解压旧版本便携包到模拟环境: {portable_dir}")
-    with zipfile.ZipFile(portable_zip) as archive:
-        archive.extractall(portable_dir)
-
-    packages_dir = portable_dir / "packages"
-    packages_dir.mkdir(parents=True, exist_ok=True)
-    old_full_package = releases_dir / f"{release_tool.PACK_ID}-{old_version}-full.nupkg"
-    if not old_full_package.exists():
-        raise SystemExit(f"未找到旧版本完整包：{old_full_package}")
-    shutil.copy2(old_full_package, packages_dir / old_full_package.name)
 
     delta_package = releases_dir / f"{release_tool.PACK_ID}-{new_version}-delta.nupkg"
     launcher = _find_launcher(portable_dir)
