@@ -40,7 +40,6 @@ _CONFIG_ITEM_NAMES = (
     "backup_retention_count",
     "storage_path",
     "retrieval_path",
-    "font",
     "sound_enabled",
     "voice_enabled",
     "sound_volume",

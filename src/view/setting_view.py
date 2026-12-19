@@ -56,10 +56,6 @@ class SettingView(MessageBaseView):
         """滚动到一般的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.general_group.y())
 
-    def scroll_to_appearance_group(self) -> None:
-        """滚动到外观的卡片组"""
-        self.smooth_scroll_area.verticalScrollBar().setValue(self.appearance_group.y())
-
     def scroll_to_audio_group(self) -> None:
         """滚动到声音的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.audio_group.y())
@@ -71,7 +67,6 @@ class SettingView(MessageBaseView):
     def _create_card_group(self) -> None:
         """创建卡片组"""
         self.general_group = SettingCardGroup("通用", self.scroll_widget)
-        self.appearance_group = SettingCardGroup("外观", self.scroll_widget)
         self.audio_group: SettingCardGroup = SettingCardGroup(
             "声音", self.scroll_widget
         )
@@ -92,14 +87,6 @@ class SettingView(MessageBaseView):
             "日志保留天数",
             "请选择日志最多保留多少天",
             self.general_group,
-        )
-        self.font_card = OptionsSettingCard(
-            cfg.font,
-            QIcon(":/icons/images/icons/choose_font.svg"),
-            "字体",
-            "请选择打印机字体粗细",
-            ["细", "常规", "中等", "粗", "加粗"],
-            self.appearance_group,
         )
         self.backup_path_card = PushSettingCard(
             "备份管理",
@@ -221,7 +208,6 @@ class SettingView(MessageBaseView):
             "日志归档天数越小,日志文件越多,但是每个日志文件的大小越小,默认为7天"
         )
         self.log_retention_days_card.setToolTip("会删除过了指定时间的日志,默认为30天")
-        self.font_card.setToolTip("字体越粗,打印机打印的字体越粗,默认为常规")
         self.backup_path_card.setToolTip(
             "点击打开备份管理弹窗，可设置备份路径、立即备份与恢复数据库"
         )
@@ -263,7 +249,6 @@ class SettingView(MessageBaseView):
         self.smooth_scroll_area.setWidget(self.scroll_widget)
 
         self.expand_layout.addWidget(self.general_group)
-        self.expand_layout.addWidget(self.appearance_group)
         self.expand_layout.addWidget(self.audio_group)
         self.expand_layout.addWidget(self.storage_group)
         self.scroll_widget.setLayout(self.expand_layout)
@@ -283,8 +268,6 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.home_retrieval_brand_count_card)
         self.general_group.addSettingCard(self.user_manager_card)
         self.general_group.addSettingCard(self.check_update_card)
-
-        self.appearance_group.addSettingCard(self.font_card)
 
         self.audio_group.addSettingCard(self.voice_enabled_card)
         self.audio_group.addSettingCard(self.sound_enabled_card)
@@ -322,7 +305,6 @@ class SettingView(MessageBaseView):
             self.check_update_card,
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
-        self.font_card.card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.home_retrieval_brand_count_card.card.setIconSize(
             Theme.Icon.BODY, Theme.Icon.BODY
         )

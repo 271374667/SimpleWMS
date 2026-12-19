@@ -109,7 +109,7 @@
                </sizepolicy>
               </property>
               <property name="text">
-               <string>将商品写入数据库,生成excel后使用打印机打印</string>
+               <string>将商品写入数据库并生成对应的 Excel 文件</string>
               </property>
               <property name="lightColor" stdset="0">
                <color>
@@ -445,7 +445,7 @@
                 <item row="4" column="1">
                  <widget class="SpinBox" name="CompactSpinBox_2">
                   <property name="toolTip">
-                   <string>同样的商品的数量,注意该数量不要超过打印机的打印纸数量</string>
+                   <string>同样的商品的数量，最多支持 9999 件</string>
                   </property>
                   <property name="suffix">
                    <string>件</string>
@@ -513,7 +513,7 @@
              <item>
               <widget class="TransparentPushButton" name="TransparentPushButton_3">
                <property name="toolTip">
-                <string>数据会先打印再入库,确保打印机内有充足打印纸</string>
+                <string>确认后将表格数据写入数据库并生成 Excel 文件</string>
                </property>
                <property name="text">
                 <string>入库</string>

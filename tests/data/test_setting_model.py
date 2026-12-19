@@ -7,7 +7,7 @@ from pathlib import Path
 
 import openpyxl
 
-from src.config import Font, cfg
+from src.config import cfg
 from src.model.setting_model import SettingModel
 
 
@@ -19,7 +19,6 @@ class TestSettingModel:
         model.set_backup_retention_count(15)
         model.set_retrieval_path(str(tmp_path / "retrieval"))
         model.set_storage_path(str(tmp_path / "storage"))
-        model.set_font(Font.BOLD)
         model.set_log_rotation_days(5)
         model.set_log_retention_days(20)
         model.set_email_account("a@qq.com")
@@ -33,7 +32,6 @@ class TestSettingModel:
         assert cfg.get(cfg.backup_retention_count) == 15
         assert Path(cfg.get(cfg.retrieval_path)) == tmp_path / "retrieval"
         assert Path(cfg.get(cfg.storage_path)) == tmp_path / "storage"
-        assert cfg.get(cfg.font) is Font.BOLD
         assert cfg.get(cfg.log_rotation_days) == 5
         assert cfg.get(cfg.log_retention_days) == 20
         assert cfg.get(cfg.email_account) == "a@qq.com"

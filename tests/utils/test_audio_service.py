@@ -335,16 +335,25 @@ class TestAudioUiFilter:
     def test_expandable_setting_card_on_and_off(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         card = OptionsSettingCard(
-            cfg.font, QIcon(), "字体", "描述", ["细", "常规"], None
+            cfg.home_retrieval_brand_count,
+            QIcon(),
+            "首页出库品牌排行",
+            "描述",
+            ["前五个品牌", "前十个品牌"],
+            None,
         )
         card.resize(400, 80)
         card.setExpand(True)
         card.card.resize(400, 60)
-        ui_filter.eventFilter(card.card, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        ui_filter.eventFilter(
+            card.card, self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
         qapp.processEvents()
         assert calls[-1] is SoundEffect.EXPAND_ON
         card.setExpand(False)
-        ui_filter.eventFilter(card.card, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        ui_filter.eventFilter(
+            card.card, self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
         qapp.processEvents()
         assert calls[-1] is SoundEffect.EXPAND_OFF
         qapp.removeEventFilter(ui_filter)
@@ -385,11 +394,15 @@ class TestAudioUiFilter:
         menu_button = nav.panel.menuButton
         menu_button.resize(40, 36)
         nav.panel.displayMode = NavigationDisplayMode.EXPAND
-        ui_filter.eventFilter(menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        ui_filter.eventFilter(
+            menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
         qapp.processEvents()
         assert calls[-1] is SoundEffect.SIDEBAR_OPEN
         nav.panel.displayMode = NavigationDisplayMode.COMPACT
-        ui_filter.eventFilter(menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        ui_filter.eventFilter(
+            menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease)
+        )
         qapp.processEvents()
         assert calls[-1] is SoundEffect.SIDEBAR_CLOSE
         qapp.removeEventFilter(ui_filter)
@@ -472,9 +485,7 @@ class TestAudioUiFilter:
         edit.resize(120, 32)
         ui_filter.eventFilter(
             edit,
-            QFocusEvent(
-                QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason
-            ),
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason),
         )
         assert calls == []
         qapp.removeEventFilter(ui_filter)

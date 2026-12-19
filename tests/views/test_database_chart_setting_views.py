@@ -121,7 +121,6 @@ class TestSettingView:
         view = SettingView()
         for attr in [
             "general_group",
-            "appearance_group",
             "storage_group",
             "backup_path_card",
             "storage_path_card",
@@ -133,7 +132,6 @@ class TestSettingView:
             "user_manager_card",
             "log_rotation_days_card",
             "log_retention_days_card",
-            "font_card",
             "audio_group",
             "voice_enabled_card",
             "sound_enabled_card",
@@ -148,11 +146,9 @@ class TestSettingView:
         assert progress is not None
         expected_icon = QSize(20, 20)
         assert view.log_rotation_days_card.iconLabel.size() == expected_icon
-        assert view.font_card.card.iconLabel.size() == expected_icon
         assert view.voice_enabled_card.iconLabel.size() == expected_icon
         assert view.check_update_card.iconLabel.size() == expected_icon
         view.scroll_to_general_group()
-        view.scroll_to_appearance_group()
         view.scroll_to_audio_group()
         view.scroll_to_storage_group()
         view.resize(300, 200)

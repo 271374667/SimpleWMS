@@ -1,8 +1,5 @@
-from enum import Enum
-
 from qfluentwidgets import (
     ConfigItem,
-    EnumSerializer,
     FolderValidator,
     OptionsConfigItem,
     OptionsValidator,
@@ -14,23 +11,10 @@ from qfluentwidgets import (
 
 from src.core.constant import (
     BACKUP_DIR,
-    BOLD_FONT,
     CONFIG_FILE,
-    HEAVY_FONT,
-    LIGHT_FONT,
-    MEDIUM_FONT,
-    REGULAR_FONT,
     RETRIEVE_DIR,
     STORAGE_DIR,
 )
-
-
-class Font(Enum):
-    LIGHT = str(LIGHT_FONT)
-    REGULAR = str(REGULAR_FONT)
-    MEDIUM = str(MEDIUM_FONT)
-    BOLD = str(BOLD_FONT)
-    HEAVY = str(HEAVY_FONT)
 
 
 class Config(QConfig):
@@ -66,15 +50,6 @@ class Config(QConfig):
     )
     retrieval_path = ConfigItem(
         "Storage", "出库文件保存路径", str(RETRIEVE_DIR), FolderValidator()
-    )
-
-    # 外观
-    font = OptionsConfigItem(
-        "Appearance",
-        "打印字体",
-        Font.REGULAR,
-        OptionsValidator(Font),
-        EnumSerializer(Font),
     )
 
     # 声音

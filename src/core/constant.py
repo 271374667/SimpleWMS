@@ -31,7 +31,6 @@ LOG_DIR = DATA_ROOT / "log"
 ASSETS_DIR = RESOURCE_DIR / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"
 UI_DIR = ASSETS_DIR / "ui"
-FONT_DIR = ASSETS_DIR / "fonts"
 SOUND_DIR = ASSETS_DIR / "sounds"
 DATA_DIR = DATA_ROOT / "data"
 TTS_MODEL_DIR = RESOURCE_DIR / "data" / "models" / "vits-zh-hf-fanchen-C"
@@ -55,13 +54,6 @@ ACCOUNT_FILE = DATA_ROOT / "account.json"
 CHART_MIN_DISPLAY_COUNT = 1
 CHART_DEFAULT_DISPLAY_COUNT = 10
 CHART_MAX_DISPLAY_COUNT = 50
-
-# FONT
-BOLD_FONT = FONT_DIR / "Alibaba-PuHuiTi-Bold.ttf"
-HEAVY_FONT = FONT_DIR / "Alibaba-PuHuiTi-Heavy.ttf"
-LIGHT_FONT = FONT_DIR / "Alibaba-PuHuiTi-Light.ttf"
-MEDIUM_FONT = FONT_DIR / "Alibaba-PuHuiTi-Medium.ttf"
-REGULAR_FONT = FONT_DIR / "Alibaba-PuHuiTi-Regular.ttf"
 
 
 # 创建文件夹

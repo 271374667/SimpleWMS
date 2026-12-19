@@ -196,10 +196,6 @@ class SettingPresenter:
                 "设置成功", f"入库文件保存路径已经设置为{path}", duration=5000
             )
 
-    def _font_card_value_changed(self, value: str) -> None:
-        self.get_model().set_font(value)
-        self.get_view().show_success_infobar("设置成功", "字体已经设置", duration=5000)
-
     def _log_rotation_days_card_value_changed(self, value: int) -> None:
         self.get_model().set_log_rotation_days(value)
 
@@ -331,7 +327,6 @@ class SettingPresenter:
         ui.backup_path_card.clicked.connect(self._backup_path_card_clicked)
         ui.retrieval_path_card.clicked.connect(self._retrieval_path_card_clicked)
         ui.storage_path_card.clicked.connect(self._storage_path_card_clicked)
-        ui.font_card.optionChanged.connect(self._font_card_value_changed)
         ui.log_rotation_days_card.valueChanged.connect(
             self._log_rotation_days_card_value_changed
         )

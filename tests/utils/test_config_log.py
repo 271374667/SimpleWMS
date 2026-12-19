@@ -7,15 +7,13 @@ from pathlib import Path
 import loguru
 import pytest
 
-from src.config import Config, Font, cfg
+from src.config import Config, cfg
 
 
 class TestConfig:
-    def test_config_class_and_font_enum(self):
+    def test_config_class_defaults(self):
         config = Config()
         assert config.get(config.max_table_rows) in range(20, 501)
-        assert all(str(f.value) for f in Font)
-        assert Font.REGULAR.value.endswith("Alibaba-PuHuiTi-Regular.ttf")
 
     def test_fresh_config_defaults_and_missing_file_save(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -34,13 +32,11 @@ class TestConfig:
         assert target.exists()
         fresh_cfg = namespace["cfg"]
         fresh_config_class = namespace["Config"]
-        fresh_font = namespace["Font"]
         assert fresh_cfg.get(fresh_config_class.email_account) == ""
         assert fresh_cfg.get(fresh_config_class.email_secret_key) == ""
         assert fresh_cfg.get(fresh_config_class.max_table_rows) == 50
         assert fresh_cfg.get(fresh_config_class.log_rotation_days) == 7
         assert fresh_cfg.get(fresh_config_class.log_retention_days) == 30
-        assert fresh_cfg.get(fresh_config_class.font) is fresh_font.REGULAR
 
     def test_set_storage_paths_persists(self, tmp_path: Path):
         cfg.set(cfg.storage_path, str(tmp_path / "s"))

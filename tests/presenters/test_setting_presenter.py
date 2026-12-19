@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import openpyxl
 import pytest
 
-from src.config import Font, cfg
+from src.config import cfg
 from src.presenter import setting_presenter as sp
 from src.presenter.setting_presenter import SettingPresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
@@ -160,14 +160,9 @@ class TestSettingPresenterCards:
             assert card.contentLabel.text() == str(target)
             assert rec.has_infobar("success", "设置成功", title + str(target))
 
-    def test_font_and_log_cards(self, setting_presenter):
+    def test_log_cards(self, setting_presenter):
         presenter, rec = setting_presenter
         view = presenter.get_view()
-        # 直接调用槽：optionChanged 信号声明要求 OptionsConfigItem 类型，这里验证槽本身逻辑
-        presenter._font_card_value_changed(Font.BOLD)
-        assert cfg.get(cfg.font) is Font.BOLD
-        assert rec.has_infobar("success", "设置成功", "字体已经设置")
-
         view.log_rotation_days_card.valueChanged.emit(5)
         view.log_retention_days_card.valueChanged.emit(20)
         assert cfg.get(cfg.log_rotation_days) == 5
