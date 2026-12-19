@@ -19,8 +19,8 @@ class AudioRecorder:
     def __init__(self) -> None:
         self.effects: list[SoundEffect] = []
         self.scan_results: list[bool] = []
-        self.spoken: list[list[str]] = []
-        self.prefetched: list[list[str]] = []
+        self.spoken: list[str] = []
+        self.prefetched: list[str] = []
 
     def play_effect(self, effect: SoundEffect) -> None:
         self.effects.append(effect)
@@ -28,11 +28,11 @@ class AudioRecorder:
     def play_scan_result(self, is_success: bool) -> None:
         self.scan_results.append(is_success)
 
-    def speak(self, segments: list[str]) -> None:
-        self.spoken.append(list(segments))
+    def speak(self, text: str) -> None:
+        self.spoken.append(text)
 
-    def prefetch(self, segments: list[str]) -> None:
-        self.prefetched.append(list(segments))
+    def prefetch(self, text: str) -> None:
+        self.prefetched.append(text)
 
 
 @pytest.fixture
@@ -89,22 +89,22 @@ class TestRetrievalAudioFeedback:
         _scan(presenter, "0000000000018")
         _scan(presenter, ean13_of(9999))
         assert audio.scan_results == [False, False, False, False]
-        assert all(seg == [SpeechText.ERR_BARCODE] for seg in audio.spoken[:3])
-        assert audio.spoken[3] == [SpeechText.ERR_NOT_FOUND]
+        assert all(text == SpeechText.ERR_BARCODE for text in audio.spoken[:3])
+        assert audio.spoken[3] == SpeechText.ERR_NOT_FOUND
 
         inv = inventory_factory(item_name="衣", brand="牌", price=10.0, is_sold=0)
         ean = ean13_of(inv.id)
         _scan(presenter, ean)
         audio.spoken.clear()
         _scan(presenter, ean)  # 重复添加
-        assert audio.spoken == [[SpeechText.ERR_DUP]]
+        assert audio.spoken == [SpeechText.ERR_DUP]
         assert audio.scan_results[-1] is False
 
         sold = inventory_factory(
             item_name="售", brand="牌", price=10.0, is_sold=1
         )
         _scan(presenter, ean13_of(sold.id))
-        assert audio.spoken[-1] == [SpeechText.ERR_SOLD]
+        assert audio.spoken[-1] == SpeechText.ERR_SOLD
         assert audio.scan_results[-1] is False
 
     def test_export_reads_back_and_announces_success(
@@ -126,7 +126,7 @@ class TestRetrievalAudioFeedback:
         presenter, _ = retrieval
         presenter.get_view().get_output_table_button().click()
         assert audio.effects == [SoundEffect.ERROR]
-        assert audio.spoken == [[SpeechText.SYS_NO_DATA]]
+        assert audio.spoken == [SpeechText.SYS_NO_DATA]
 
 
 class TestStorageAudioFeedback:
@@ -135,16 +135,16 @@ class TestStorageAudioFeedback:
         view = presenter.get_view()
         view.get_confirm_button().click()
         assert audio.effects[-1] is SoundEffect.ERROR
-        assert audio.spoken[-1] == [SpeechText.ERR_NEED_NAME]
+        assert audio.spoken[-1] == SpeechText.ERR_NEED_NAME
 
         view.get_clothes_name_lineedit().setText("衣")
         view.get_confirm_button().click()
-        assert audio.spoken[-1] == [SpeechText.ERR_NEED_BRAND]
+        assert audio.spoken[-1] == SpeechText.ERR_NEED_BRAND
 
         view.get_brand_lineedit().setText("牌")
         view.get_price_doublespinbox().setValue(0)
         view.get_confirm_button().click()
-        assert audio.spoken[-1] == [SpeechText.ERR_NEED_PRICE]
+        assert audio.spoken[-1] == SpeechText.ERR_NEED_PRICE
 
     def test_add_rows_success_plays_success_and_voice(self, storage, audio):
         presenter, _ = storage
@@ -162,14 +162,14 @@ class TestStorageAudioFeedback:
         view = presenter.get_view()
         rec.dialog_result = True
         view.get_return_switch_button().setChecked(True)
-        assert audio.spoken[-1] == [SpeechText.SYS_RETURN_ON]
+        assert audio.spoken[-1] == SpeechText.SYS_RETURN_ON
         assert audio.effects[-1] is SoundEffect.SWITCH
 
         rec.dialog_results.clear()
         rec.dialog_result = False
         audio.spoken.clear()
         view.get_return_switch_button().setChecked(False)
-        assert audio.spoken == [[SpeechText.SYS_RETURN_OFF]]
+        assert audio.spoken == [SpeechText.SYS_RETURN_OFF]
 
     def test_return_scan_feedback(
         self, storage, audio, inventory_factory, wave_factory, ean13_of
@@ -183,7 +183,7 @@ class TestStorageAudioFeedback:
         line.setText("abc")
         line.returnPressed.emit()
         assert audio.scan_results[-1] is False
-        assert audio.spoken[-1] == [SpeechText.ERR_BARCODE]
+        assert audio.spoken[-1] == SpeechText.ERR_BARCODE
 
         wave = wave_factory("20240101001")
         inv = inventory_factory(
@@ -215,4 +215,4 @@ class TestStorageAudioFeedback:
         presenter, _ = storage
         presenter.get_view().get_save_table_button().click()
         assert audio.effects == [SoundEffect.ERROR]
-        assert audio.spoken == [[SpeechText.SYS_NO_DATA]]
+        assert audio.spoken == [SpeechText.SYS_NO_DATA]

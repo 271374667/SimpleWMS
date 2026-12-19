@@ -1,4 +1,4 @@
-"""音频基础模块测试：文案片段拼装、片段清单/拼接、音效资源与播放器队列。"""
+"""音频基础模块测试：整句文案拼装、TTS 引擎缓存/后处理、音效资源与播放器队列。"""
 
 from __future__ import annotations
 
@@ -6,169 +6,80 @@ import wave
 from collections import deque
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.sound_player import SoundPlayer
 from src.common.audio.speech_text import SpeechText
-from src.common.audio.voice_assembler import VoiceAssembler
-from src.common.audio.voice_manifest import VoiceManifest
-from src.core.constant import SOUND_DIR, VOICE_DIR
+from src.common.audio.tts_engine import TtsEngine
+from src.core.constant import SOUND_DIR, TTS_MODEL_DIR
 
 
 class TestSpeechTextNumbers:
     @pytest.mark.parametrize(
         ("number", "expected"),
         [
-            (0, ["NUM_0"]),
-            (1, ["NUM_1"]),
-            (10, ["NUM_10"]),
-            (11, ["NUM_10", "NUM_1"]),
-            (12, ["NUM_10", "NUM_2"]),
-            (20, ["NUM_TENS_2"]),
-            (21, ["NUM_TENS_2", "NUM_1"]),
-            (101, ["NUM_HUNDREDS_1", "NUM_0", "NUM_1"]),
-            (105, ["NUM_HUNDREDS_1", "NUM_0", "NUM_5"]),
-            (110, ["NUM_HUNDREDS_1", "NUM_TENS_1"]),
-            (111, ["NUM_HUNDREDS_1", "NUM_TENS_1", "NUM_1"]),
-            (1000, ["NUM_THOUSANDS_1"]),
-            (1001, ["NUM_THOUSANDS_1", "NUM_0", "NUM_1"]),
-            (1010, ["NUM_THOUSANDS_1", "NUM_0", "NUM_TENS_1"]),
-            (1100, ["NUM_THOUSANDS_1", "NUM_HUNDREDS_1"]),
-            (9999, ["NUM_THOUSANDS_9", "NUM_HUNDREDS_9", "NUM_TENS_9", "NUM_9"]),
+            (0, "零"),
+            (1, "一"),
+            (10, "十"),
+            (11, "十一"),
+            (12, "十二"),
+            (20, "二十"),
+            (21, "二十一"),
+            (101, "一百零一"),
+            (105, "一百零五"),
+            (110, "一百一十"),
+            (111, "一百一十一"),
+            (1000, "一千"),
+            (1001, "一千零一"),
+            (1010, "一千零一十"),
+            (1100, "一千一百"),
+            (9999, "九千九百九十九"),
         ],
     )
-    def test_number_segments(self, number: int, expected: list[str]):
-        assert SpeechText.number_segments(number) == expected
+    def test_number_text(self, number: int, expected: str):
+        assert SpeechText.number_text(number) == expected
 
     @pytest.mark.parametrize("number", [-1, 10000])
-    def test_number_segments_out_of_range(self, number: int):
+    def test_number_text_out_of_range(self, number: int):
         with pytest.raises(ValueError):
-            SpeechText.number_segments(number)
+            SpeechText.number_text(number)
 
 
 class TestSpeechTextPhrases:
     def test_confirm_single_and_multi_wave(self):
-        assert SpeechText.outbound_confirm(105, [7]) == [
-            "WORD_GONG",
-            "NUM_HUNDREDS_1",
-            "NUM_0",
-            "NUM_5",
-            "WORD_JIAN",
-            "WORD_DI",
-            "NUM_7",
-            "WORD_BO",
-            "TPL_CONFIRM_OUT",
-        ]
-        assert SpeechText.outbound_confirm(3, [2, 5]) == [
-            "WORD_GONG",
-            "NUM_3",
-            "WORD_JIAN",
-            "TPL_MULTI_WAVES",
-            "TPL_CONFIRM_OUT",
-        ]
-        assert SpeechText.outbound_confirm(3, [2, 2]) == [
-            "WORD_GONG",
-            "NUM_3",
-            "WORD_JIAN",
-            "WORD_DI",
-            "NUM_2",
-            "WORD_BO",
-            "TPL_CONFIRM_OUT",
-        ]
+        assert (
+            SpeechText.outbound_confirm(105, [7])
+            == "共一百零五件，第七波，确认出库吗"
+        )
+        assert (
+            SpeechText.outbound_confirm(3, [2, 5])
+            == "共三件，多个波次，确认出库吗"
+        )
+        assert (
+            SpeechText.outbound_confirm(3, [2, 2])
+            == "共三件，第二波，确认出库吗"
+        )
+        assert SpeechText.outbound_confirm(2, []) == "共二件，确认出库吗"
 
     def test_success_storage_return_phrases(self):
-        assert SpeechText.outbound_success(12) == [
-            "TPL_RETRIEVAL_OK",
-            "NUM_10",
-            "NUM_2",
-            "WORD_JIAN",
-        ]
-        assert SpeechText.storage_added(20, [3]) == [
-            "TPL_ADDED",
-            "NUM_TENS_2",
-            "WORD_JIAN",
-            "WORD_DI",
-            "NUM_3",
-            "WORD_PI",
-        ]
-        assert SpeechText.storage_confirm(2, [1, 2]) == [
-            "WORD_GONG",
-            "NUM_2",
-            "WORD_JIAN",
-            "TPL_MULTI_BATCHES",
-            "TPL_CONFIRM_IN",
-        ]
-        assert SpeechText.storage_success(1) == [
-            "TPL_STORAGE_OK",
-            "NUM_1",
-            "WORD_JIAN",
-        ]
-        assert SpeechText.return_confirm(5) == [
-            "WORD_GONG",
-            "NUM_5",
-            "WORD_JIAN",
-            "TPL_CONFIRM_RETURN",
-        ]
-        assert SpeechText.return_success(5) == [
-            "TPL_RETURN_OK",
-            "NUM_5",
-            "WORD_JIAN",
-        ]
-        assert SpeechText.fixed(SpeechText.ERR_SOLD) == ["ERR_SOLD"]
+        assert SpeechText.outbound_success(12) == "出库成功，共十二件"
+        assert SpeechText.storage_added(3, [1]) == "已添加三件，第一批"
+        assert SpeechText.storage_added(20, [1, 2]) == "已添加二十件，多个批次"
+        assert (
+            SpeechText.storage_confirm(2, [1, 2])
+            == "共二件，多个批次，确认入库吗"
+        )
+        assert SpeechText.storage_confirm(5, [3]) == "共五件，第三批，确认入库吗"
+        assert SpeechText.storage_success(1) == "入库成功，共一件"
+        assert SpeechText.return_confirm(5) == "共五件，确认退货吗"
+        assert SpeechText.return_success(5) == "退货成功，共五件"
+        assert SpeechText.ERR_SOLD == "商品已出库"
+        assert SpeechText.SYS_NO_DATA == "没有数据"
 
 
-class TestVoiceAssets:
-    def test_manifest_covers_all_required_keys(self):
-        manifest = VoiceManifest.load(VOICE_DIR)
-        assert manifest is not None
-        required = {
-            "SYS_RETURN_ON",
-            "SYS_RETURN_OFF",
-            "SYS_NO_DATA",
-            "SYS_CLEARED",
-            "SYS_VOICE_ON",
-            "TPL_RETRIEVAL_OK",
-            "TPL_STORAGE_OK",
-            "TPL_RETURN_OK",
-            "TPL_ADDED",
-            "TPL_CONFIRM_OUT",
-            "TPL_CONFIRM_IN",
-            "TPL_CONFIRM_RETURN",
-            "TPL_MULTI_WAVES",
-            "TPL_MULTI_BATCHES",
-            "WORD_GONG",
-            "WORD_JIAN",
-            "WORD_DI",
-            "WORD_BO",
-            "WORD_PI",
-            "ERR_BARCODE",
-            "ERR_DUP",
-            "ERR_NOT_FOUND",
-            "ERR_SOLD",
-            "ERR_NOT_RETURNABLE",
-            "ERR_RETURN_MODE_FIRST",
-            "ERR_NEED_NAME",
-            "ERR_NEED_BRAND",
-            "ERR_NEED_PRICE",
-            "ERR_BATCH_TOO_BIG",
-            "ERR_BATCH_LIMIT",
-            "ERR_EXIT_RETURN_MODE",
-            "ERR_STORAGE_FAIL",
-            "ERR_RETRIEVAL_FAIL",
-            "ERR_RETURN_FAIL",
-            *{f"NUM_{i}" for i in range(10)},
-            "NUM_10",
-            *{f"NUM_TENS_{i}" for i in range(1, 10)},
-            *{f"NUM_HUNDREDS_{i}" for i in range(1, 10)},
-            *{f"NUM_THOUSANDS_{i}" for i in range(1, 10)},
-        }
-        missing = sorted(required - set(manifest.fragments))
-        assert missing == []
-        for key in required:
-            fragment = manifest.fragments[key]
-            assert (VOICE_DIR / fragment.file).exists()
-
+class TestSoundAssets:
     def test_sound_assets_exist_and_format(self):
         expected_files = {effect.value for effect in SoundEffect}
         for file_name in expected_files:
@@ -180,69 +91,54 @@ class TestVoiceAssets:
                 assert wf.getnchannels() == 1
                 assert wf.getnframes() > 0
 
-    def test_voice_fragments_format_and_peak(self):
-        manifest = VoiceManifest.load(VOICE_DIR)
-        assert manifest is not None
-        for fragment in manifest.fragments.values():
-            with wave.open(str(VOICE_DIR / fragment.file), "rb") as wf:
-                assert wf.getframerate() == manifest.sample_rate
-                assert wf.getsampwidth() == manifest.sample_width
-                assert wf.getnchannels() == manifest.channels
-                assert wf.getnframes() > 0
 
+class TestTtsEngine:
+    def test_missing_model_unavailable(self, tmp_path: Path):
+        engine = TtsEngine(tmp_path / "missing", tmp_path / "cache")
+        assert engine.is_available is False
+        assert engine.synthesize_to_wav("没有数据") is None
 
-class TestVoiceAssembler:
-    def test_assemble_and_cache(self, tmp_path: Path):
-        assembler = VoiceAssembler(VOICE_DIR, tmp_path / "voices_cache")
-        assert assembler.is_ready is True
-        segments = SpeechText.outbound_success(12)
-        raw = assembler.assemble_to_bytes(segments)
-        assert raw is not None
-        assert len(raw) > 0
-        path1 = assembler.assemble(segments)
-        assert path1 is not None and path1.exists()
-        path2 = assembler.assemble(segments)
-        assert path2 == path1
-        assert len(list((tmp_path / "voices_cache").glob("*.wav"))) == 1
-        with wave.open(str(path1), "rb") as wf:
-            assert wf.getframerate() == 16000
-            assert wf.getsampwidth() == 2
-            assert wf.getnchannels() == 1
-            assert wf.getnframes() * 2 == len(raw)
+    def test_non_ascii_model_dir_unavailable(self, tmp_path: Path):
+        model_dir = tmp_path / "中文模型"
+        model_dir.mkdir()
+        for name in (
+            "vits-zh-hf-fanchen-C.onnx",
+            "lexicon.txt",
+            "tokens.txt",
+            "date.fst",
+            "number.fst",
+            "phone.fst",
+            "new_heteronym.fst",
+        ):
+            (model_dir / name).write_bytes(b"x")
+        (model_dir / "dict").mkdir()
+        engine = TtsEngine(model_dir, tmp_path / "cache")
+        assert engine.is_available is False
 
-    def test_missing_key_returns_none(self, tmp_path: Path):
-        assembler = VoiceAssembler(VOICE_DIR, tmp_path / "cache")
-        assert assembler.missing_keys(["SYS_NO_DATA", "NO_SUCH_KEY"]) == [
-            "NO_SUCH_KEY"
-        ]
-        assert assembler.assemble([]) is None
-        assert assembler.assemble(["SYS_NO_DATA", "NO_SUCH_KEY"]) is None
-        assert assembler.assemble_to_bytes(["NO_SUCH_KEY"]) is None
+    def test_cache_path_and_ensure_cached(self, tmp_path: Path):
+        engine = TtsEngine(tmp_path / "missing", tmp_path / "cache")
+        path = engine.cache_path("没有数据")
+        assert path != engine.cache_path("已进入退货模式")
+        assert engine.ensure_cached("没有数据") is None
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"RIFF")
+        assert engine.ensure_cached("没有数据") == path
 
-    def test_gap_between_segments(self, tmp_path: Path):
-        assembler = VoiceAssembler(VOICE_DIR, tmp_path / "cache", gap_ms=30.0)
-        first = assembler.assemble_to_bytes(["SYS_NO_DATA"])
-        pair = assembler.assemble_to_bytes(["SYS_NO_DATA", "SYS_NO_DATA"])
-        assert first is not None and pair is not None
-        # 16000Hz * 30ms * 2字节 = 960 字节静音
-        assert len(pair) == len(first) * 2 + 960
-
-    def test_invalid_or_missing_manifest(self, tmp_path: Path):
-        assert VoiceManifest.load(tmp_path) is None
-        (tmp_path / "manifest.json").write_text("{bad json", encoding="utf-8")
-        assert VoiceManifest.load(tmp_path) is None
-        assembler = VoiceAssembler(tmp_path, tmp_path / "cache")
-        assert assembler.is_ready is False
-        assert assembler.assemble(["SYS_NO_DATA"]) is None
-
-    def test_prune_cache_limit(self, tmp_path: Path, monkeypatch):
-        assembler = VoiceAssembler(VOICE_DIR, tmp_path / "cache")
-        monkeypatch.setattr(VoiceAssembler, "CACHE_LIMIT", 2)
-        for key_count in range(3):
-            segments = ["WORD_GONG", *SpeechText.number_segments(key_count), "WORD_JIAN"]
-            assert assembler.assemble(segments) is not None
-        files = list((tmp_path / "cache").glob("*.wav"))
-        assert len(files) <= 2
+    def test_postprocess_trims_and_normalizes(self):
+        engine = TtsEngine(TTS_MODEL_DIR, Path("unused"))
+        sample_rate = 16000
+        tone = 0.05 * np.sin(
+            2.0 * np.pi * 440.0 * np.arange(sample_rate // 2) / sample_rate
+        )
+        audio = np.concatenate(
+            [np.zeros(sample_rate // 5), tone, np.zeros(sample_rate // 5)]
+        )
+        processed = engine._postprocess(audio, sample_rate)
+        assert len(processed) < len(audio)
+        assert float(np.max(np.abs(processed))) <= 0.9501
+        assert float(np.sqrt(np.mean(processed * processed))) == pytest.approx(
+            TtsEngine.TARGET_RMS, rel=0.2
+        )
 
 
 class _FakeScanPlayer:
@@ -281,25 +177,21 @@ class TestSoundPlayerQueue:
     def test_each_scan_result_enqueued(self):
         player = self._make_player(1, 8)
         player.enqueue_scan_result(True, 70)
-        # 第一颗正在播放（占满成功池），第二颗成功音进入等待队列
         player.enqueue_scan_result(True, 70)
         assert player._scan_success_pool[0].play_count == 1
         assert len(player._pending_scan) == 1
-        # 池中播放结束后自动播出排队的成功音
         player._scan_success_pool[0].playing = False
-        player._on_scan_player_playing_changed(False)
+        player._on_scan_player_playing_changed()
         assert player._scan_success_pool[0].play_count == 2
         assert len(player._pending_scan) == 0
 
     def test_queue_overflow_keeps_error(self):
         player = self._make_player(1, 2)
-        player.enqueue_scan_result(True, 70)  # 立即播放，占满成功池
-        player.enqueue_scan_result(True, 70)  # 入队
-        player.enqueue_scan_result(True, 70)  # 入队
-        # 队列已满，再来成功音直接丢弃
+        player.enqueue_scan_result(True, 70)
+        player.enqueue_scan_result(True, 70)
+        player.enqueue_scan_result(True, 70)
         player.enqueue_scan_result(True, 70)
         assert len(player._pending_scan) == 2
-        # 让失败池也处于忙状态，再来错误音：丢弃最旧的排队成功音，保证错误音保留
         player._scan_error_pool[0].playing = True
         player.enqueue_scan_result(False, 70)
         assert len(player._pending_scan) == 2

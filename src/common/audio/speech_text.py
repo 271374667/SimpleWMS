@@ -1,57 +1,54 @@
 class SpeechText:
-    """业务播报文案的片段序列拼装（纯逻辑，不涉及播放）。
+    """业务播报文案的整句文本拼装（纯逻辑，不涉及播放）。
 
-    方法返回片段键列表，由 :class:`VoiceAssembler` 查表拼接为语音。
-    所有剩余中文数字均按中文读法展开为复合数字片段（0-9999）。
+    所有方法返回完整中文句子，交给 TTS 整句合成，避免切片拼接导致的生硬与吞字。
+    数字使用中文读法且只支持 0-9999（件数、批次/波次末 3 位序号足够）。
     """
 
-    WORD_GONG: str = "WORD_GONG"
-    WORD_JIAN: str = "WORD_JIAN"
-    WORD_DI: str = "WORD_DI"
-    WORD_BO: str = "WORD_BO"
-    WORD_PI: str = "WORD_PI"
+    SYS_RETURN_ON: str = "已进入退货模式"
+    SYS_RETURN_OFF: str = "已退出退货模式"
+    SYS_NO_DATA: str = "没有数据"
+    SYS_CLEARED: str = "已清空"
+    SYS_VOICE_ON: str = "语音播报已开启"
 
-    TPL_RETRIEVAL_OK: str = "TPL_RETRIEVAL_OK"
-    TPL_STORAGE_OK: str = "TPL_STORAGE_OK"
-    TPL_RETURN_OK: str = "TPL_RETURN_OK"
-    TPL_ADDED: str = "TPL_ADDED"
-    TPL_CONFIRM_OUT: str = "TPL_CONFIRM_OUT"
-    TPL_CONFIRM_IN: str = "TPL_CONFIRM_IN"
-    TPL_CONFIRM_RETURN: str = "TPL_CONFIRM_RETURN"
-    TPL_MULTI_WAVES: str = "TPL_MULTI_WAVES"
-    TPL_MULTI_BATCHES: str = "TPL_MULTI_BATCHES"
+    ERR_BARCODE: str = "条码无效"
+    ERR_DUP: str = "重复添加"
+    ERR_NOT_FOUND: str = "商品不存在"
+    ERR_SOLD: str = "商品已出库"
+    ERR_NOT_RETURNABLE: str = "不可退货"
+    ERR_RETURN_MODE_FIRST: str = "请先开启退货模式"
+    ERR_NEED_NAME: str = "请填写名称"
+    ERR_NEED_BRAND: str = "请填写品牌"
+    ERR_NEED_PRICE: str = "请填写价格"
+    ERR_BATCH_TOO_BIG: str = "批次过大"
+    ERR_BATCH_LIMIT: str = "批次已达上限"
+    ERR_EXIT_RETURN_MODE: str = "退出退货模式"
+    ERR_STORAGE_FAIL: str = "入库失败"
+    ERR_RETRIEVAL_FAIL: str = "出库失败"
+    ERR_RETURN_FAIL: str = "退货失败"
 
-    SYS_RETURN_ON: str = "SYS_RETURN_ON"
-    SYS_RETURN_OFF: str = "SYS_RETURN_OFF"
-    SYS_NO_DATA: str = "SYS_NO_DATA"
-    SYS_CLEARED: str = "SYS_CLEARED"
-    SYS_VOICE_ON: str = "SYS_VOICE_ON"
-
-    ERR_BARCODE: str = "ERR_BARCODE"
-    ERR_DUP: str = "ERR_DUP"
-    ERR_NOT_FOUND: str = "ERR_NOT_FOUND"
-    ERR_SOLD: str = "ERR_SOLD"
-    ERR_NOT_RETURNABLE: str = "ERR_NOT_RETURNABLE"
-    ERR_RETURN_MODE_FIRST: str = "ERR_RETURN_MODE_FIRST"
-    ERR_NEED_NAME: str = "ERR_NEED_NAME"
-    ERR_NEED_BRAND: str = "ERR_NEED_BRAND"
-    ERR_NEED_PRICE: str = "ERR_NEED_PRICE"
-    ERR_BATCH_TOO_BIG: str = "ERR_BATCH_TOO_BIG"
-    ERR_BATCH_LIMIT: str = "ERR_BATCH_LIMIT"
-    ERR_EXIT_RETURN_MODE: str = "ERR_EXIT_RETURN_MODE"
-    ERR_STORAGE_FAIL: str = "ERR_STORAGE_FAIL"
-    ERR_RETRIEVAL_FAIL: str = "ERR_RETRIEVAL_FAIL"
-    ERR_RETURN_FAIL: str = "ERR_RETURN_FAIL"
+    _DIGITS: tuple[str, ...] = (
+        "零",
+        "一",
+        "二",
+        "三",
+        "四",
+        "五",
+        "六",
+        "七",
+        "八",
+        "九",
+    )
 
     @staticmethod
-    def number_segments(number: int) -> list[str]:
-        """把 0-9999 的整数转换为复合数字片段键序列。
+    def number_text(number: int) -> str:
+        """把 0-9999 的整数转换为中文读法文本。
 
         Args:
             number: 要读出的整数，范围 0-9999。
 
         Returns:
-            片段键序列，例如 105 -> ``["NUM_HUNDREDS_1", "NUM_0", "NUM_5"]``。
+            中文读法文本，例如 12 -> ``十二``、105 -> ``一百零五``、1010 -> ``一千零一十``。
 
         Raises:
             ValueError: 数字不在 0-9999 范围内。
@@ -59,193 +56,87 @@ class SpeechText:
         if not 0 <= number <= 9999:
             raise ValueError(f"数字超出 0-9999 范围: {number}")
         if number == 0:
-            return ["NUM_0"]
-        digits = [
+            return "零"
+        digits = (
             (number // 1000) % 10,
             (number // 100) % 10,
             (number // 10) % 10,
             number % 10,
-        ]
-        kinds = ["THOUSANDS", "HUNDREDS", "TENS", "ONES"]
-        out: list[str] = []
+        )
+        units = ("千", "百", "十", "")
+        parts: list[str] = []
         started = False
         zero_pending = False
-        for digit, kind in zip(digits, kinds):
+        for digit, unit in zip(digits, units):
             if digit == 0:
                 if started:
                     zero_pending = True
                 continue
             if started and zero_pending:
-                out.append("NUM_0")
+                parts.append("零")
                 zero_pending = False
-            if kind == "THOUSANDS":
-                out.append(f"NUM_THOUSANDS_{digit}")
-            elif kind == "HUNDREDS":
-                out.append(f"NUM_HUNDREDS_{digit}")
-            elif kind == "TENS":
-                if digit == 1 and not started:
-                    out.append("NUM_10")
-                else:
-                    out.append(f"NUM_TENS_{digit}")
+            if unit == "十" and digit == 1 and not started:
+                parts.append("十")
             else:
-                out.append(f"NUM_{digit}")
+                parts.append(f"{SpeechText._DIGITS[digit]}{unit}")
             started = True
-        return out
+        return "".join(parts)
 
     @staticmethod
-    def count_phrase(count: int) -> list[str]:
-        """生成"共N件"的片段序列。
-
-        Args:
-            count: 件数。
-
-        Returns:
-            片段键序列。
-        """
-        return [
-            SpeechText.WORD_GONG,
-            *SpeechText.number_segments(count),
-            SpeechText.WORD_JIAN,
-        ]
+    def count_phrase(count: int) -> str:
+        """生成"共N件"文本。"""
+        return f"共{SpeechText.number_text(count)}件"
 
     @staticmethod
-    def fixed(*keys: str) -> list[str]:
-        """把固定短句片段键组装为片段序列。
-
-        Args:
-            *keys: 固定短句片段键。
-
-        Returns:
-            片段键列表。
-        """
-        return list(keys)
-
-    @staticmethod
-    def _wave_or_batch_clause(numbers: list[int], single_key: str, unit_key: str, multi_key: str) -> list[str]:
+    def _wave_or_batch_clause(
+        numbers: list[int], unit: str, multi_text: str
+    ) -> str:
         unique = sorted({number for number in numbers if 1 <= number <= 999})
         if len(unique) == 1:
-            return [single_key, *SpeechText.number_segments(unique[0]), unit_key]
+            return f"第{SpeechText.number_text(unique[0])}{unit}"
         if len(unique) > 1:
-            return [multi_key]
-        return []
+            return multi_text
+        return ""
 
     @staticmethod
-    def outbound_confirm(count: int, waves: list[int]) -> list[str]:
-        """生成出库确认前读回句"共N件，第X波，确认出库吗"。
-
-        Args:
-            count: 出库件数。
-            waves: 表格行对应的波次序号列表。
-
-        Returns:
-            片段键序列。
-        """
-        clause = SpeechText._wave_or_batch_clause(
-            waves, SpeechText.WORD_DI, SpeechText.WORD_BO, SpeechText.TPL_MULTI_WAVES
-        )
-        return [
-            *SpeechText.count_phrase(count),
-            *clause,
-            SpeechText.TPL_CONFIRM_OUT,
-        ]
+    def outbound_confirm(count: int, waves: list[int]) -> str:
+        """生成出库确认前读回句"共N件，第X波，确认出库吗"。"""
+        clause = SpeechText._wave_or_batch_clause(waves, "波", "多个波次")
+        if clause:
+            return f"{SpeechText.count_phrase(count)}，{clause}，确认出库吗"
+        return f"{SpeechText.count_phrase(count)}，确认出库吗"
 
     @staticmethod
-    def outbound_success(count: int) -> list[str]:
-        """生成"出库成功，共N件"的片段序列。
-
-        Args:
-            count: 出库件数。
-
-        Returns:
-            片段键序列。
-        """
-        return [
-            SpeechText.TPL_RETRIEVAL_OK,
-            *SpeechText.number_segments(count),
-            SpeechText.WORD_JIAN,
-        ]
+    def outbound_success(count: int) -> str:
+        """生成"出库成功，共N件"文本。"""
+        return f"出库成功，{SpeechText.count_phrase(count)}"
 
     @staticmethod
-    def storage_confirm(count: int, batches: list[int]) -> list[str]:
-        """生成入库确认前读回句"共N件，第X批，确认入库吗"。
-
-        Args:
-            count: 入库件数。
-            batches: 表格行对应的批次序号列表。
-
-        Returns:
-            片段键序列。
-        """
-        clause = SpeechText._wave_or_batch_clause(
-            batches, SpeechText.WORD_DI, SpeechText.WORD_PI, SpeechText.TPL_MULTI_BATCHES
-        )
-        return [
-            *SpeechText.count_phrase(count),
-            *clause,
-            SpeechText.TPL_CONFIRM_IN,
-        ]
+    def storage_confirm(count: int, batches: list[int]) -> str:
+        """生成入库确认前读回句"共N件，第X批，确认入库吗"。"""
+        clause = SpeechText._wave_or_batch_clause(batches, "批", "多个批次")
+        if clause:
+            return f"{SpeechText.count_phrase(count)}，{clause}，确认入库吗"
+        return f"{SpeechText.count_phrase(count)}，确认入库吗"
 
     @staticmethod
-    def storage_added(count: int, batches: list[int]) -> list[str]:
-        """生成"已添加N件，第X批"的片段序列。
-
-        Args:
-            count: 本次添加的件数。
-            batches: 添加行对应的批次序号列表。
-
-        Returns:
-            片段键序列。
-        """
-        clause = SpeechText._wave_or_batch_clause(
-            batches, SpeechText.WORD_DI, SpeechText.WORD_PI, SpeechText.TPL_MULTI_BATCHES
-        )
-        return [
-            SpeechText.TPL_ADDED,
-            *SpeechText.number_segments(count),
-            SpeechText.WORD_JIAN,
-            *clause,
-        ]
+    def storage_added(count: int, batches: list[int]) -> str:
+        """生成"已添加N件，第X批"文本。"""
+        clause = SpeechText._wave_or_batch_clause(batches, "批", "多个批次")
+        base = f"已添加{SpeechText.number_text(count)}件"
+        return f"{base}，{clause}" if clause else base
 
     @staticmethod
-    def storage_success(count: int) -> list[str]:
-        """生成"入库成功，共N件"的片段序列。
-
-        Args:
-            count: 入库件数。
-
-        Returns:
-            片段键序列。
-        """
-        return [
-            SpeechText.TPL_STORAGE_OK,
-            *SpeechText.number_segments(count),
-            SpeechText.WORD_JIAN,
-        ]
+    def storage_success(count: int) -> str:
+        """生成"入库成功，共N件"文本。"""
+        return f"入库成功，{SpeechText.count_phrase(count)}"
 
     @staticmethod
-    def return_confirm(count: int) -> list[str]:
-        """生成"共N件，确认退货吗"的片段序列。
-
-        Args:
-            count: 退货件数。
-
-        Returns:
-            片段键序列。
-        """
-        return [*SpeechText.count_phrase(count), SpeechText.TPL_CONFIRM_RETURN]
+    def return_confirm(count: int) -> str:
+        """生成"共N件，确认退货吗"文本。"""
+        return f"{SpeechText.count_phrase(count)}，确认退货吗"
 
     @staticmethod
-    def return_success(count: int) -> list[str]:
-        """生成"退货成功，共N件"的片段序列。
-
-        Args:
-            count: 退货件数。
-
-        Returns:
-            片段键序列。
-        """
-        return [
-            SpeechText.TPL_RETURN_OK,
-            *SpeechText.number_segments(count),
-            SpeechText.WORD_JIAN,
-        ]
+    def return_success(count: int) -> str:
+        """生成"退货成功，共N件"文本。"""
+        return f"退货成功，{SpeechText.count_phrase(count)}"

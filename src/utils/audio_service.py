@@ -1,21 +1,41 @@
 import os
+import threading
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
 
 import loguru
+from PySide6.QtCore import QObject, Signal
 
 from src.common.audio.audio_settings import AudioSettings
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.sound_player import SoundPlayer
 from src.common.audio.speech_text import SpeechText
-from src.common.audio.voice_assembler import VoiceAssembler
+from src.common.audio.tts_engine import TtsEngine
 from src.config import cfg
-from src.core.constant import SOUND_DIR, VOICE_CACHE_DIR, VOICE_DIR
+from src.core.constant import SOUND_DIR, TTS_CACHE_DIR, TTS_MODEL_DIR
+
+
+class _SpeechNotifier(QObject):
+    """把后台合成完成的语音路径通过 Qt 信号交回主线程播放。"""
+
+    ready = Signal(str)
+
+
+@dataclass(frozen=True)
+class _SpeechJob:
+    """后台语音合成任务。"""
+
+    text: str
+    token: int
 
 
 class AudioService:
-    """项目级音频门面（单例）：读取配置并协调音效与语音片段拼接播放。
+    """项目级音频门面（单例）：读取配置并协调音效播放与整句语音合成。
 
-    所有音频调用都在内部吸收异常并记录日志，绝不向业务层抛异常；
-    离屏测试环境（``QT_QPA_PLATFORM=offscreen``）自动禁用实际播放，避免测试发声或依赖声卡。
+    语音合成在后台线程执行（最新播报优先、预取任务低优先级），通过 Qt 信号回到主线程播放；
+    合成结果写入磁盘缓存，同一句话后续直接播放。所有音频调用都在内部吸收异常并记录日志，
+    绝不向业务层抛异常；离屏测试环境（``QT_QPA_PLATFORM=offscreen``）自动禁用实际播放。
     """
 
     _instance: "AudioService | None" = None
@@ -36,9 +56,16 @@ class AudioService:
 
     def __init__(self) -> None:
         self._settings = AudioSettings()
-        self._assembler: VoiceAssembler | None = None
+        self._tts_engine: TtsEngine | None = None
         self._player: SoundPlayer | None = None
         self._backend_ready = False
+        self._speech_thread: threading.Thread | None = None
+        self._condition = threading.Condition()
+        self._latest_speak: _SpeechJob | None = None
+        self._pending_prefetch: deque[str] = deque()
+        self._speak_token = 0
+        self._shutdown = False
+        self._notifier: _SpeechNotifier | None = None
         self._initialize_backend()
         self.reload_settings()
 
@@ -47,15 +74,24 @@ class AudioService:
             loguru.logger.debug("离屏环境，音频功能已禁用")
             return
         try:
-            self._assembler = VoiceAssembler(VOICE_DIR, VOICE_CACHE_DIR)
+            self._tts_engine = TtsEngine(TTS_MODEL_DIR, TTS_CACHE_DIR)
             self._player = SoundPlayer(SOUND_DIR)
             self._backend_ready = bool(
                 self._player.is_available
-                or (self._assembler is not None and self._assembler.is_ready)
+                or (self._tts_engine is not None and self._tts_engine.is_available)
             )
+            if self._tts_engine is not None and self._tts_engine.is_available:
+                self._notifier = _SpeechNotifier()
+                self._notifier.ready.connect(self._on_speech_ready)
+                self._speech_thread = threading.Thread(
+                    target=self._speech_loop,
+                    name="AudioSpeechWorker",
+                    daemon=True,
+                )
+                self._speech_thread.start()
         except Exception as error:  # 音频后端初始化失败不能影响主程序启动
             loguru.logger.warning(f"音频后端初始化失败，已降级为静音: {error}")
-            self._assembler = None
+            self._tts_engine = None
             self._player = None
             self._backend_ready = False
 
@@ -116,55 +152,131 @@ class AudioService:
         except Exception as error:
             loguru.logger.warning(f"播放扫码结果音效失败: {error}")
 
-    def speak(self, segments: list[str]) -> None:
-        """拼接并播放一段语音（打断上一条语音）。
+    def speak(self, text: str) -> None:
+        """播报一句中文文本（后台合成，最新播报优先）。
 
         Args:
-            segments: 片段键序列。
+            text: 完整中文句子。
         """
-        if not self._backend_ready or self._player is None or self._assembler is None:
+        if not self._backend_ready or not self._settings.voice_enabled or not text:
             return
-        if not self._settings.voice_enabled or not segments:
+        self._speak_text(text)
+
+    def _speak_text(self, text: str) -> None:
+        if (
+            not self._backend_ready
+            or self._player is None
+            or self._tts_engine is None
+            or not text
+        ):
             return
         try:
-            path = self._assembler.assemble(segments)
-            if path is not None:
-                self._player.play_wav(path, self._settings.voice_volume)
-            else:
-                loguru.logger.warning(f"语音片段缺失，跳过播报: {segments}")
+            cached = self._tts_engine.ensure_cached(text)
+            if cached is not None:
+                self._player.play_wav(cached, self._settings.voice_volume)
+                return
+            if not self._tts_engine.is_available:
+                loguru.logger.warning("语音合成模型不可用，跳过播报")
+                return
+            with self._condition:
+                self._speak_token += 1
+                self._latest_speak = _SpeechJob(text=text, token=self._speak_token)
+                self._condition.notify()
         except Exception as error:
             loguru.logger.warning(f"语音播报失败: {error}")
 
-    def prefetch(self, segments: list[str]) -> None:
-        """预拼接整句到缓存（不播放），用于确认框弹出前提前准备。
+    def prefetch(self, text: str) -> None:
+        """预合成整句到缓存（不播放），用于确认框弹出前提前准备。
 
         Args:
-            segments: 片段键序列。
+            text: 完整中文句子。
         """
-        if not self._backend_ready or self._assembler is None or not segments:
+        if not self._backend_ready or not self._settings.voice_enabled or not text:
+            return
+        try:
+            if self._tts_engine is None or not self._tts_engine.is_available:
+                return
+            if self._tts_engine.ensure_cached(text) is not None:
+                return
+            with self._condition:
+                if self._shutdown:
+                    return
+                if (
+                    self._latest_speak is not None
+                    and self._latest_speak.text == text
+                ):
+                    return
+                if text not in self._pending_prefetch:
+                    if len(self._pending_prefetch) < 4:
+                        self._pending_prefetch.append(text)
+                    self._condition.notify()
+        except Exception as error:
+            loguru.logger.warning(f"预合成语音失败: {error}")
+
+    def _speech_loop(self) -> None:
+        engine = self._tts_engine
+        if engine is None:
+            return
+        while True:
+            with self._condition:
+                while (
+                    not self._shutdown
+                    and self._latest_speak is None
+                    and not self._pending_prefetch
+                ):
+                    self._condition.wait()
+                if self._shutdown:
+                    return
+                job: _SpeechJob | None
+                is_speak: bool
+                if self._latest_speak is not None:
+                    job = self._latest_speak
+                    self._latest_speak = None
+                    is_speak = True
+                else:
+                    job = _SpeechJob(text=self._pending_prefetch.popleft(), token=0)
+                    is_speak = False
+            if job is None:
+                continue
+            try:
+                path = engine.synthesize_to_wav(job.text)
+            except Exception as error:  # 后台合成异常不能终止工作线程
+                loguru.logger.warning(f"后台语音合成异常: {error}")
+                path = None
+            if path is None or not is_speak:
+                continue
+            with self._condition:
+                stale = self._shutdown or job.token != self._speak_token
+            if stale:
+                continue
+            notifier = self._notifier
+            if notifier is not None:
+                notifier.ready.emit(str(path))
+
+    def _on_speech_ready(self, path_str: str) -> None:
+        if not self._backend_ready or self._player is None:
             return
         if not self._settings.voice_enabled:
             return
         try:
-            self._assembler.prefetch(segments)
+            self._player.play_wav(Path(path_str), self._settings.voice_volume)
         except Exception as error:
-            loguru.logger.warning(f"预拼接语音失败: {error}")
+            loguru.logger.warning(f"播放语音失败: {error}")
 
     def test_voice(self) -> None:
         """设置页试听：即使语音开关关闭也尝试播放测试句。"""
-        if not self._backend_ready or self._player is None or self._assembler is None:
-            return
-        try:
-            path = self._assembler.assemble(SpeechText.fixed(SpeechText.SYS_VOICE_ON))
-            if path is not None:
-                self._player.play_wav(path, self._settings.voice_volume)
-            else:
-                loguru.logger.warning("试听语音片段缺失")
-        except Exception as error:
-            loguru.logger.warning(f"试听语音失败: {error}")
+        self._speak_text(SpeechText.SYS_VOICE_ON)
 
     def shutdown(self) -> None:
-        """停止所有播放并释放可用资源。"""
+        """停止所有播放、结束后台合成线程并释放资源。"""
+        with self._condition:
+            self._shutdown = True
+            self._latest_speak = None
+            self._pending_prefetch.clear()
+            self._condition.notify_all()
+        thread = self._speech_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
         if self._player is not None:
             try:
                 self._player.stop_all()

@@ -140,9 +140,10 @@ class SoundPlayer:
         if self._pending_scan:
             self._pending_scan.popleft()
 
-    def _on_scan_player_playing_changed(self, playing: bool) -> None:
-        if not playing:
-            self._drain_scan_queue()
+    def _on_scan_player_playing_changed(self) -> None:
+        # QSoundEffect.playingChanged() 不带参数，不能给槽函数加 bool 形参，
+        # 否则 PySide6 会传入 None 并反复触发 Shiboken 转换错误。
+        self._drain_scan_queue()
 
     def _drain_scan_queue(self) -> None:
         while self._pending_scan:

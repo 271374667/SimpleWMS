@@ -52,11 +52,11 @@ class RetrievalPresenter:
         audio.prefetch(SpeechText.outbound_confirm(count, self._current_wave_numbers()))
         audio.prefetch(SpeechText.outbound_success(count))
 
-    def _play_scan_error(self, segments: list[str]) -> None:
+    def _play_scan_error(self, text: str) -> None:
         """播放逐件扫码失败音效与失败短词。"""
         audio = AudioService.instance()
         audio.play_scan_result(False)
-        audio.speak(segments)
+        audio.speak(text)
 
     def _clear_all_table(self) -> None:
         ui = self.get_view()
@@ -90,7 +90,7 @@ class RetrievalPresenter:
 
         # 如果输入的是数字，那么就根据EAN13查询
         if not input_text.isdigit():
-            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
+            self._play_scan_error(SpeechText.ERR_BARCODE)
             self.get_view().show_warning_infobar(
                 title="必须是数字!", content="请输入正确的EAN13,输入必须为数字"
             )
@@ -99,7 +99,7 @@ class RetrievalPresenter:
 
         # EAN13 严格校验：必须恰好 13 位
         if len(input_text) != 13:
-            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
+            self._play_scan_error(SpeechText.ERR_BARCODE)
             ui.show_warning_infobar(
                 title="EAN13长度错误",
                 content=f"EAN13必须为13位数字，当前输入为{len(input_text)}位：{input_text}",
@@ -109,7 +109,7 @@ class RetrievalPresenter:
 
         # 检测是否是真实的EAN13（校验位验证）
         if not self.get_model().is_real_ean13(input_text):
-            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_BARCODE))
+            self._play_scan_error(SpeechText.ERR_BARCODE)
             ui.show_warning_infobar(
                 title="不是正确的EAN13",
                 content=f"请输入正确的EAN13，检查您的输入:{input_text}",
@@ -122,7 +122,7 @@ class RetrievalPresenter:
             if self._table_handler.is_null(row):
                 break
             elif input_text == ui.get_table_widget().item(row, 5).text():
-                self._play_scan_error(SpeechText.fixed(SpeechText.ERR_DUP))
+                self._play_scan_error(SpeechText.ERR_DUP)
                 ui.show_warning_infobar(
                     title="商品已经存在",
                     content=f"EAN13为{input_text}的商品在表格中已经存在,不要重复添加",
@@ -132,7 +132,7 @@ class RetrievalPresenter:
 
         inventory = self.get_model().get_inventory_by_ean13(input_text)
         if inventory is None:
-            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_NOT_FOUND))
+            self._play_scan_error(SpeechText.ERR_NOT_FOUND)
             ui.show_warning_infobar(
                 title="没有找到该商品", content=f"没有找到EAN13为{input_text}的商品"
             )
@@ -144,7 +144,7 @@ class RetrievalPresenter:
             self.get_model().is_inventory_sold(input_text)
             and not ui.get_is_repeat_switch_button().isChecked()
         ):
-            self._play_scan_error(SpeechText.fixed(SpeechText.ERR_SOLD))
+            self._play_scan_error(SpeechText.ERR_SOLD)
             ui.show_warning_infobar(
                 title="商品已经出库", content=f"EAN13为{input_text}的商品已经出库"
             )
@@ -182,7 +182,7 @@ class RetrievalPresenter:
         if not data:
             audio = AudioService.instance()
             audio.play_effect(SoundEffect.ERROR)
-            audio.speak(SpeechText.fixed(SpeechText.SYS_NO_DATA))
+            audio.speak(SpeechText.SYS_NO_DATA)
             ui.show_warning_infobar(
                 title="无数据", content="当前没有任何数据可以导出,导出操作已终止"
             )

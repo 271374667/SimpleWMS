@@ -71,7 +71,7 @@ def _generate_spec(root: Path) -> str:
     icon = repr(str(root / "assets" / "images" / "icons" / "area_chart.ico"))
     pyecharts = repr(str(root / "assets" / "pyecharts_assets"))
     sounds = repr(str(root / "assets" / "sounds"))
-    voices = repr(str(root / "assets" / "voices"))
+    tts_model = repr(str(root / "data" / "models" / "vits-zh-hf-fanchen-C"))
 
     upx_lines = ",\n        ".join(f"'{x}'" for x in _UPX_EXCLUDE)
 
@@ -79,17 +79,22 @@ def _generate_spec(root: Path) -> str:
 # -*- mode: python ; coding: utf-8 -*-
 # 此文件由 scripts/build.py 自动生成，请勿手动修改
 
+from PyInstaller.utils.hooks import collect_all
+
+sherpa_datas, sherpa_binaries, sherpa_hiddenimports = collect_all('sherpa_onnx')
+
 a = Analysis(
     [{entry}],
     pathex=[],
-    binaries=[],
+    binaries=sherpa_binaries,
     datas=[
         ({splash}, './assets/images/'),
         ({pyecharts}, './assets/pyecharts_assets/'),
         ({sounds}, './assets/sounds/'),
-        ({voices}, './assets/voices/'),
+        ({tts_model}, './data/models/vits-zh-hf-fanchen-C/'),
+        *sherpa_datas,
     ],
-    hiddenimports=[],
+    hiddenimports=sherpa_hiddenimports,
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
@@ -153,8 +158,8 @@ def _check_requirements(root: Path) -> None:
         root / "assets" / "images" / "icons" / "area_chart.ico",
         root / "assets" / "pyecharts_assets",
         root / "assets" / "sounds",
-        root / "assets" / "voices",
-        root / "assets" / "voices" / "manifest.json",
+        root / "data" / "models" / "vits-zh-hf-fanchen-C",
+        root / "data" / "models" / "vits-zh-hf-fanchen-C" / "vits-zh-hf-fanchen-C.onnx",
     ]:
         if not path.exists():
             missing.append(path)
