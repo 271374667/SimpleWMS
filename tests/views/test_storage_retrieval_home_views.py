@@ -33,7 +33,7 @@ class TestStorageView:
         assert view.get_return_pushbutton().isHidden() is True
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is False
+        assert header.stretchLastSection() is True
 
 
 class TestRetrievalView:
@@ -52,7 +52,7 @@ class TestRetrievalView:
         assert view.get_table_widget().columnCount() == 6
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is False
+        assert header.stretchLastSection() is True
         assert view.get_auto_wave_switch_button() is not None
 
         # 空表格 get_data 返回空

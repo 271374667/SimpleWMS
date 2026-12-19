@@ -156,7 +156,7 @@ class TestMVCTableView:
         view.set_model(model)
         header = view.horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is False
+        assert header.stretchLastSection() is True
         assert (
             view.selectionBehavior() == QAbstractItemView.SelectionBehavior.SelectItems
         )
@@ -165,6 +165,30 @@ class TestMVCTableView:
         assert triggers & QAbstractItemView.EditTrigger.SelectedClicked
         assert triggers & QAbstractItemView.EditTrigger.EditKeyPressed
         assert triggers & QAbstractItemView.EditTrigger.AnyKeyPressed
+
+    def test_header_equal_distribution_and_last_column_fills(self, qapp):
+        view = MVCTableView()
+        model = MVCTableModel(data=[SimpleData("a", 1)], headers=["column1", "column2"])
+        view.set_model(model)
+        view.resize(800, 200)
+        view.show()
+        for _ in range(3):
+            qapp.processEvents()
+        header = view.horizontalHeader()
+        widths = [header.sectionSize(i) for i in range(2)]
+        assert sum(widths) == header.width()
+        assert abs(widths[0] - widths[1]) <= 1
+
+        # 用户拖拽后保留自定义列宽，末列继续填充剩余空间
+        header.resizeSection(0, 200)
+        qapp.processEvents()
+        view.resize(900, 200)
+        for _ in range(3):
+            qapp.processEvents()
+        widths = [header.sectionSize(i) for i in range(2)]
+        assert widths[0] == 200
+        assert sum(widths) == header.width()
+        view.close()
 
     def test_copy_current_cell_to_clipboard(self, qapp):
         view = MVCTableView()

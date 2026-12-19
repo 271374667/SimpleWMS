@@ -105,7 +105,7 @@ class TestCardFlyoutTableView:
         flyout.get_table().setColumnCount(2)
         header = flyout.get_table().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is False
+        assert header.stretchLastSection() is True
         view = flyout.get_view()
         assert view is flyout.flyout_view
         assert flyout.title == "标题"

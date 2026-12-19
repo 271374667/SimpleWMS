@@ -54,4 +54,4 @@ class TestUserManagerView:
         assert view.get_table() is not None
         header = view.get_table().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is False
+        assert header.stretchLastSection() is True
