@@ -25,6 +25,7 @@ class StoragePresenter:
         self._product_history: list[tuple[str, str, float]] = []
         self._name_completer: QCompleter | None = None
         self._brand_completer: QCompleter | None = None
+        self._is_cancelling_return_entry: bool = False
         self._table_handler = TableHandler(
             self.get_view().get_table_widget(), StorageDict
         )
@@ -399,21 +400,33 @@ class StoragePresenter:
         )
 
     def _on_return_mode_switch_btn_clicked(self) -> None:
-        """切换模式按钮点击事件"""
-        # 清空表格所有内容,并给出提示
-        current_mode = self.get_view().get_return_switch_button().isChecked()
-        if current_mode is True and self.get_view().show_mask_dialog(
-            title="确定要切换模式吗?",
-            content="如果您切换模式,"
-            "表格中的所有数据将会被清空且无法恢复,"
-            "同时在该模式下请您不要编辑表格数据"
-            "请您在进行操作前先确认!",
-        ):
+        """切换模式按钮点击事件。
+
+        进入前弹出确认框：确认后清空表格、切换为退货表格并播报进入语音；
+        取消时只恢复界面状态不播报语音。关闭开关时恢复普通入库表格并播报退出语音。
+        """
+        ui = self.get_view()
+        switch = ui.get_return_switch_button()
+        if switch.isChecked():
+            if not ui.show_mask_dialog(
+                title="确定要切换模式吗?",
+                content="如果您切换模式,"
+                "表格中的所有数据将会被清空且无法恢复,"
+                "同时在该模式下请您不要编辑表格数据"
+                "请您在进行操作前先确认!",
+            ):
+                # 取消进入：回退开关状态并走界面恢复分支，但不播放退出语音
+                self._is_cancelling_return_entry = True
+                try:
+                    switch.setChecked(False)
+                finally:
+                    self._is_cancelling_return_entry = False
+                return
             self._clear_table()
             audio = AudioService.instance()
             audio.play_effect(SoundEffect.SWITCH)
             audio.speak(SpeechText.SYS_RETURN_ON)
-            self.get_view().show_success_infobar(
+            ui.show_success_infobar(
                 title="切换模式成功!", content="当前模式已经切换为退货模式"
             )
             self._table_handler.set_headers(ReStorageDict)
@@ -433,20 +446,23 @@ class StoragePresenter:
             loguru.logger.debug("切换模式成功!")
             return
 
-        # 切换模式需要更改一些属性,下面为退出退货模式
-        self.get_view().get_return_switch_button().setChecked(False)
+        # 退出退货模式或取消进入：恢复普通入库表格
         self._clear_table()
         self._table_handler.set_headers(StorageDict)
         self._table_handler.set_show_headers(["名称", "品牌", "价格", "批次号"])
         self._update_summary()
 
-        if current_mode is False:
-            audio = AudioService.instance()
-            audio.play_effect(SoundEffect.SWITCH)
-            audio.speak(SpeechText.SYS_RETURN_OFF)
-            self.get_view().show_info_infobar(
+        if self._is_cancelling_return_entry:
+            ui.show_info_infobar(
                 title="取消切换模式", content="您已经取消了切换模式的操作"
             )
+            return
+        audio = AudioService.instance()
+        audio.play_effect(SoundEffect.SWITCH)
+        audio.speak(SpeechText.SYS_RETURN_OFF)
+        ui.show_info_infobar(
+            title="取消切换模式", content="您已经取消了切换模式的操作"
+        )
 
     def _on_return_lineedit_enter(self) -> None:
         """退货按钮文本框按下回车事件"""

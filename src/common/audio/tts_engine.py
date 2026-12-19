@@ -29,7 +29,7 @@ class TtsEngine:
     MODEL_FILE: str = "theresa.onnx"
     CACHE_LIMIT: int = 300
     SID: int = 0
-    SPEED: float = 1.0
+    SPEED: float = 0.85
     TARGET_RMS: float = 0.17
     PEAK_LIMIT: float = 0.95
     TRIM_THRESHOLD: float = 0.012

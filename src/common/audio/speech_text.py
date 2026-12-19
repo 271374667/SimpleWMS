@@ -5,8 +5,8 @@ class SpeechText:
     数字使用中文读法且只支持 0-9999（件数、批次/波次末 3 位序号足够）。
     """
 
-    SYS_RETURN_ON: str = "已进入退货模式"
-    SYS_RETURN_OFF: str = "已退出退货模式"
+    SYS_RETURN_ON: str = "已进入，退货模式"
+    SYS_RETURN_OFF: str = "已退出，退货模式"
     SYS_NO_DATA: str = "没有数据"
     SYS_CLEARED: str = "已清空"
     SYS_VOICE_ON: str = "语音播报已开启"

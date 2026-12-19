@@ -169,6 +169,15 @@ class TestStorageAudioFeedback:
         view.get_return_switch_button().setChecked(False)
         assert audio.spoken == [SpeechText.SYS_RETURN_OFF]
 
+    def test_return_mode_enter_cancel_does_not_speak_exit(self, storage, audio):
+        presenter, rec = storage
+        view = presenter.get_view()
+        rec.dialog_result = False
+        view.get_return_switch_button().setChecked(True)
+        assert view.get_return_switch_button().isChecked() is False
+        assert audio.spoken == []
+        assert rec.has_infobar("info", "取消切换模式")
+
     def test_return_scan_feedback(
         self, storage, audio, inventory_factory, wave_factory, ean13_of
     ):
