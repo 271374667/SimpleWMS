@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QApplication, QGridLayout, QWidget
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import QApplication, QGridLayout, QSizePolicy, QWidget
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
@@ -70,7 +71,10 @@ class UpdateDialog(MessageBoxBase):
         self.notes_title_label = StrongBodyLabel("更新说明", self.widget)
         self.notes_browser = TextBrowser(self.widget)
         self.notes_browser.setOpenExternalLinks(True)
-        self.notes_browser.setMinimumHeight(360)
+        self.notes_browser.setMinimumHeight(80)
+        self.notes_browser.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.notes_browser.setPlainText("正在获取更新信息……")
 
         self.progress_bar = ProgressBar(self.widget)
@@ -82,13 +86,14 @@ class UpdateDialog(MessageBoxBase):
         self.viewLayout.addWidget(self.status_label)
         self.viewLayout.addWidget(self.info_widget)
         self.viewLayout.addWidget(self.notes_title_label)
-        self.viewLayout.addWidget(self.notes_browser)
+        self.viewLayout.addWidget(self.notes_browser, 1)
         self.viewLayout.addWidget(self.progress_bar)
 
         self.yesButton.setText("立即重启更新")
         self.yesButton.setEnabled(False)
         self.cancelButton.setText("关闭")
         self.widget.setMinimumWidth(560)
+        self._fit_to_window()
 
     def show_checking(self) -> None:
         """切换到正在检查更新的初始状态。"""
@@ -100,6 +105,7 @@ class UpdateDialog(MessageBoxBase):
         self.progress_bar.hide()
         self.progress_bar.setVal(0)
         self.yesButton.setEnabled(False)
+        self._fit_to_window()
 
     def show_latest(self, current_version: str) -> None:
         """显示当前已是最新版本的状态。
@@ -115,6 +121,7 @@ class UpdateDialog(MessageBoxBase):
         self.notes_browser.setPlainText("当前没有可用的更新。")
         self.progress_bar.hide()
         self.yesButton.setEnabled(False)
+        self._fit_to_window()
 
     def show_error(self, message: str) -> None:
         """显示检查或下载更新失败的信息。
@@ -128,6 +135,7 @@ class UpdateDialog(MessageBoxBase):
         self.notes_browser.setPlainText("更新流程未能完成，请稍后重试。")
         self.progress_bar.hide()
         self.yesButton.setEnabled(False)
+        self._fit_to_window()
 
     def show_update(self, metadata: UpdateMetadata) -> None:
         """展示发现的更新元数据，并进入下载状态。
@@ -162,6 +170,7 @@ class UpdateDialog(MessageBoxBase):
         self.progress_bar.show()
         self.progress_bar.setVal(0)
         self.yesButton.setEnabled(False)
+        self._fit_to_window()
 
     def show_download_progress(self, percent: int) -> None:
         """更新下载进度。
@@ -200,6 +209,40 @@ class UpdateDialog(MessageBoxBase):
         self.show_applying()
         self.apply_requested.emit()
         return False
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """窗口尺寸变化时重新约束弹窗内容高度。"""
+        super().resizeEvent(event)
+        self._fit_to_window()
+
+    def _fit_to_window(self) -> None:
+        """按当前可用高度约束内容面板，保证更新说明不溢出到按钮区。
+
+        更新说明希望优先占用约 360px 高度；当父窗口高度不足时自动收缩，
+        由 TextBrowser 内部滚动展示长更新日志。
+        """
+        visible_widgets: list[QWidget] = [
+            self.title_label,
+            self.status_label,
+            self.info_widget,
+            self.notes_title_label,
+        ]
+        if not self.progress_bar.isHidden():
+            visible_widgets.append(self.progress_bar)
+
+        margins = self.viewLayout.contentsMargins()
+        spacing = self.viewLayout.spacing()
+        chrome_height = margins.top() + margins.bottom()
+        chrome_height += sum(widget.sizeHint().height() for widget in visible_widgets)
+        chrome_height += spacing * len(visible_widgets)
+        chrome_height += self.buttonGroup.height()
+
+        available_height = max(260, self.height() - 32)
+        target_height = max(
+            chrome_height + self.notes_browser.minimumHeight(),
+            min(chrome_height + 360, available_height),
+        )
+        self.widget.setFixedHeight(target_height)
 
     def _reset_metadata(self) -> None:
         """把元数据标签恢复为占位符。"""

@@ -35,6 +35,7 @@ def _metadata(is_delta: bool = True) -> UpdateMetadata:
 class TestUpdateDialog:
     def test_checking_latest_and_error_states(self, qapp):
         parent = QWidget()
+        parent.resize(1100, 800)
         dialog = UpdateDialog(parent)
         dialog.show_checking()
         assert "正在检查更新" in dialog.status_label.text()
@@ -55,6 +56,7 @@ class TestUpdateDialog:
 
     def test_metadata_display_and_ready_state_emits_apply_signal(self, qapp):
         parent = QWidget()
+        parent.resize(1100, 800)
         dialog = UpdateDialog(parent)
         metadata = _metadata(is_delta=True)
         applied: list[bool] = []
@@ -68,8 +70,15 @@ class TestUpdateDialog:
         assert dialog.download_size_label.text() == "12.1 KB"
         assert metadata.source in dialog.source_label.text()
         assert "新增自动更新" in dialog.notes_browser.toPlainText()
-        assert dialog.notes_browser.minimumHeight() >= 360
         assert dialog.progress_bar.isHidden() is False
+        # 弹窗内容面板高度受窗口约束，包含按钮区，不会溢出覆盖按钮
+        assert dialog.widget.height() <= dialog.height()
+        assert (
+            dialog.widget.height()
+            >= dialog.viewLayout.contentsMargins().top()
+            + dialog.notes_browser.minimumHeight()
+            + dialog.buttonGroup.height()
+        )
         assert dialog.yesButton.isEnabled() is False
 
         # 未就绪时 validate 不触发应用请求
@@ -92,6 +101,7 @@ class TestUpdateDialog:
 
     def test_full_update_metadata_display(self, qapp):
         parent = QWidget()
+        parent.resize(1100, 800)
         dialog = UpdateDialog(parent)
         dialog.show_update(_metadata(is_delta=False))
         assert dialog.update_type_label.text() == "完整更新"
