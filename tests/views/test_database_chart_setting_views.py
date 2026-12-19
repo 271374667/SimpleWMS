@@ -136,7 +136,23 @@ class TestCardFlyoutTableView:
         assert flyout.is_closeable is False
 
         closed = []
-        fake_window = SimpleNamespace(close=lambda: closed.append(True))
+        flyout_closed_events = []
+
+        class FakeSignal:
+            def __init__(self) -> None:
+                self._slots = []
+
+            def connect(self, slot) -> None:
+                self._slots.append(slot)
+
+            def emit(self, *args) -> None:
+                for slot in list(self._slots):
+                    slot(*args)
+
+        destroyed = FakeSignal()
+        fake_window = SimpleNamespace(
+            close=lambda: closed.append(True), destroyed=destroyed
+        )
         calls = []
 
         class FakeTeachingTip:
@@ -146,12 +162,49 @@ class TestCardFlyoutTableView:
                 return fake_window
 
         monkeypatch.setattr(cf, "TeachingTip", FakeTeachingTip)
+        flyout.flyout_closed.connect(lambda: flyout_closed_events.append(True))
         flyout.show_flyout()
         assert calls
         assert calls[0]["duration"] == 30000
         assert calls[0]["target"] is target
         flyout.flyout_view.closed.emit()
         assert closed == [True]
+        assert flyout_closed_events == [True]
+
+    def test_flyout_timeout_destroy_notifies_closed(self, qapp, monkeypatch):
+        window = QWidget()
+        target = QWidget(window)
+        flyout = CardFlyoutTableView(window, target)
+        closed = []
+        flyout_closed_events = []
+
+        class FakeSignal:
+            def __init__(self) -> None:
+                self._slots = []
+
+            def connect(self, slot) -> None:
+                self._slots.append(slot)
+
+            def emit(self, *args) -> None:
+                for slot in list(self._slots):
+                    slot(*args)
+
+        destroyed = FakeSignal()
+        fake_window = SimpleNamespace(
+            close=lambda: closed.append(True), destroyed=destroyed
+        )
+
+        class FakeTeachingTip:
+            @staticmethod
+            def make(**kwargs):
+                return fake_window
+
+        monkeypatch.setattr(cf, "TeachingTip", FakeTeachingTip)
+        flyout.flyout_closed.connect(lambda: flyout_closed_events.append(True))
+        flyout.show_flyout()
+        destroyed.emit(fake_window)
+        assert flyout_closed_events == [True]
+        assert closed == []
 
     def test_demo_window_click_creates_flyout(self, qapp, monkeypatch):
         demo_module = cf

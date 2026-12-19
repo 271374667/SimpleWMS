@@ -1,3 +1,5 @@
+from PySide6.QtWidgets import QWidget
+
 from src.core.dict_typing import (
     BatchCardDict,
     ItemQuantityCardDict,
@@ -20,7 +22,7 @@ class HomePresenter:
     def __init__(self):
         self._view = HomeView()
         self._model = HomeModel()
-        self._active_flyouts: list = []
+        self._active_flyouts: list[CardFlyoutTableView] = []
         self._flush_all_label()
         self._connect_signal()
 
@@ -30,23 +32,43 @@ class HomePresenter:
     def get_model(self) -> HomeModel:
         return self._model
 
-    def _make_flyout(self, parent_widget) -> "CardFlyoutTableView":
-        """创建 flyout 并追踪引用，关闭时自动从列表中移除"""
+    def _make_flyout(self, parent_widget: QWidget) -> CardFlyoutTableView:
+        """创建 flyout 并追踪引用，关闭时自动从列表中移除。"""
         ui = self.get_view()
         flyout = CardFlyoutTableView(ui, parent_widget)
+        flyout.flyout_closed.connect(lambda: self._cleanup_flyout(flyout))
         self._active_flyouts.append(flyout)
         return flyout
 
-    def _cleanup_flyout(self, flyout) -> None:
-        """flyout 关闭后从活跃列表中移除"""
+    def _cleanup_flyout(self, flyout: CardFlyoutTableView) -> None:
+        """flyout 关闭后从活跃列表中移除。"""
         try:
             self._active_flyouts.remove(flyout)
         except ValueError:
             pass
 
+    def _close_active_flyout_if_any(self, card: QWidget) -> bool:
+        """若该卡片已有展开的速览浮窗则收起它。
+
+        Args:
+            card: 被点击的卡片控件。
+
+        Returns:
+            该卡片原先是否存在展开的浮窗。
+        """
+        for flyout in self._active_flyouts:
+            if flyout.parent_widget is card:
+                flyout.close_flyout()
+                self._cleanup_flyout(flyout)
+                return True
+        return False
+
     def _current_batch_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_batch_card())
+        card = ui.get_current_batch_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月批次数据速览")
         flyout.set_content("显示本月的批次数据,以及每一个批次一共有多少商品")
         handler = TableHandler(flyout.table)
@@ -54,11 +76,13 @@ class HomePresenter:
         handler.set_headers(BatchCardDict)
         handler.set_data(self.get_model().get_current_batch_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_batch_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_batch_card())
+        card = ui.get_all_batch_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部批次数据速览")
         flyout.set_content("显示所有的的批次数据,以及每一个批次一共有多少商品")
         handler = TableHandler(flyout.table)
@@ -66,11 +90,13 @@ class HomePresenter:
         handler.set_headers(BatchCardDict)
         handler.set_data(self.get_model().get_all_batch_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _current_wave_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_wave_card())
+        card = ui.get_current_wave_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月波次数据速览")
         flyout.set_content("显示本月的的波次数据,以及每一个波次一共有多少商品")
         handler = TableHandler(flyout.table)
@@ -78,11 +104,13 @@ class HomePresenter:
         handler.set_headers(WaveCardDict)
         handler.set_data(self.get_model().get_current_wave_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_wave_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_wave_card())
+        card = ui.get_all_wave_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部波次数据速览")
         flyout.set_content("显示所有的的波次数据,以及每一个波次一共有多少商品")
         handler = TableHandler(flyout.table)
@@ -90,11 +118,13 @@ class HomePresenter:
         handler.set_headers(WaveCardDict)
         handler.set_data(self.get_model().get_all_wave_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _current_item_quantity_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_item_quantity_card())
+        card = ui.get_current_item_quantity_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月商品数量速览")
         flyout.set_content("显示本月的商品数量")
         handler = TableHandler(flyout.table)
@@ -102,11 +132,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "商品数量"])
         handler.set_data(self.get_model().get_current_item_quantity_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_item_quantity_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_item_quantity_card())
+        card = ui.get_all_item_quantity_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部商品数量速览")
         flyout.set_content("显示所有的商品数量")
         handler = TableHandler(flyout.table)
@@ -114,11 +146,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "商品数量"])
         handler.set_data(self.get_model().get_all_item_quantity_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _current_money_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_money_card())
+        card = ui.get_current_money_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月商品金额速览")
         flyout.set_content("显示本月的商品金额")
         handler = TableHandler(flyout.table)
@@ -126,11 +160,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "商品金额"])
         handler.set_data(self.get_model().get_current_money_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_money_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_money_card())
+        card = ui.get_all_money_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部商品金额速览")
         flyout.set_content("显示所有的商品金额")
         handler = TableHandler(flyout.table)
@@ -138,11 +174,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "商品金额"])
         handler.set_data(self.get_model().get_all_money_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _current_storage_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_storage_card())
+        card = ui.get_current_storage_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月商品入库信息速览")
         flyout.set_content("显示本月的商品入库信息")
         handler = TableHandler(flyout.table)
@@ -150,11 +188,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "入库数量"])
         handler.set_data(self.get_model().get_current_storage_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_storage_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_storage_card())
+        card = ui.get_all_storage_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部商品入库信息速览")
         flyout.set_content("显示所有的商品入库信息")
         handler = TableHandler(flyout.table)
@@ -162,11 +202,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "入库数量"])
         handler.set_data(self.get_model().get_all_storage_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _current_retrieval_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_current_retrieval_card())
+        card = ui.get_current_retrieval_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("本月商品出库信息速览")
         flyout.set_content("显示本月的商品出库信息")
         handler = TableHandler(flyout.table)
@@ -174,11 +216,13 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "出库数量"])
         handler.set_data(self.get_model().get_current_retrieval_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _all_retrieval_clicked(self) -> None:
         ui = self.get_view()
-        flyout = self._make_flyout(ui.get_all_retrieval_card())
+        card = ui.get_all_retrieval_card()
+        if self._close_active_flyout_if_any(card):
+            return
+        flyout = self._make_flyout(card)
         flyout.set_title("全部商品出库信息速览")
         flyout.set_content("显示所有的商品出库信息")
         handler = TableHandler(flyout.table)
@@ -186,7 +230,6 @@ class HomePresenter:
         handler.set_show_headers(["商品名称", "商品品牌", "出库数量"])
         handler.set_data(self.get_model().get_all_retrieval_card_data())
         flyout.show_flyout()
-        flyout.flyout_view.closed.connect(lambda: self._cleanup_flyout(flyout))
 
     def _flush_all_label(self) -> None:
         ui = self.get_view()

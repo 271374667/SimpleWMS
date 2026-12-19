@@ -1,3 +1,4 @@
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QTableWidget,
@@ -8,7 +9,6 @@ from PySide6.QtWidgets import (
 from qfluentwidgets.components import (
     BodyLabel,
     ElevatedCardWidget,
-    FlyoutViewBase,
     TableWidget,
     TeachingTip,
     TeachingTipTailPosition,
@@ -28,6 +28,17 @@ class CardFlyoutTableView(QWidget):
     调用get_table方法获取表格控件
     """
 
+    flyout_closed = Signal()
+
+    parent_window: QWidget
+    parent_widget: QWidget
+    is_closeable: bool
+    content: str
+    title: str
+    table: TableWidget
+    flyout_view: TeachingTipView | None
+    flyout_window: TeachingTip | None
+
     def __init__(self, parent_window: QWidget, parent_widget: QWidget):
         super().__init__(parent=parent_window)
         self.parent_window = parent_window
@@ -35,6 +46,8 @@ class CardFlyoutTableView(QWidget):
         self.is_closeable = True
         self.content: str = ""
         self.title: str = ""
+        self.flyout_view = None
+        self.flyout_window = None
         self.table = TableWidget()
         self.table.setFixedSize(500, 300)
         self.table.setEditTriggers(
@@ -60,29 +73,53 @@ class CardFlyoutTableView(QWidget):
         """获取表格控件"""
         return self.table
 
-    def get_view(self) -> FlyoutViewBase:
+    def get_view(self) -> TeachingTipView:
         """获取飞出窗口的视图"""
-        self.flyout_view = TeachingTipView(
-            title=self.title,
-            content=self.content,
-            isClosable=self.is_closeable,
-            tailPosition=TeachingTipTailPosition.TOP,
-        )
-
-        self.flyout_view.addWidget(self.table)
+        if self.flyout_view is None:
+            self.flyout_view = TeachingTipView(
+                title=self.title,
+                content=self.content,
+                isClosable=self.is_closeable,
+                tailPosition=TeachingTipTailPosition.TOP,
+            )
+            self.flyout_view.addWidget(self.table)
         return self.flyout_view
 
     def show_flyout(self) -> None:
         """显示飞出窗口"""
-        self.flyout_window = TeachingTip.make(
+        view = self.get_view()
+        window = TeachingTip.make(
             target=self.parent_widget,
-            view=self.get_view(),
+            view=view,
             duration=30000,
             tailPosition=TeachingTipTailPosition.TOP,
             parent=self.parent_window.window(),
         )
+        self.flyout_window = window
+        view.closed.connect(self.close_flyout)
+        window.destroyed.connect(self._on_flyout_window_destroyed)
 
-        self.flyout_view.closed.connect(self.flyout_window.close)
+    def close_flyout(self) -> None:
+        """收起已展开的飞出窗口并通知外部清理引用。"""
+        window = self.flyout_window
+        if window is None:
+            return
+        self.flyout_window = None
+        window.close()
+        self.flyout_closed.emit()
+        self.deleteLater()
+
+    def _on_flyout_window_destroyed(self, _obj: QObject | None = None) -> None:
+        """自动关闭（如超时淡出）后同步通知外部清理引用。
+
+        Args:
+            _obj: 被销毁的窗口对象，Qt 信号提供，此处不使用。
+        """
+        if self.flyout_window is None:
+            return
+        self.flyout_window = None
+        self.flyout_closed.emit()
+        self.deleteLater()
 
 
 class MyWindow(QWidget):

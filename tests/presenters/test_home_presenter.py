@@ -100,8 +100,37 @@ class TestHomePresenter:
         assert flyout.table.columnCount() == 3
         assert flyout.table.rowCount() >= 1
         # 关闭浮窗后从活跃列表移除
-        flyout.flyout_view.closed.emit()
+        flyout.flyout_closed.emit()
         assert presenter._active_flyouts == []
+
+    def test_card_second_click_collapses_existing_flyout(self, home_presenter):
+        presenter, _ = home_presenter
+        card = presenter.get_view().get_current_batch_card()
+
+        card.clicked.emit()
+        assert len(presenter._active_flyouts) == 1
+
+        # 已经展开时再次点击同一张卡片应收起，而不是再展开一个新的浮窗
+        card.clicked.emit()
+        assert presenter._active_flyouts == []
+
+        # 收起后再次点击可以重新展开
+        card.clicked.emit()
+        assert len(presenter._active_flyouts) == 1
+
+    def test_other_card_click_keeps_its_own_flyout_state(self, home_presenter):
+        presenter, _ = home_presenter
+        view = presenter.get_view()
+        first_card = view.get_current_batch_card()
+        second_card = view.get_all_batch_card()
+
+        first_card.clicked.emit()
+        second_card.clicked.emit()
+        assert len(presenter._active_flyouts) == 2
+
+        first_card.clicked.emit()
+        assert len(presenter._active_flyouts) == 1
+        assert presenter._active_flyouts[0].parent_widget is second_card
 
     def test_cleanup_nonexistent_flyout_ignored(self, home_presenter):
         presenter, _ = home_presenter
