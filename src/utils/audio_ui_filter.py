@@ -1,4 +1,6 @@
-from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QTimer
+import time
+
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -14,10 +16,18 @@ from qfluentwidgets import (
     CheckBox,
     ComboBox,
     EditableComboBox,
+    ElevatedCardWidget,
     ExpandSettingCard,
     NavigationAvatarWidget,
     NavigationPushButton,
     SwitchButton,
+)
+from qfluentwidgets.components.navigation.navigation_panel import (
+    NavigationDisplayMode,
+    NavigationPanel,
+)
+from qfluentwidgets.components.navigation.navigation_widget import (
+    NavigationToolButton,
 )
 from qfluentwidgets.components.settings.expand_setting_card import (
     ExpandButton,
@@ -44,6 +54,7 @@ class AudioUiFilter(QObject):
         """
         super().__init__()
         self._app = app
+        self._slider_last_tick: dict[int, float] = {}
         app.installEventFilter(self)
 
     @staticmethod
@@ -112,6 +123,44 @@ class AudioUiFilter(QObject):
 
         QTimer.singleShot(0, _play)
 
+    @staticmethod
+    def _find_sidebar_panel(watched: QObject) -> NavigationPanel | None:
+        if isinstance(watched, NavigationToolButton):
+            parent = watched.parent()
+            if isinstance(parent, NavigationPanel) and parent.menuButton is watched:
+                return parent
+        return None
+
+    @staticmethod
+    def _schedule_sidebar_sound(panel: NavigationPanel) -> None:
+        """在侧边栏展开/收起后播放对应音效。"""
+
+        def _play() -> None:
+            try:
+                expanded = panel.displayMode in (
+                    NavigationDisplayMode.EXPAND,
+                    NavigationDisplayMode.MENU,
+                )
+            except RuntimeError:
+                return
+            effect = (
+                SoundEffect.SIDEBAR_OPEN
+                if expanded
+                else SoundEffect.SIDEBAR_CLOSE
+            )
+            AudioService.instance().play_effect(effect)
+
+        QTimer.singleShot(0, _play)
+
+    def _play_slider_tick(self, slider: QSlider) -> None:
+        """滑块拖动/滚轮时播放限频的轻点音效（约 70ms 一次）。"""
+        now = time.monotonic()
+        last = self._slider_last_tick.get(id(slider), 0.0)
+        if now - last < 0.07:
+            return
+        self._slider_last_tick[id(slider)] = now
+        AudioService.instance().play_effect(SoundEffect.SLIDER_TICK)
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """识别界面交互并播放对应音效。
 
@@ -130,7 +179,20 @@ class AudioUiFilter(QObject):
             if isinstance(watched, QDialog):
                 AudioService.instance().play_effect(SoundEffect.QUESTION)
             return False
-        if not isinstance(watched, QWidget) or not isinstance(event, QMouseEvent):
+        if not isinstance(watched, QWidget):
+            return False
+        if isinstance(watched, QSlider) and watched.isEnabled():
+            if event_type == QEvent.Type.Wheel:
+                self._play_slider_tick(watched)
+                return False
+            if (
+                event_type == QEvent.Type.MouseMove
+                and isinstance(event, QMouseEvent)
+                and bool(event.buttons() & Qt.MouseButton.LeftButton)
+            ):
+                self._play_slider_tick(watched)
+                return False
+        if not isinstance(event, QMouseEvent):
             return False
         if event.button() != Qt.MouseButton.LeftButton:
             return False
@@ -171,6 +233,15 @@ class AudioUiFilter(QObject):
         if expand_card is not None:
             if self._inside(watched, event):
                 self._schedule_expand_sound(expand_card)
+            return False
+        sidebar_panel = self._find_sidebar_panel(watched)
+        if sidebar_panel is not None:
+            if self._inside(watched, event):
+                self._schedule_sidebar_sound(sidebar_panel)
+            return False
+        if isinstance(watched, ElevatedCardWidget):
+            if self._inside(watched, event):
+                service.play_effect(SoundEffect.CARD_CLICK)
             return False
         if isinstance(watched, (NavigationPushButton, NavigationAvatarWidget)):
             if self._inside(watched, event):

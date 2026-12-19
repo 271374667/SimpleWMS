@@ -12,6 +12,8 @@ from qfluentwidgets import (
     CheckBox,
     ComboBox,
     EditableComboBox,
+    ElevatedCardWidget,
+    NavigationInterface,
     NavigationPushButton,
     OptionsSettingCard,
     RadioButton,
@@ -337,3 +339,55 @@ class TestAudioUiFilter:
         assert calls[-1] is SoundEffect.OPTION_SELECT
         qapp.removeEventFilter(ui_filter)
         radio.deleteLater()
+
+    def test_home_card_click_plays_card_sound(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        card = ElevatedCardWidget()
+        card.resize(160, 100)
+        ui_filter.eventFilter(card, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert calls[-1] is SoundEffect.CARD_CLICK
+        qapp.removeEventFilter(ui_filter)
+        card.deleteLater()
+
+    def test_sidebar_expand_and_collapse_sounds(self, qapp, monkeypatch):
+        from qfluentwidgets.components.navigation.navigation_panel import (
+            NavigationDisplayMode,
+        )
+
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        nav = NavigationInterface()
+        nav.panel.setMinimumExpandWidth(0)
+        nav.resize(400, 300)
+        nav.show()
+        qapp.processEvents()
+        menu_button = nav.panel.menuButton
+        menu_button.resize(40, 36)
+        nav.panel.displayMode = NavigationDisplayMode.EXPAND
+        ui_filter.eventFilter(menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.SIDEBAR_OPEN
+        nav.panel.displayMode = NavigationDisplayMode.COMPACT
+        ui_filter.eventFilter(menu_button, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        qapp.processEvents()
+        assert calls[-1] is SoundEffect.SIDEBAR_CLOSE
+        qapp.removeEventFilter(ui_filter)
+        nav.close()
+        nav.deleteLater()
+
+    def test_slider_drag_plays_throttled_tick(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.resize(120, 24)
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(5, 5),
+            QPointF(5, 5),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        ui_filter.eventFilter(slider, move)
+        ui_filter.eventFilter(slider, move)
+        assert calls.count(SoundEffect.SLIDER_TICK) == 1
+        qapp.removeEventFilter(ui_filter)
+        slider.deleteLater()
