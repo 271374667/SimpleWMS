@@ -12,19 +12,21 @@ _logger = logging.getLogger(__name__)
 
 
 class TtsEngine:
-    """基于 sherpa-onnx（vits-zh-hf-fanchen-C）的中文整句语音合成与磁盘缓存。
+    """基于 sherpa-onnx（vits-zh-hf-theresa）的中文整句语音合成与磁盘缓存。
 
     运行时按需合成完整句子（避免片段拼接造成的生硬与吞字），合成结果写入缓存目录并复用；
     模型只在需要时加载一次。模型目录必须为纯 ASCII 路径（kaldifst 读取 rule_fsts 的限制）。
 
     Attributes:
         ENGINE_VERSION: 引擎与模型版本标识，参与缓存键生成。
+        MODEL_FILE: 模型目录下的 ONNX 模型文件名。
         CACHE_LIMIT: 缓存 WAV 文件数量上限。
         SID: 发音人编号。
         SPEED: 语速倍率。
     """
 
-    ENGINE_VERSION: str = "sherpa-fanchen-v1"
+    ENGINE_VERSION: str = "sherpa-theresa-v1"
+    MODEL_FILE: str = "theresa.onnx"
     CACHE_LIMIT: int = 300
     SID: int = 0
     SPEED: float = 1.0
@@ -67,7 +69,7 @@ class TtsEngine:
             )
             return
         required = [
-            model_dir / "vits-zh-hf-fanchen-C.onnx",
+            model_dir / self.MODEL_FILE,
             model_dir / "lexicon.txt",
             model_dir / "tokens.txt",
             model_dir / "dict",
@@ -110,7 +112,7 @@ class TtsEngine:
                 config = sherpa_onnx.OfflineTtsConfig(
                     model=sherpa_onnx.OfflineTtsModelConfig(
                         vits=sherpa_onnx.OfflineTtsVitsModelConfig(
-                            model=str(model_dir / "vits-zh-hf-fanchen-C.onnx"),
+                            model=str(model_dir / self.MODEL_FILE),
                             lexicon=str(model_dir / "lexicon.txt"),
                             tokens=str(model_dir / "tokens.txt"),
                             dict_dir=str(model_dir / "dict"),

@@ -147,7 +147,7 @@ def _generate_spec(root: Path, version_info_file: Path) -> str:
     icon = repr(str(root / "assets" / "images" / "icons" / "area_chart.ico"))
     pyecharts = repr(str(root / "assets" / "pyecharts_assets"))
     sounds = repr(str(root / "assets" / "sounds"))
-    tts_model = repr(str(root / "data" / "models" / "vits-zh-hf-fanchen-C"))
+    tts_model = repr(str(root / "data" / "models" / "vits-zh-hf-theresa"))
 
     upx_lines = ",\n        ".join(f"'{x}'" for x in _UPX_EXCLUDE)
 
@@ -168,7 +168,7 @@ a = Analysis(
         ({splash}, './assets/images/'),
         ({pyecharts}, './assets/pyecharts_assets/'),
         ({sounds}, './assets/sounds/'),
-        ({tts_model}, './data/models/vits-zh-hf-fanchen-C/'),
+        ({tts_model}, './data/models/vits-zh-hf-theresa/'),
         *sherpa_datas,
         *velopack_datas,
     ],
@@ -237,8 +237,8 @@ def _check_requirements(root: Path) -> None:
         root / "assets" / "images" / "icons" / "area_chart.ico",
         root / "assets" / "pyecharts_assets",
         root / "assets" / "sounds",
-        root / "data" / "models" / "vits-zh-hf-fanchen-C",
-        root / "data" / "models" / "vits-zh-hf-fanchen-C" / "vits-zh-hf-fanchen-C.onnx",
+        root / "data" / "models" / "vits-zh-hf-theresa",
+        root / "data" / "models" / "vits-zh-hf-theresa" / "theresa.onnx",
     ]:
         if not path.exists():
             missing.append(path)

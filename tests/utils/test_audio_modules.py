@@ -105,7 +105,7 @@ class TestTtsEngine:
         model_dir = tmp_path / "中文模型"
         model_dir.mkdir()
         for name in (
-            "vits-zh-hf-fanchen-C.onnx",
+            "theresa.onnx",
             "lexicon.txt",
             "tokens.txt",
             "date.fst",
