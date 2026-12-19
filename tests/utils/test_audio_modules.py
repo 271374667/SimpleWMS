@@ -75,8 +75,8 @@ class TestSpeechTextPhrases:
         assert SpeechText.storage_success(1) == "入库成功，共一件"
         assert SpeechText.return_confirm(5) == "共五件，确认退货吗"
         assert SpeechText.return_success(5) == "退货成功，共五件"
-        assert SpeechText.ERR_SOLD == "商品已出库"
-        assert SpeechText.SYS_NO_DATA == "没有数据"
+        assert SpeechText.ERR_SOLD == "商品，已出库"
+        assert SpeechText.SYS_NO_DATA == "当前，没有数据"
 
 
 @pytest.mark.skipif(
