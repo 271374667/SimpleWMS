@@ -44,6 +44,22 @@ class TestConfig:
         cfg.set(cfg.max_table_rows, 80)
         assert cfg.get(cfg.max_table_rows) == 80
 
+    def test_ensure_export_paths_isolated_resets_conflicting_paths(
+        self, tmp_path: Path
+    ):
+        from src.core.constant import RETRIEVE_DIR, STORAGE_DIR
+
+        backup_dir = tmp_path / "backup"
+        cfg.set(cfg.backup_path, str(backup_dir))
+        cfg.set(cfg.storage_path, str(backup_dir))
+        cfg.set(cfg.retrieval_path, str(backup_dir / "nested"))
+
+        repaired = Config.ensure_export_paths_isolated(cfg)
+
+        assert repaired is True
+        assert Path(cfg.get(cfg.storage_path)) == STORAGE_DIR
+        assert Path(cfg.get(cfg.retrieval_path)) == RETRIEVE_DIR
+
 
 class TestLogInitialize:
     def test_initialize_adds_sink(

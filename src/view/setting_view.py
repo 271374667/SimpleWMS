@@ -212,10 +212,10 @@ class SettingView(MessageBaseView):
             "点击打开备份管理弹窗，可设置备份路径、立即备份与恢复数据库"
         )
         self.storage_path_card.setToolTip(
-            "入库excel文件保存路径,默认为storage文件夹,文件夹下请不要存放其他文件"
+            "入库excel文件保存路径,默认为data/output/storage文件夹,不能与备份路径重叠"
         )
         self.retrieval_path_card.setToolTip(
-            "出库excel文件保存路径,默认为retrieve文件夹,文件夹下请不要存放其他文件"
+            "出库excel文件保存路径,默认为data/output/retrieval文件夹,不能与备份路径重叠"
         )
         self.email_account_card.setToolTip(
             "您需要设置您邮箱的账号和密钥(注意这里密钥不等于密码)"

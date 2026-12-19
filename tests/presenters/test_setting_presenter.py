@@ -160,6 +160,28 @@ class TestSettingPresenterCards:
             assert card.contentLabel.text() == str(target)
             assert rec.has_infobar("success", "设置成功", title + str(target))
 
+    def test_export_path_rejects_backup_directory(
+        self, setting_presenter, tmp_path: Path
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        backup_dir = Path(cfg.get(cfg.backup_path))
+        FakeFileDialog.directory_result = str(backup_dir)
+
+        original_storage = cfg.get(cfg.storage_path)
+        original_retrieval = cfg.get(cfg.retrieval_path)
+        view.storage_path_card.clicked.emit()
+        view.retrieval_path_card.clicked.emit()
+
+        assert cfg.get(cfg.storage_path) == original_storage
+        assert cfg.get(cfg.retrieval_path) == original_retrieval
+        assert len(rec.infobars) == 2
+        for kind, title, content in rec.infobars:
+            assert kind == "error"
+            assert title == "路径冲突"
+            assert "不能与备份路径相同或互相包含" in content
+            assert Path(content.split("：", 1)[1]) == backup_dir
+
     def test_log_cards(self, setting_presenter):
         presenter, rec = setting_presenter
         view = presenter.get_view()
@@ -271,6 +293,21 @@ class TestSettingPresenterBackupDialog:
 
         dialog.open_folder_requested.emit()
         assert opened_paths == [str(new_dir)]
+
+    def test_backup_path_rejects_export_directory(
+        self, setting_presenter, tmp_path: Path
+    ):
+        presenter, _ = setting_presenter
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+        original_backup = cfg.get(cfg.backup_path)
+        FakeFileDialog.directory_result = str(Path(cfg.get(cfg.storage_path)))
+
+        dialog.change_path_requested.emit()
+
+        assert cfg.get(cfg.backup_path) == original_backup
+        assert dialog.path == str(Path(original_backup))
+        assert "不能与入库/出库文件保存路径相同或互相包含" in dialog.status
 
     def test_backup_now_success_and_failure(
         self, setting_presenter, tmp_path: Path, inventory_factory, monkeypatch

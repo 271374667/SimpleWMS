@@ -132,6 +132,7 @@ class StorageModel:
 
             # 将DataFrame导出为Excel文件
             save_dir = Path(cfg.get(cfg.storage_path))
+            save_dir.mkdir(parents=True, exist_ok=True)
             EXCEL_FILE = (
                 save_dir
                 / f"入库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
@@ -177,6 +178,7 @@ class StorageModel:
             )
             # 将DataFrame导出为Excel文件
             save_dir = Path(cfg.get(cfg.storage_path))
+            save_dir.mkdir(parents=True, exist_ok=True)
             EXCEL_FILE = (
                 save_dir
                 / f"退货信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"

@@ -35,7 +35,7 @@ SOUND_DIR = ASSETS_DIR / "sounds"
 DATA_DIR = DATA_ROOT / "data"
 TTS_MODEL_DIR = RESOURCE_DIR / "data" / "models" / "vits-zh-hf-theresa"
 TTS_CACHE_DIR = DATA_DIR / "cache" / "tts"
-OUTPUT_DIR = DATA_ROOT / "output"
+OUTPUT_DIR = DATA_DIR / "output"
 RETRIEVE_DIR = OUTPUT_DIR / "retrieval"
 STORAGE_DIR = OUTPUT_DIR / "storage"
 DATABASE_PLUGINS_DIR = SRC_DIR / "common" / "plugins" / "database_plugins"
@@ -58,7 +58,7 @@ CHART_MAX_DISPLAY_COUNT = 50
 
 # 创建文件夹
 def create_dir():
-    for dir_ in [BACKUP_DIR, LOG_DIR]:
+    for dir_ in [BACKUP_DIR, LOG_DIR, OUTPUT_DIR, RETRIEVE_DIR, STORAGE_DIR]:
         if not dir_.exists():
             dir_.mkdir(parents=True)
 

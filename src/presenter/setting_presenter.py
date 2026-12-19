@@ -83,6 +83,14 @@ class SettingPresenter:
     def _change_backup_path_clicked(self, dialog: BackupDialog) -> None:
         """在弹窗中修改备份目录。"""
         if path := QFileDialog.getExistingDirectory(dialog, "选择一个文件夹来保存备份"):
+            storage_path = str(cfg.get(cfg.storage_path))
+            retrieval_path = str(cfg.get(cfg.retrieval_path))
+            if cfg.paths_overlap(path, storage_path) or cfg.paths_overlap(
+                path, retrieval_path
+            ):
+                loguru.logger.warning(f"备份路径与导出路径冲突：{path}")
+                dialog.set_status("备份路径不能与入库/出库文件保存路径相同或互相包含")
+                return
             self.get_model().set_backup_path(path)
             self.get_view().backup_path_card.setContent(path)
             dialog.set_backup_path(path)
@@ -178,8 +186,15 @@ class SettingPresenter:
 
     def _retrieval_path_card_clicked(self) -> None:
         if path := QFileDialog.getExistingDirectory(
-            self.get_view(), "选择一个文件夹来保存备份"
+            self.get_view(), "选择一个文件夹来保存出库的excel文件"
         ):
+            backup_path = str(cfg.get(cfg.backup_path))
+            if cfg.paths_overlap(path, backup_path):
+                self.get_view().show_error_infobar(
+                    "路径冲突",
+                    f"出库文件保存路径不能与备份路径相同或互相包含：{backup_path}",
+                )
+                return
             self.get_view().retrieval_path_card.setContent(path)
             self.get_model().set_retrieval_path(path)
             self.get_view().show_success_infobar(
@@ -190,6 +205,13 @@ class SettingPresenter:
         if path := QFileDialog.getExistingDirectory(
             self.get_view(), "选择一个文件夹来保存入库的excel文件"
         ):
+            backup_path = str(cfg.get(cfg.backup_path))
+            if cfg.paths_overlap(path, backup_path):
+                self.get_view().show_error_infobar(
+                    "路径冲突",
+                    f"入库文件保存路径不能与备份路径相同或互相包含：{backup_path}",
+                )
+                return
             self.get_view().storage_path_card.setContent(path)
             self.get_model().set_storage_path(path)
             self.get_view().show_success_infobar(

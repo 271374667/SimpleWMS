@@ -68,6 +68,7 @@ class RetrievalModel:
                 }
             )
             save_dir = Path(cfg.get(cfg.retrieval_path))
+            save_dir.mkdir(parents=True, exist_ok=True)
             EXCEL_FILE = (
                 save_dir
                 / f"出库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"

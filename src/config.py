@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from qfluentwidgets import (
     ConfigItem,
     FolderValidator,
@@ -58,9 +60,53 @@ class Config(QConfig):
     sound_volume = RangeConfigItem("Audio", "音效音量", 70, RangeValidator(0, 100))
     voice_volume = RangeConfigItem("Audio", "语音音量", 100, RangeValidator(0, 100))
 
+    @staticmethod
+    def paths_overlap(first: str | Path, second: str | Path) -> bool:
+        """判断两个路径是否相同或互为父子目录。
+
+        Args:
+            first: 第一个路径。
+            second: 第二个路径。
+
+        Returns:
+            两个路径相同、互相包含时为 True。
+        """
+        first_path = Path(first).resolve()
+        second_path = Path(second).resolve()
+        return (
+            first_path == second_path
+            or first_path in second_path.parents
+            or second_path in first_path.parents
+        )
+
+    @staticmethod
+    def ensure_export_paths_isolated(target: "Config") -> bool:
+        """确保导出目录与备份目录互不重叠，冲突时回退到默认导出目录。
+
+        Args:
+            target: 待检查的配置对象。
+
+        Returns:
+            是否发生了路径修正。
+        """
+        backup_path = str(target.get(target.backup_path))
+        repaired = False
+        for item, default_dir in (
+            (target.storage_path, STORAGE_DIR),
+            (target.retrieval_path, RETRIEVE_DIR),
+        ):
+            current_path = str(target.get(item))
+            if Config.paths_overlap(current_path, backup_path):
+                target.set(item, str(default_dir))
+                repaired = True
+        if repaired:
+            target.save()
+        return repaired
+
 
 cfg = Config()
 cfg.file = CONFIG_FILE
 if not CONFIG_FILE.exists():
     cfg.save()
 qconfig.load(CONFIG_FILE, cfg)
+Config.ensure_export_paths_isolated(cfg)
