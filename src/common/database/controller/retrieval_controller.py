@@ -68,6 +68,14 @@ class RetrievalController:
             ),
         )
 
+    def set_inventories_sold(self, rows: list[tuple[str, str]]) -> None:
+        """在单个事务中批量设置商品出库波次。
+
+        Args:
+            rows: 每行格式为 ``(EAN13, 波次序号)``。
+        """
+        self._set_model_service.set_waves_for_inventories(rows)
+
     def convert_wave_serial_number_to_wave_name(self, wave_serial_number: str) -> str:
         return convert.WaveConverter.convert_wave_serial_number_to_wave_name(
             wave_serial_number

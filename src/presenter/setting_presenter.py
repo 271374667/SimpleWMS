@@ -1,14 +1,19 @@
+import os
 from pathlib import Path
 
 import loguru
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
+from qthreadwithreturn import QThreadWithReturn
 
+from src.common.backup_manager import BackupError, BackupManager
 from src.component.email_setting_component import EmailSettingComponent
 from src.component.user_manager_component import UserManagerComponent
+from src.config import cfg
 from src.model.setting_model import SettingModel
 from src.presenter.update_presenter import UpdatePresenter
+from src.utils.app_restarter import AppRestarter
 from src.utils.audio_service import AudioService
-from src.utils.run_in_thread import RunInThread
+from src.view.backup_dialog import BackupDialog
 from src.view.setting_view import SettingView
 
 
@@ -16,8 +21,11 @@ class SettingPresenter:
     def __init__(self):
         self._view = SettingView()
         self._model = SettingModel()
+        self._backup_manager = BackupManager()
+        self._backup_dialog: BackupDialog | None = None
         self._user_manager_component = UserManagerComponent()
         self._update_presenter = UpdatePresenter()
+        self._run_in_thread: QThreadWithReturn | None = None
         self._connect_singal()
 
     def get_view(self) -> SettingView:
@@ -27,14 +35,146 @@ class SettingPresenter:
         return self._model
 
     def _backup_path_card_clicked(self) -> None:
-        if path := QFileDialog.getExistingDirectory(
-            self.get_view(), "选择一个文件夹来保存备份"
-        ):
-            self.get_view().backup_path_card.setContent(path)
+        """打开备份与恢复管理弹窗。"""
+        dialog = BackupDialog(self.get_view())
+        self._backup_dialog = dialog
+        self._populate_backup_dialog(dialog)
+
+        dialog.backup_now_requested.connect(lambda: self._backup_now_clicked(dialog))
+        dialog.restore_requested.connect(
+            lambda path: self._restore_backup_clicked(dialog, Path(path))
+        )
+        dialog.change_path_requested.connect(
+            lambda: self._change_backup_path_clicked(dialog)
+        )
+        dialog.open_folder_requested.connect(
+            lambda: self._open_backup_folder_clicked(dialog)
+        )
+        dialog.auto_backup_changed.connect(self._backup_auto_changed)
+        dialog.retention_changed.connect(self._backup_retention_changed)
+
+        try:
+            dialog.exec()
+        finally:
+            self._backup_dialog = None
+
+    def _populate_backup_dialog(self, dialog: BackupDialog) -> None:
+        """用当前配置与备份列表初始化弹窗内容。"""
+        dialog.set_backup_path(str(Path(cfg.get(cfg.backup_path))))
+        dialog.set_auto_enabled(bool(cfg.get(cfg.backup_auto_enabled)))
+        dialog.set_retention(int(cfg.get(cfg.backup_retention_count)))
+        self._refresh_backup_list(dialog)
+
+    def _refresh_backup_list(
+        self, dialog: BackupDialog, status: str | None = None
+    ) -> None:
+        """刷新弹窗中的备份列表与状态文字。"""
+        try:
+            backups = self._backup_manager.list_backups()
+        except Exception as error:
+            loguru.logger.error(f"读取备份列表失败：{error}")
+            backups = []
+            dialog.set_status(f"读取备份列表失败：{error}")
+        else:
+            if status is not None:
+                dialog.set_status(status)
+        dialog.set_backups(backups)
+
+    def _change_backup_path_clicked(self, dialog: BackupDialog) -> None:
+        """在弹窗中修改备份目录。"""
+        if path := QFileDialog.getExistingDirectory(dialog, "选择一个文件夹来保存备份"):
             self.get_model().set_backup_path(path)
-            self.get_view().show_success_infobar(
-                "设置成功", f"备份路径已经设置为{path}", duration=5000
+            self.get_view().backup_path_card.setContent(path)
+            dialog.set_backup_path(path)
+            self._refresh_backup_list(dialog, f"备份路径已设置为：{path}")
+
+    def _backup_now_clicked(self, dialog: BackupDialog) -> None:
+        """立即创建一份手动备份。"""
+        dialog.set_busy(True)
+        dialog.set_status("正在备份……")
+        try:
+            info = self._backup_manager.create_backup("manual")
+        except BackupError as error:
+            loguru.logger.error(f"手动备份失败：{error}")
+            dialog.set_busy(False)
+            dialog.set_status(f"备份失败：{error}")
+            self.get_view().show_error_dialog("备份失败", str(error))
+            return
+        except Exception as error:
+            loguru.logger.exception("手动备份发生未预期错误")
+            dialog.set_busy(False)
+            dialog.set_status(f"备份失败：{error}")
+            self.get_view().show_error_dialog("备份失败", f"备份失败：{error}")
+            return
+        dialog.set_busy(False)
+        self._refresh_backup_list(dialog, f"备份成功：{info.name}")
+
+    def _restore_backup_clicked(self, dialog: BackupDialog, backup_path: Path) -> None:
+        """恢复用户选中的备份，成功后允许立即重启应用。"""
+        confirmed = self.get_view().show_mask_dialog(
+            "确认恢复备份",
+            "恢复会用所选备份覆盖当前数据库，当前数据将回到该备份的时间点。"
+            "恢复前会自动备份当前数据库。\n"
+            f"所选备份：{backup_path.name}\n是否继续？",
+        )
+        if not confirmed:
+            return
+
+        dialog.set_busy(True)
+        dialog.set_status("正在恢复备份……")
+        try:
+            self._backup_manager.restore_backup(backup_path)
+        except BackupError as error:
+            loguru.logger.error(f"恢复备份失败：{error}")
+            dialog.set_busy(False)
+            dialog.set_status(f"恢复失败：{error}")
+            self.get_view().show_error_dialog("恢复失败", str(error))
+            return
+        except Exception as error:
+            loguru.logger.exception("恢复备份发生未预期错误")
+            dialog.set_busy(False)
+            dialog.set_status(f"恢复失败：{error}")
+            self.get_view().show_error_dialog("恢复失败", f"恢复失败：{error}")
+            return
+
+        dialog.set_busy(False)
+        self._refresh_backup_list(
+            dialog, f"恢复成功：{backup_path.name}。建议立即重启软件使数据生效。"
+        )
+        should_restart = self.get_view().show_mask_dialog(
+            "恢复成功",
+            "数据库已经恢复到所选备份。需要重启软件后生效，是否立即重启？",
+        )
+        if not should_restart:
+            dialog.set_status("恢复成功，请稍后手动关闭并重新打开软件使其生效。")
+            return
+        if AppRestarter.restart():
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+        else:
+            self.get_view().show_error_dialog(
+                "重启失败", "无法自动重启软件，请手动关闭并重新打开 SimpleWMS。"
             )
+
+    def _open_backup_folder_clicked(self, dialog: BackupDialog) -> None:
+        """打开备份目录。"""
+        try:
+            directory = self._backup_manager.ensure_backup_dir()
+            os.startfile(directory)
+            dialog.set_status(f"已打开备份目录：{directory}")
+        except Exception as error:
+            loguru.logger.error(f"打开备份目录失败：{error}")
+            dialog.set_status(f"打开备份目录失败：{error}")
+            self.get_view().show_error_dialog("打开失败", f"无法打开备份目录：{error}")
+
+    def _backup_auto_changed(self, enabled: bool) -> None:
+        """保存自动备份开关配置。"""
+        self.get_model().set_backup_auto_enabled(enabled)
+
+    def _backup_retention_changed(self, count: int) -> None:
+        """保存备份保留份数配置。"""
+        self.get_model().set_backup_retention_count(count)
 
     def _retrieval_path_card_clicked(self) -> None:
         if path := QFileDialog.getExistingDirectory(
@@ -124,10 +264,18 @@ class SettingPresenter:
             )
             loguru.logger.success(f"导出数据库到{path}成功")
 
-        self._run_in_thread = RunInThread()
-        self._run_in_thread.set_start_func(run)
-        self._run_in_thread.set_finished_func(finished)
-        self._run_in_thread.start()
+        def failed(error: Exception) -> None:
+            loguru.logger.error(f"导出数据库失败:{error}")
+            self.get_view().finish_state_tooltip()
+            self.get_view().show_error_dialog(
+                "导出失败", f"数据库没有成功导出，请检查后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finished)
+        thread.add_failure_callback(failed)
+        self._run_in_thread = thread
+        thread.start()
 
     def _import_database_card_clicked(self) -> None:
         path = QFileDialog.getOpenFileName(
@@ -152,8 +300,9 @@ class SettingPresenter:
         self.get_view().get_progress_bar().setVal(0)
 
         def run():
-            self.get_model().clear_database()
-            self.get_model().import_database(Path(path))
+            # 导入会清空当前数据库，先自动生成一份导入前快照以便回退
+            self._backup_manager.create_backup("before_import")
+            self.get_model().import_database(Path(path), clear_existing=True)
 
         def finished():
             self.get_view().finish_state_tooltip()
@@ -163,10 +312,19 @@ class SettingPresenter:
             loguru.logger.success(f"导入数据库从{path}成功")
             self.get_view().get_progress_bar().setVal(100)
 
-        self._run_in_thread = RunInThread()
-        self._run_in_thread.set_start_func(run)
-        self._run_in_thread.set_finished_func(finished)
-        self._run_in_thread.start()
+        def failed(error: Exception) -> None:
+            loguru.logger.error(f"导入数据库失败:{error}")
+            self.get_view().finish_state_tooltip()
+            self.get_view().show_error_dialog(
+                "导入失败",
+                f"导入没有完成，数据库已回滚到导入前的状态。\n原因：{error}",
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finished)
+        thread.add_failure_callback(failed)
+        self._run_in_thread = thread
+        thread.start()
 
     def _connect_singal(self) -> None:
         ui = self.get_view()

@@ -39,6 +39,20 @@ class MessageBaseView(QWidget):
         w = MessageBox(title, content, self)
         return bool(w.exec())
 
+    def show_error_dialog(self, title: str = "错误", content: str = "") -> None:
+        """显示只有“知道了”按钮的错误对话框。
+
+        用于后台任务失败等必须让用户明确知晓的场景，不提供取消操作。
+
+        Args:
+            title: 对话框标题。
+            content: 错误说明文字。
+        """
+        w = MessageBox(title, content, self)
+        w.cancelButton.hide()
+        w.yesButton.setText("知道了")
+        w.exec()
+
     def show_info_infobar(
         self,
         title: str = "Title",

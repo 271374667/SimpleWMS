@@ -1,4 +1,5 @@
 import loguru
+from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
@@ -7,7 +8,6 @@ from src.core.dict_typing import RetrievalDict
 from src.model.retrieval_model import RetrievalModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
-from src.utils.run_in_thread import RunInThread
 from src.view.retrieval_view import RetrievalView
 
 
@@ -16,6 +16,7 @@ class RetrievalPresenter:
         self._count = 0
         self._view = RetrievalView()
         self._model = RetrievalModel()
+        self.run_in_thread: QThreadWithReturn | None = None
         self._table_handler = TableHandler(
             self.get_view().get_table_widget(), RetrievalDict
         )
@@ -189,7 +190,9 @@ class RetrievalPresenter:
             return
 
         count = len(data)
-        confirm_segments = SpeechText.outbound_confirm(count, self._current_wave_numbers())
+        confirm_segments = SpeechText.outbound_confirm(
+            count, self._current_wave_numbers()
+        )
         success_segments = SpeechText.outbound_success(count)
         audio = AudioService.instance()
         audio.prefetch(confirm_segments)
@@ -217,10 +220,26 @@ class RetrievalPresenter:
             self.get_view().finish_state_tooltip()
             loguru.logger.debug("状态提示框已经关闭")
 
-        self.run_in_thread = RunInThread()
-        self.run_in_thread.set_start_func(start_func)
-        self.run_in_thread.set_finished_func(finish_func)
-        self.run_in_thread.start()
+        def failed_func(error: Exception) -> None:
+            loguru.logger.error(f"出库写入失败:{error}")
+            message = str(error)
+            self.get_view().finish_state_tooltip()
+            if "已经写入数据库" in message:
+                # 数据库事务已提交，仅 Excel 生成失败：清空表格避免误重复提交
+                audio.play_effect(SoundEffect.ERROR)
+                ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
+                ui.get_table_widget().clearContents()
+                self.get_view().show_error_dialog("出库已写入但导出失败", message)
+                return
+            self.get_view().show_error_dialog(
+                "出库失败", f"数据没有写入数据库，请检查后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(start_func)
+        thread.add_done_callback(finish_func)
+        thread.add_failure_callback(failed_func)
+        self.run_in_thread = thread
+        thread.start()
 
         retrieval_button_pos = (
             self.get_view().get_output_table_button().frameGeometry().topLeft()

@@ -1,7 +1,8 @@
 import loguru
 import velopack
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from src.common.backup_manager import BackupManager
 from src.component.pyinstaller_splashwindow import SplashWindow
 from src.core.constant import ACCOUNT_FILE
 from src.core.enums import AccountPermissionEnum
@@ -10,6 +11,7 @@ from src.presenter.login_presenter import LoginPresenter
 from src.presenter.main_presenter import MainPresenter
 from src.utils.audio_service import AudioService
 from src.utils.audio_ui_filter import AudioUiFilter
+from src.utils.single_instance import SingleInstance
 from src.view.splash_view import SplashView
 
 
@@ -42,11 +44,23 @@ def main():
     SplashWindow.close_splash()
 
     app = QApplication([])
+    if not SingleInstance.acquire():
+        QMessageBox.warning(
+            None,
+            "SimpleWMS",
+            "SimpleWMS 已经在运行中，请切换到已打开的窗口，不要重复启动。",
+        )
+        return
+    try:
+        BackupManager().create_auto_backup_if_needed()
+    except Exception as error:
+        loguru.logger.error(f"启动自动备份失败：{error}")
     Theme.apply(app)
     audio_service = AudioService.instance()
     audio_service.reload_settings()
-    audio_ui_filter = AudioUiFilter(app)
+    _audio_ui_filter = AudioUiFilter(app)
     app.aboutToQuit.connect(audio_service.shutdown)
+    app.aboutToQuit.connect(SingleInstance.release)
     if not ACCOUNT_FILE.exists():
         loguru.logger.warning("没有账户文件,将直接进入管理员模式!")
         start(AccountPermissionEnum.Admin.value)

@@ -29,31 +29,31 @@ def _metadata() -> UpdateMetadata:
     )
 
 
-class SyncRunInThread:
-    """同步执行的 RunInThread 替身，支持把返回值传给 finished_func。"""
+class SyncQThreadWithReturn:
+    """同步执行的 QThreadWithReturn 替身，支持完成与失败回调。"""
 
-    def __init__(self) -> None:
-        self._start_func = None
-        self._args: tuple = ()
-        self._kwargs: dict = {}
-        self._finished_func = None
-
-    def set_start_func(self, func, *args, **kwargs) -> None:
-        self._start_func = (func,)
+    def __init__(self, func, *args, **kwargs) -> None:
+        self._func = func
         self._args = args
         self._kwargs = kwargs
+        self._done_callbacks: list = []
+        self._failure_callbacks: list = []
 
-    def set_finished_func(self, func) -> None:
-        self._finished_func = func
+    def add_done_callback(self, callback) -> None:
+        self._done_callbacks.append(callback)
+
+    def add_failure_callback(self, callback) -> None:
+        self._failure_callbacks.append(callback)
 
     def start(self) -> None:
-        func = self._start_func[0]
-        result = func(*self._args, **self._kwargs)
-        if self._finished_func is not None:
-            if result is None:
-                self._finished_func()
-            else:
-                self._finished_func(result)
+        try:
+            result = self._func(*self._args, **self._kwargs)
+        except Exception as exc:
+            for callback in self._failure_callbacks:
+                callback(exc)
+            return
+        for callback in self._done_callbacks:
+            callback(result)
 
 
 class FakeModel:
@@ -96,7 +96,9 @@ class FakeModel:
 
 @pytest.fixture(autouse=True)
 def sync_threads(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(update_presenter_module, "RunInThread", SyncRunInThread)
+    monkeypatch.setattr(
+        update_presenter_module, "QThreadWithReturn", SyncQThreadWithReturn
+    )
 
 
 class TestUpdatePresenter:

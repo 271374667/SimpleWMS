@@ -7,10 +7,10 @@ from dataclasses import dataclass
 import loguru
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QWidget
+from qthreadwithreturn import QThreadWithReturn
 
 from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
 from src.model.update_model import UpdateError, UpdateModel
-from src.utils.run_in_thread import RunInThread
 from src.view.update_dialog import UpdateDialog
 
 
@@ -42,8 +42,8 @@ class UpdatePresenter(QObject):
         super().__init__()
         self._model: UpdateModel = model or UpdateModel()
         self._dialog: UpdateDialog | None = None
-        self._check_thread: RunInThread | None = None
-        self._download_thread: RunInThread | None = None
+        self._check_thread: QThreadWithReturn | None = None
+        self._download_thread: QThreadWithReturn | None = None
         self._metadata: UpdateMetadata | None = None
         self.download_progress_signal.connect(
             self._on_download_progress,
@@ -88,11 +88,18 @@ class UpdatePresenter(QObject):
                 loguru.logger.exception("检查更新发生未预期错误")
                 return _CheckOutcome(result=None, error=f"检查更新失败：{exc}")
 
-        thread = RunInThread()
-        thread.set_start_func(run_check)
-        thread.set_finished_func(self._on_check_finished)
+        thread = QThreadWithReturn(run_check)
+        thread.add_done_callback(self._on_check_finished)
+        thread.add_failure_callback(self._on_check_failed)
         self._check_thread = thread
         thread.start()
+
+    def _on_check_failed(self, error: Exception) -> None:
+        """处理后台检查更新的未预期异常。"""
+        loguru.logger.error(f"检查更新线程异常：{error}")
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.show_error(f"检查更新失败：{error}")
 
     def _on_check_finished(self, outcome: _CheckOutcome) -> None:
         """处理检查更新结果。"""
@@ -133,11 +140,18 @@ class UpdatePresenter(QObject):
                 loguru.logger.exception("下载更新发生未预期错误")
                 return _DownloadOutcome(error=f"下载更新失败：{exc}")
 
-        thread = RunInThread()
-        thread.set_start_func(run_download)
-        thread.set_finished_func(self._on_download_finished)
+        thread = QThreadWithReturn(run_download)
+        thread.add_done_callback(self._on_download_finished)
+        thread.add_failure_callback(self._on_download_failed)
         self._download_thread = thread
         thread.start()
+
+    def _on_download_failed(self, error: Exception) -> None:
+        """处理后台下载更新的未预期异常。"""
+        loguru.logger.error(f"下载更新线程异常：{error}")
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.show_error(f"下载更新失败：{error}")
 
     def _on_download_progress(self, percent: int) -> None:
         """把后台下载进度同步到弹窗。"""

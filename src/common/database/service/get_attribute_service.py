@@ -118,6 +118,38 @@ class GetAttributeService:
         # 今天尚无波次或暂无任何波次时，从 001 开始
         return f"{year}{month:02d}{day:02d}001"
 
+    def get_recent_product_suggestions(
+        self, limit: int = 200
+    ) -> list[tuple[str, str, float]]:
+        """按最近入库顺序获取历史商品（名称、品牌、价格）用于输入联想。
+
+        Args:
+            limit: 最多返回多少组不同的商品。
+
+        Returns:
+            去重后的 ``(商品名称, 品牌, 价格)`` 列表，最近使用过的排在前。
+        """
+        rows = (
+            self._session.query(
+                model.Inventory.item_name,
+                model.Inventory.brand,
+                model.Inventory.price,
+                func.max(model.Inventory.id).label("latest_id"),
+            )
+            .group_by(
+                model.Inventory.item_name,
+                model.Inventory.brand,
+                model.Inventory.price,
+            )
+            .order_by(func.max(model.Inventory.id).desc())
+            .limit(limit)
+            .all()
+        )
+        return [
+            (str(item_name), str(brand), float(price))
+            for item_name, brand, price, _latest_id in rows
+        ]
+
     # 分组获取
     def get_sold_inventory_and_count_group_by_batch_brand_name(
         self,

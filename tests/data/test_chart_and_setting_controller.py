@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-import pytest
-
 from src.common.database.controller.chart_plugin_controller import ChartPluginController
 from src.common.database.controller.setting_controller import SettingController
 from src.common.database.entity import model
@@ -155,9 +153,7 @@ class TestSettingController:
         assert invs[1].is_active == 0
 
     def test_import_database_reuses_batch_and_wave_cache(self, session, ean13_of):
-        """同一批次对象挂多个库存会在当前代码触发 single_parent 约束；这里覆盖缓存命中的分支。"""
-        from sqlalchemy.exc import InvalidRequestError
-
+        """同一批次/波次可被多条库存共享，只创建一条批次记录。"""
         base = {
             "name": "衣",
             "brand": "牌",
@@ -177,14 +173,16 @@ class TestSettingController:
             "is_wave_active": None,
         }
         ctrl = SettingController()
-        with pytest.raises(InvalidRequestError):
-            ctrl.import_database(
-                [
-                    {**base, "ean13": ean13_of(10)},
-                    {**base, "ean13": ean13_of(11)},
-                ]
-            )
-        session.rollback()
+        ctrl.import_database(
+            [
+                {**base, "ean13": ean13_of(10)},
+                {**base, "ean13": ean13_of(11)},
+            ]
+        )
+        assert session.query(model.Batch).count() == 1
+        assert session.query(model.Inventory).count() == 2
+        items = session.query(model.Inventory).order_by(model.Inventory.id).all()
+        assert [item.batch_id for item in items] == [1, 1]
 
     def test_import_database_wave_cache_hit_with_unique_batches(
         self, session, ean13_of

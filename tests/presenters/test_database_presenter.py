@@ -11,12 +11,12 @@ import pytest
 from src.core.wms_dataclass import BasicSearchDataclass
 from src.presenter import database_presenter as dp
 from src.presenter.database_presenter import DatabasePresenter
-from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
 
 @pytest.fixture
 def database_presenter(qapp, monkeypatch):
-    monkeypatch.setattr(dp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(dp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = DatabasePresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
@@ -255,7 +255,7 @@ class TestDatabasePresenterQueryAndExport:
         assert len(rows) == 4
         assert rec.state_tooltips and rec.finish_tooltips
         assert rec.finish_tooltips[-1][0] == "成功"
-        assert rec.finish_tooltips[-1][1] == f"数据已经成功导出到{str(target)[0]}"
+        assert rec.finish_tooltips[-1][1] == f"数据已经成功导出到{target}"
 
     def test_getters(self, database_presenter):
         presenter, _ = database_presenter

@@ -29,6 +29,10 @@ class TestStorageView:
         assert view.get_delete_current_row_button() is not None
         assert view.get_table_widget() is not None
         assert view.get_display_lcd() is not None
+        assert view.get_summary_label() is not None
+        assert "0 件" in view.get_summary_label().text()
+        view.set_summary_text("测试汇总")
+        assert view.get_summary_label().text() == "测试汇总"
         assert view.get_return_lineedit().isHidden() is True
         assert view.get_return_pushbutton().isHidden() is True
         header = view.get_table_widget().horizontalHeader()

@@ -46,7 +46,18 @@ class SettingController(QObject):
             )
         return result
 
-    def import_database(self, data: List[AllInventoryDict]) -> None:
+    def import_database(
+        self, data: List[AllInventoryDict], clear_existing: bool = False
+    ) -> None:
+        """导入数据库记录。
+
+        Args:
+            data: 待导入的库存、批次、波次行数据。
+            clear_existing: 是否在同一事务中先清空现有数据，用于“导入替换数据库”。
+
+        Raises:
+            Exception: 任意一行导入失败时整体回滚并重新抛出原始异常。
+        """
         data_length = len(data)
         count: int = 0
         # 用字典来缓存,防止重复创建
@@ -61,7 +72,7 @@ class SettingController(QObject):
                 id=item["batch_id"],
                 batch_name=item["batch_name"],
                 batch_serial_number=item["batch_serial_number"],
-                created_time=datetime.strptime(item["batch_created_time"], '%Y/%m/%d %H:%M:%S'),
+                created_time=self._parse_datetime(item["batch_created_time"]),
                 is_active=item["is_batch_active"],
             )
 
@@ -76,6 +87,7 @@ class SettingController(QObject):
                 is_sold=item["is_sold"],
                 return_times=item["return_times"],
                 is_active=item["is_inventory_active"],
+                batch_id=item["batch_id"],
             )
 
             if item["wave_id"]:
@@ -83,18 +95,49 @@ class SettingController(QObject):
                     id=item["wave_id"],
                     wave_name=item["wave_name"],
                     wave_serial_number=item["wave_serial_number"],
-                    created_time=datetime.strptime(item["wave_created_time"], '%Y/%m/%d %H:%M:%S'),
+                    created_time=self._parse_datetime(item["wave_created_time"]),
                     is_active=item["is_wave_active"],
                 )
 
                 if item["wave_serial_number"] not in wave_cache:
                     wave_cache[item["wave_serial_number"]] = wave
 
-                inventory.wave = wave_cache[item["wave_serial_number"]]
-            inventory.batch = batch_cache[item["batch_serial_number"]]
+                inventory.wave_id = item["wave_id"]
             inventory_cache.append(inventory)
 
-        self._add_model_service.add_many_records(inventory_cache)
+        if clear_existing:
+            self._clear_service.clear_all(commit=False)
+        self._add_model_service.add_import_records(
+            batches=list(batch_cache.values()),
+            waves=list(wave_cache.values()),
+            inventories=inventory_cache,
+            commit=True,
+        )
+
+    @staticmethod
+    def _parse_datetime(value: object) -> datetime:
+        """兼容 datetime 与常见字符串格式解析导入时间。
+
+        Args:
+            value: Excel 读出的时间值。
+
+        Returns:
+            解析后的 datetime。
+        """
+        if isinstance(value, datetime):
+            return value
+        text = str(value).strip()
+        for fmt in (
+            "%Y/%m/%d %H:%M:%S",
+            "%Y-%m-%d %H:%M:%S",
+            "%Y/%m/%d %H:%M",
+            "%Y-%m-%d %H:%M",
+        ):
+            try:
+                return datetime.strptime(text, fmt)
+            except ValueError:
+                continue
+        return datetime.fromisoformat(text)
 
     def clear_database(self) -> None:
         self._clear_service.clear_all()

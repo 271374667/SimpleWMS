@@ -36,26 +36,32 @@ class StorageController:
         return query.first()
 
     def export_to_database(self, data: List[Tuple[str, str, float, str]]) -> None:
-        """导出数据到数据库"""
+        """在单个事务中批量写入入库数据。
+
+        Args:
+            data: 每行格式为 ``(商品名称, 品牌, 价格, 批次序号)``。
+        """
+        rows: list[tuple[str, str, float, str, str]] = []
         for item_name, brand, price, batch_serial_number in data:
             batch_name = (
                 convert.BatchConverter.convert_batch_serial_number_to_batch_name(
                     batch_serial_number
                 )
             )
-            batch_sqlalchemy_model = model.Batch(
-                batch_serial_number=batch_serial_number, batch_name=batch_name
+            rows.append(
+                (item_name, brand, float(price), batch_serial_number, batch_name)
             )
-            self._add_model_service.add_inventory(
-                item_name=item_name,
-                price=price,
-                brand=brand,
-                batch=batch_sqlalchemy_model,
-            )
+        self._add_model_service.add_inventory_batch(rows)
 
     def get_latest_batch_serial_number(self) -> str:
         """计算当前应使用的批次序号，不创建批次记录。"""
         return self._get_attribute_service.get_latest_batch_serial_number()
+
+    def get_recent_product_suggestions(
+        self, limit: int = 200
+    ) -> list[tuple[str, str, float]]:
+        """获取历史商品联想数据（名称、品牌、价格）。"""
+        return self._get_attribute_service.get_recent_product_suggestions(limit=limit)
 
     def get_all_inventory_and_batch_greater_than_id(self, id: int) -> List[StorageData]:
         """获取所有的库存信息
@@ -102,6 +108,10 @@ class StorageController:
     def set_inventory_return_times_and_is_sold(self, ean13: str) -> None:
         """设置库存的退货次数和是否出库"""
         self._set_model_service.set_inventory_return_and_sold(ean13)
+
+    def set_inventories_return_times_and_is_sold(self, ean13s: list[str]) -> None:
+        """在单个事务中批量设置库存的退货次数和是否出库。"""
+        self._set_model_service.set_inventories_return_and_sold(ean13s)
 
     def _is_batch_today(self, serial_number: str) -> bool:
         """判断这个批次是否是今天的"""

@@ -11,7 +11,7 @@ import pytest
 from src.config import Font, cfg
 from src.presenter import setting_presenter as sp
 from src.presenter.setting_presenter import SettingPresenter
-from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
 
 class FakeEmailComponent:
@@ -45,11 +45,68 @@ class FakeFileDialog:
         return FakeFileDialog.open_result
 
 
+class FakeSignal:
+    def __init__(self) -> None:
+        self.slots: list = []
+
+    def connect(self, slot) -> None:
+        self.slots.append(slot)
+
+    def emit(self, *args) -> None:
+        for slot in list(self.slots):
+            slot(*args)
+
+
+class FakeBackupDialog:
+    instances: list = []
+
+    def __init__(self, parent=None) -> None:
+        self.parent = parent
+        self.path = ""
+        self.auto_enabled = True
+        self.retention = 30
+        self.backups: list = []
+        self.status = ""
+        self.busy = False
+        self.exec_called = False
+        self.backup_now_requested = FakeSignal()
+        self.restore_requested = FakeSignal()
+        self.change_path_requested = FakeSignal()
+        self.open_folder_requested = FakeSignal()
+        self.auto_backup_changed = FakeSignal()
+        self.retention_changed = FakeSignal()
+        FakeBackupDialog.instances.append(self)
+
+    def set_backup_path(self, path: str) -> None:
+        self.path = path
+
+    def set_auto_enabled(self, enabled: bool) -> None:
+        self.auto_enabled = enabled
+
+    def set_retention(self, count: int) -> None:
+        self.retention = count
+
+    def set_backups(self, backups: list) -> None:
+        self.backups = list(backups)
+
+    def set_status(self, text: str) -> None:
+        self.status = text
+
+    def set_busy(self, is_busy: bool) -> None:
+        self.busy = is_busy
+
+    def exec(self) -> int:
+        self.exec_called = True
+        return 0
+
+
 @pytest.fixture
 def setting_presenter(qapp, monkeypatch):
-    monkeypatch.setattr(sp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     monkeypatch.setattr(sp, "EmailSettingComponent", FakeEmailComponent)
     monkeypatch.setattr(sp, "QFileDialog", FakeFileDialog)
+    monkeypatch.setattr(sp, "BackupDialog", FakeBackupDialog)
+    FakeBackupDialog.instances = []
     FakeEmailComponent.result = True
     FakeEmailComponent.account = "a@qq.com"
     FakeEmailComponent.key = "secret"
@@ -75,14 +132,12 @@ class TestSettingPresenterCards:
     def test_path_cards_cancel_and_set(self, setting_presenter, tmp_path: Path):
         presenter, rec = setting_presenter
         view = presenter.get_view()
-        # 取消选择不更新（三个路径卡片都覆盖取消分支）
-        view.backup_path_card.clicked.emit()
+        # 取消选择不更新（出库/入库两个路径卡片）
         view.retrieval_path_card.clicked.emit()
         view.storage_path_card.clicked.emit()
         assert rec.infobars == []
 
         for attr, cfg_name, card_attr, title in [
-            ("设置备份", "backup_path", "backup_path_card", "备份路径已经设置为"),
             (
                 "设置出库",
                 "retrieval_path",
@@ -183,6 +238,144 @@ class TestSettingPresenterCards:
         assert opened == [presenter.get_view()]
 
 
+class TestSettingPresenterBackupDialog:
+    def test_backup_card_opens_dialog_with_current_settings(
+        self, setting_presenter, tmp_path: Path
+    ):
+        presenter, _ = setting_presenter
+        FakeBackupDialog.instances = []
+        presenter.get_view().backup_path_card.clicked.emit()
+        assert len(FakeBackupDialog.instances) == 1
+        dialog = FakeBackupDialog.instances[0]
+        assert dialog.parent is presenter.get_view()
+        assert Path(dialog.path) == Path(cfg.get(cfg.backup_path))
+        assert dialog.auto_enabled is True
+        assert dialog.retention == 30
+        assert dialog.backups == []
+        assert dialog.exec_called is True
+        assert presenter._backup_dialog is None
+
+    def test_change_path_auto_and_retention_settings(
+        self, setting_presenter, tmp_path: Path, opened_paths
+    ):
+        presenter, rec = setting_presenter
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+
+        new_dir = tmp_path / "new_backup"
+        FakeFileDialog.directory_result = str(new_dir)
+        dialog.change_path_requested.emit()
+        assert Path(cfg.get(cfg.backup_path)) == new_dir
+        assert dialog.path == str(new_dir)
+        assert presenter.get_view().backup_path_card.contentLabel.text() == str(new_dir)
+
+        dialog.auto_backup_changed.emit(False)
+        dialog.retention_changed.emit(15)
+        assert cfg.get(cfg.backup_auto_enabled) is False
+        assert cfg.get(cfg.backup_retention_count) == 15
+
+        dialog.open_folder_requested.emit()
+        assert opened_paths == [str(new_dir)]
+
+    def test_backup_now_success_and_failure(
+        self, setting_presenter, tmp_path: Path, inventory_factory, monkeypatch
+    ):
+        from src.common.backup_manager import BackupError
+
+        presenter, rec = setting_presenter
+        inventory_factory()
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+
+        dialog.backup_now_requested.emit()
+        backups = list(
+            Path(cfg.get(cfg.backup_path)).glob("SimpleWMS_backup_*_manual.db")
+        )
+        assert len(backups) == 1
+        assert dialog.status.startswith("备份成功")
+        assert len(dialog.backups) == 1
+
+        # 模拟备份过程抛出可预期错误
+        def fail_backup(reason: str = "manual"):
+            raise BackupError("磁盘空间不足")
+
+        monkeypatch.setattr(presenter._backup_manager, "create_backup", fail_backup)
+        dialog.backup_now_requested.emit()
+        assert "备份失败" in dialog.status
+        assert rec.error_dialogs and rec.error_dialogs[-1][0] == "备份失败"
+
+    def test_restore_selected_backup_and_restart(
+        self, setting_presenter, inventory_factory, session, monkeypatch
+    ):
+        from src.common.database.entity import model
+        from src.common.backup_manager import BackupManager
+
+        presenter, rec = setting_presenter
+        keep = inventory_factory(item_name="备份内商品")
+        keep_id = keep.id
+        manager = BackupManager()
+        backup = manager.create_backup("manual")
+
+        extra = inventory_factory(item_name="备份后新增")
+        extra_id = extra.id
+
+        restarted: list[bool] = []
+        quit_calls: list[bool] = []
+
+        class FakeAppInstance:
+            @staticmethod
+            def quit() -> None:
+                quit_calls.append(True)
+
+        class FakeQApplication:
+            @staticmethod
+            def instance():
+                return FakeAppInstance()
+
+        monkeypatch.setattr(sp, "QApplication", FakeQApplication)
+        monkeypatch.setattr(
+            sp.AppRestarter,
+            "restart",
+            staticmethod(lambda: restarted.append(True) or True),
+        )
+
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+        rec.dialog_results = [True, True]
+        dialog.restore_requested.emit(str(backup.path))
+
+        assert restarted == [True]
+        assert quit_calls == [True]
+        session.expire_all()
+        ids = {item.id for item in session.query(model.Inventory).all()}
+        assert keep_id in ids
+        assert extra_id not in ids
+        backup_files = list(Path(cfg.get(cfg.backup_path)).glob("*"))
+        assert any("_before_restore" in p.name for p in backup_files)
+        assert any("_before_import" not in p.name for p in backup_files)
+
+    def test_restore_cancel_and_invalid_backup(
+        self, setting_presenter, tmp_path: Path, inventory_factory
+    ):
+        presenter, rec = setting_presenter
+        inventory_factory()
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+
+        # 取消恢复
+        rec.dialog_results = [False]
+        dialog.restore_requested.emit(str(tmp_path / "missing.db"))
+        assert rec.error_dialogs == []
+
+        # 无效备份文件
+        invalid = tmp_path / "invalid.db"
+        invalid.write_text("not a sqlite db", encoding="utf-8")
+        rec.dialog_results = [True]
+        dialog.restore_requested.emit(str(invalid))
+        assert rec.error_dialogs and rec.error_dialogs[-1][0] == "恢复失败"
+        assert "恢复失败" in dialog.status
+
+
 class TestSettingPresenterImportExport:
     def test_export_database_cancel_and_success(
         self, setting_presenter, tmp_path: Path, inventory_factory, opened_paths
@@ -279,8 +472,48 @@ class TestSettingPresenterImportExport:
         assert view.get_progress_bar().getVal() == 100
         assert session.query(model.Inventory).count() == 1
         assert session.query(model.Inventory).one().item_name == "导入衣"
+        assert list(
+            Path(cfg.get(cfg.backup_path)).glob("SimpleWMS_backup_*_before_import.db")
+        )
 
     def test_getters(self, setting_presenter):
         presenter, _ = setting_presenter
         assert presenter.get_view() is not None
         assert presenter.get_model() is not None
+
+
+class TestSettingPresenterBackgroundFailures:
+    def test_export_database_failure_shows_error_dialog(
+        self, setting_presenter, monkeypatch
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        FakeFileDialog.save_result = ("C:/tmp/out.xlsx", "Excel Files (*.xlsx)")
+
+        def fail_export(_path):
+            raise RuntimeError("磁盘已满")
+
+        monkeypatch.setattr(presenter.get_model(), "export_database", fail_export)
+        view.export_database_card.clicked.emit()
+        assert rec.error_dialogs
+        assert rec.error_dialogs[-1][0] == "导出失败"
+        assert "磁盘已满" in rec.error_dialogs[-1][1]
+
+    def test_import_database_failure_shows_error_dialog(
+        self, setting_presenter, monkeypatch, tmp_path: Path
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        path = tmp_path / "import.xlsx"
+        path.write_bytes(b"placeholder")
+        FakeFileDialog.open_result = (str(path), "Excel Files (*.xlsx)")
+        rec.dialog_result = True
+
+        def fail_import(_path, clear_existing=False):
+            raise RuntimeError("导入数据损坏")
+
+        monkeypatch.setattr(presenter.get_model(), "import_database", fail_import)
+        view.import_database_card.clicked.emit()
+        assert rec.error_dialogs
+        assert rec.error_dialogs[-1][0] == "导入失败"
+        assert "导入数据损坏" in rec.error_dialogs[-1][1]

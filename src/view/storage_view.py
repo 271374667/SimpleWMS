@@ -1,5 +1,6 @@
 from PySide6.QtWidgets import QApplication, QLCDNumber, QWidget
 from qfluentwidgets.components import (
+    BodyLabel,
     DoubleSpinBox,
     LineEdit,
     PrimaryPushButton,
@@ -24,6 +25,11 @@ class StorageView(MessageBaseView):
 
         self.setWindowTitle("存储")
         self.setObjectName("storage_view")
+        self.summary_label = BodyLabel(self)
+        self.summary_label.setObjectName("storageSummaryLabel")
+        self.summary_label.setText("当前待入库：0 件 · 合计 ¥0.00")
+        # 放在右侧工具条与表格之间，便于提交前核对件数、金额与批次
+        self.ui.verticalLayout_4.insertWidget(1, self.summary_label)
         self.initialize()
 
         # 默认隐藏退货输入框和退货按钮
@@ -74,6 +80,14 @@ class StorageView(MessageBaseView):
 
     def get_display_lcd(self) -> QLCDNumber:
         return self.ui.lcdNumber
+
+    def get_summary_label(self) -> BodyLabel:
+        """获取待入库数据汇总标签。"""
+        return self.summary_label
+
+    def set_summary_text(self, text: str) -> None:
+        """设置待入库数据汇总文字。"""
+        self.summary_label.setText(text)
 
     def initialize(self) -> None:
         # 设置输入框可以直接删除

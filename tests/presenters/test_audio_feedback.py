@@ -10,7 +10,7 @@ from src.presenter import retrieval_presenter as rp
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
 from src.presenter.storage_presenter import StoragePresenter
-from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
 
 class AudioRecorder:
@@ -47,7 +47,7 @@ def audio(monkeypatch):
 
 @pytest.fixture
 def retrieval(qapp, monkeypatch, audio):
-    monkeypatch.setattr(rp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(rp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = RetrievalPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
@@ -56,7 +56,7 @@ def retrieval(qapp, monkeypatch, audio):
 
 @pytest.fixture
 def storage(qapp, monkeypatch, audio):
-    monkeypatch.setattr(sp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = StoragePresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
@@ -100,9 +100,7 @@ class TestRetrievalAudioFeedback:
         assert audio.spoken == [SpeechText.ERR_DUP]
         assert audio.scan_results[-1] is False
 
-        sold = inventory_factory(
-            item_name="售", brand="牌", price=10.0, is_sold=1
-        )
+        sold = inventory_factory(item_name="售", brand="牌", price=10.0, is_sold=1)
         _scan(presenter, ean13_of(sold.id))
         assert audio.spoken[-1] == SpeechText.ERR_SOLD
         assert audio.scan_results[-1] is False

@@ -3,6 +3,7 @@ from typing import Optional
 import loguru
 from PySide6.QtWidgets import QApplication, QFileDialog, QVBoxLayout
 from qfluentwidgets.components import ComboBox
+from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.plugins.plugin_base import DatabasePluginBase
@@ -10,7 +11,6 @@ from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.model.database_model import DatabaseModel
 from src.utils.audio_service import AudioService
 from src.utils.excel_handler import ExcelHandler
-from src.utils.run_in_thread import RunInThread
 from src.view.database_view import DatabaseView
 from src.core.theme import Theme
 
@@ -21,6 +21,7 @@ class DatabasePresenter:
         self._model = DatabaseModel()
         self._database_plugin_manager = DatabasePluginManager()
         self._excel_handler = ExcelHandler()
+        self._run_in_thread: QThreadWithReturn | None = None
         loguru.logger.debug(
             f"当前启用插件:{self._database_plugin_manager.get_all_plugins()}"
         )
@@ -159,8 +160,6 @@ class DatabasePresenter:
         self._submit()
 
     def _export_table(self) -> None:
-        self._run_in_thread = RunInThread()
-
         file_path, _ = QFileDialog.getSaveFileName(
             self.get_view(), "保存文件", "", "Excel Files (*.xlsx)"
         )
@@ -172,18 +171,27 @@ class DatabasePresenter:
             "正在导出数据...", f"正在导出数据到{file_path}"
         )
 
-        def run():
+        def run() -> None:
             self._excel_handler.set_data(self.get_view().get_table().get_data())
             self._excel_handler.export2excel(file_path)
 
         def finish() -> None:
             self.get_view().finish_state_tooltip(
-                "成功", f"数据已经成功导出到{file_path[0]}"
+                "成功", f"数据已经成功导出到{file_path}"
             )
 
-        self._run_in_thread.set_start_func(run)
-        self._run_in_thread.set_finished_func(finish)
-        self._run_in_thread.start()
+        def failed(error: Exception) -> None:
+            loguru.logger.error(f"导出表格失败:{error}")
+            self.get_view().finish_state_tooltip()
+            self.get_view().show_error_dialog(
+                "导出失败", f"数据没有导出到文件，请检查后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finish)
+        thread.add_failure_callback(failed)
+        self._run_in_thread = thread
+        thread.start()
 
     def _on_cell_edit_rejected(self) -> None:
         """表格单元格尝试修改时播放报错音效，单元格本身保持原值。"""

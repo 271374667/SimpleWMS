@@ -7,7 +7,6 @@ import polars as pl
 from PySide6.QtCore import Signal
 
 from src.common.database.controller.setting_controller import SettingController
-from src.common.database.utils import convert
 from src.config import cfg
 from src.core.dict_typing import AllInventoryDict
 
@@ -22,6 +21,14 @@ class SettingModel:
 
     def set_backup_path(self, path: str) -> None:
         self._cfg.set(cfg.backup_path, path)
+
+    def set_backup_auto_enabled(self, enabled: bool) -> None:
+        """设置启动时是否自动备份。"""
+        self._cfg.set(cfg.backup_auto_enabled, enabled)
+
+    def set_backup_retention_count(self, count: int) -> None:
+        """设置备份保留份数。"""
+        self._cfg.set(cfg.backup_retention_count, count)
 
     def set_retrieval_path(self, path: str) -> None:
         self._cfg.set(cfg.retrieval_path, path)
@@ -73,20 +80,22 @@ class SettingModel:
         # 打开保存的文件夹
         os.startfile(file_path.parent)
 
-    def import_database(self, file_path: Path) -> None:
-        """导入数据库"""
-        # TODO: 当前的数据库非常耗时,需要优化
+    def import_database(self, file_path: Path, clear_existing: bool = False) -> None:
+        """导入数据库。
+
+        Args:
+            file_path: 待导入的 xlsx 文件路径。
+            clear_existing: 是否在同一事务中清空当前数据库后再导入。
+        """
         result = pl.read_excel(file_path)
         loguru.logger.debug(f"一共有{result.height}条数据")
         # 将所有的ean13从数字转换成字符串,同时使用zfill来补全到13位
-        result = result.with_columns(
-            pl.col("ean13").cast(pl.Utf8).str.zfill(13)
-        )
+        result = result.with_columns(pl.col("ean13").cast(pl.Utf8).str.zfill(13))
 
         # polars to_dicts() 返回的值中：空值为 None，datetime 列已为 Python datetime
         data: List[AllInventoryDict] = result.to_dicts()
 
-        self._setting_controller.import_database(data)
+        self._setting_controller.import_database(data, clear_existing=clear_existing)
         loguru.logger.debug("导入数据库完成")
 
     def clear_database(self) -> None:

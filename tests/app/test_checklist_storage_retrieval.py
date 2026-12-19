@@ -14,11 +14,11 @@ from src.presenter import retrieval_presenter as rp
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
 from src.presenter.storage_presenter import StoragePresenter
-from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
 
 def _new_storage(monkeypatch):
-    monkeypatch.setattr(sp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = StoragePresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
@@ -26,7 +26,7 @@ def _new_storage(monkeypatch):
 
 
 def _new_retrieval(monkeypatch):
-    monkeypatch.setattr(rp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(rp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = RetrievalPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())

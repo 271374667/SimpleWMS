@@ -15,6 +15,8 @@ class TestSettingModel:
     def test_setter_methods_write_cfg(self, tmp_path: Path):
         model = SettingModel()
         model.set_backup_path(str(tmp_path / "backup"))
+        model.set_backup_auto_enabled(False)
+        model.set_backup_retention_count(15)
         model.set_retrieval_path(str(tmp_path / "retrieval"))
         model.set_storage_path(str(tmp_path / "storage"))
         model.set_font(Font.BOLD)
@@ -27,6 +29,8 @@ class TestSettingModel:
         model.set_sound_volume(30)
         model.set_voice_volume(60)
         assert Path(cfg.get(cfg.backup_path)) == tmp_path / "backup"
+        assert cfg.get(cfg.backup_auto_enabled) is False
+        assert cfg.get(cfg.backup_retention_count) == 15
         assert Path(cfg.get(cfg.retrieval_path)) == tmp_path / "retrieval"
         assert Path(cfg.get(cfg.storage_path)) == tmp_path / "storage"
         assert cfg.get(cfg.font) is Font.BOLD

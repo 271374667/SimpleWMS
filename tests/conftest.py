@@ -36,6 +36,8 @@ _CONFIG_ITEM_NAMES = (
     "log_rotation_days",
     "log_retention_days",
     "backup_path",
+    "backup_auto_enabled",
+    "backup_retention_count",
     "storage_path",
     "retrieval_path",
     "font",
@@ -68,6 +70,8 @@ def isolated_runtime(
     # 1. 配置对象恢复到测试前状态，并把文件路径与各类目录指向临时目录
     original_values = {name: cfg.get(getattr(cfg, name)) for name in _CONFIG_ITEM_NAMES}
     original_file = getattr(cfg, "file", None)
+    cfg.set(cfg.backup_auto_enabled, True)
+    cfg.set(cfg.backup_retention_count, 30)
 
     output_dir = tmp_path / "output"
     storage_dir = output_dir / "storage"
@@ -98,6 +102,9 @@ def isolated_runtime(
     monkeypatch.setattr(_db, "engine", engine)
     monkeypatch.setattr(_model, "engine", engine)
     monkeypatch.setattr(_model, "DATABASE_FILE", db_file)
+    import src.core.constant as _constant_module
+
+    monkeypatch.setattr(_constant_module, "DATABASE_FILE", db_file)
 
     yield tmp_path
 

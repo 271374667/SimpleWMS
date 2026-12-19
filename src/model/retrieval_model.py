@@ -43,40 +43,43 @@ class RetrievalModel:
         return self._db_controller.get_lastest_wave_serial_number()
 
     def export_data(self, data: List[RetrievalDict]) -> None:
-        # 将原本的inventory里面的is_sold设置为1,然后新增一个Wave
-        for each in data:
-            # each = ['名称', '品牌', '价格', '波次名称', '入库时间', 'EAN13']
-            self._db_controller.set_inventory_sold(
-                each["ean13"], each["wave_serial_number"]
+        # 在单个事务中把 inventory 的 is_sold 设置为 1 并绑定波次
+        self._db_controller.set_inventories_sold(
+            [(each["ean13"], each["wave_serial_number"]) for each in data]
+        )
+
+        try:
+            # 将数据导出到xlsx文件
+            df = pl.DataFrame(
+                {
+                    "名称": [str(each["name"]) for each in data],
+                    "品牌": [str(each["brand"]) for each in data],
+                    "价格": [float(each["price"]) for each in data],
+                    "波次名称": [
+                        self._db_controller.convert_wave_serial_number_to_wave_name(
+                            each["wave_serial_number"]
+                        )
+                        for each in data
+                    ],
+                    "入库时间": [
+                        self._to_datetime(each["storage_time"]) for each in data
+                    ],
+                    "EAN13": [str(each["ean13"]) for each in data],
+                }
             )
-
-        # 将数据导出到xlsx文件
-        # 将DataFrame导出为Excel文件
-
-        # TODO: 之后这个方法改成yield之后会删去列表推导式
-        df = pl.DataFrame(
-            {
-                "名称": [str(each["name"]) for each in data],
-                "品牌": [str(each["brand"]) for each in data],
-                "价格": [float(each["price"]) for each in data],
-                "波次名称": [
-                    self._db_controller.convert_wave_serial_number_to_wave_name(
-                        each["wave_serial_number"]
-                    )
-                    for each in data
-                ],
-                "入库时间": [self._to_datetime(each["storage_time"]) for each in data],
-                "EAN13": [str(each["ean13"]) for each in data],
-            }
-        )
-        save_dir = Path(cfg.get(cfg.retrieval_path))
-        EXCEL_FILE = (
-            save_dir / f"出库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
-        )
-        df.write_excel(EXCEL_FILE)
-        loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
-        loguru.logger.debug(f"本次导出了{df.height}条数据到Excel文件")
-        os.startfile(save_dir)
+            save_dir = Path(cfg.get(cfg.retrieval_path))
+            EXCEL_FILE = (
+                save_dir
+                / f"出库信息{datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.xlsx"
+            )
+            df.write_excel(EXCEL_FILE)
+            loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
+            loguru.logger.debug(f"本次导出了{df.height}条数据到Excel文件")
+            os.startfile(save_dir)
+        except Exception as error:
+            raise RuntimeError(
+                f"出库数据已经写入数据库，但生成出库 Excel 失败，请勿重复提交。原因：{error}"
+            ) from error
 
     @staticmethod
     def _to_datetime(value: object) -> datetime:

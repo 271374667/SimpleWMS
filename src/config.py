@@ -57,6 +57,10 @@ class Config(QConfig):
 
     # 存储
     backup_path = ConfigItem("Storage", "备份路径", str(BACKUP_DIR), FolderValidator())
+    backup_auto_enabled = ConfigItem("Storage", "启动时自动备份", True, None)
+    backup_retention_count = RangeConfigItem(
+        "Storage", "备份保留份数", 30, RangeValidator(3, 200)
+    )
     storage_path = ConfigItem(
         "Storage", "入库文件保存路径", str(STORAGE_DIR), FolderValidator()
     )

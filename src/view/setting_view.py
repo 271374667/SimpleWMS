@@ -102,9 +102,9 @@ class SettingView(MessageBaseView):
             self.appearance_group,
         )
         self.backup_path_card = PushSettingCard(
-            "备份路径",
+            "备份管理",
             QIcon(":/icons/images/icons/save_archive.svg"),
-            "请选择一个地址来进行备份",
+            "备份与恢复",
             cfg.get(cfg.backup_path),
             self.storage_group,
         )
@@ -222,6 +222,9 @@ class SettingView(MessageBaseView):
         )
         self.log_retention_days_card.setToolTip("会删除过了指定时间的日志,默认为30天")
         self.font_card.setToolTip("字体越粗,打印机打印的字体越粗,默认为常规")
+        self.backup_path_card.setToolTip(
+            "点击打开备份管理弹窗，可设置备份路径、立即备份与恢复数据库"
+        )
         self.storage_path_card.setToolTip(
             "入库excel文件保存路径,默认为storage文件夹,文件夹下请不要存放其他文件"
         )

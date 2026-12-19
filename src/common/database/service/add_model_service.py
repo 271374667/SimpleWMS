@@ -25,9 +25,101 @@ class AddModelService:
         self._session.add(inventory_model)
         self._session.commit()
 
-    def add_many_records(self, inventory_models: list[model.Inventory]) -> None:
-        self._session.add_all(inventory_models)
-        self._session.commit()
+    def add_many_records(
+        self, inventory_models: list[model.Inventory], commit: bool = True
+    ) -> None:
+        """批量写入库存记录。
+
+        Args:
+            inventory_models: 待写入的库存模型列表。
+            commit: 是否在本次调用结束时提交事务；为 False 时由调用方统一提交。
+        """
+        if not inventory_models:
+            if commit:
+                self._session.commit()
+            return
+        try:
+            self._session.add_all(inventory_models)
+            if commit:
+                self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
+
+    def add_inventory_batch(self, rows: list[tuple[str, str, float, str, str]]) -> None:
+        """在单个事务中批量创建库存记录及所需批次。
+
+        Args:
+            rows: 每行格式为 ``(商品名称, 品牌, 价格, 批次序号, 批次名称)``。
+
+        Raises:
+            Exception: 任意一行写入失败时整体回滚并重新抛出原始异常。
+        """
+        if not rows:
+            return
+        try:
+            serials = {row[3] for row in rows}
+            batch_map = {
+                batch.batch_serial_number: batch
+                for batch in self._session.query(model.Batch)
+                .filter(model.Batch.batch_serial_number.in_(serials))
+                .all()
+            }
+            new_batches: list[model.Batch] = []
+            for item_name, brand, price, serial, batch_name in rows:
+                if serial not in batch_map:
+                    batch = model.Batch(
+                        batch_serial_number=serial, batch_name=batch_name
+                    )
+                    batch_map[serial] = batch
+                    new_batches.append(batch)
+            if new_batches:
+                self._session.add_all(new_batches)
+                self._session.flush()
+            for item_name, brand, price, serial, _batch_name in rows:
+                # 使用 batch_id 关联，避免 Batch 的 single_parent 关系限制导致多条库存无法共享同一批次
+                self._session.add(
+                    model.Inventory(
+                        item_name=item_name,
+                        brand=brand,
+                        price=price,
+                        batch_id=batch_map[serial].id,
+                    )
+                )
+            self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
+
+    def add_import_records(
+        self,
+        batches: list[model.Batch],
+        waves: list[model.Wave],
+        inventories: list[model.Inventory],
+        commit: bool = True,
+    ) -> None:
+        """在单个事务中写入导入的批次、波次与库存记录。
+
+        Args:
+            batches: 去重后的批次模型列表。
+            waves: 去重后的波次模型列表。
+            inventories: 已设置好外键 id 的库存模型列表。
+            commit: 是否在本次调用结束时提交事务。
+        """
+        try:
+            if batches:
+                self._session.add_all(batches)
+            if waves:
+                self._session.add_all(waves)
+            if batches or waves:
+                self._session.flush()
+            if inventories:
+                self._session.add_all(inventories)
+            if commit:
+                self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
 
     def add_inventory(
         self,

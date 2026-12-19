@@ -8,27 +8,43 @@ class ClearService:
     def __init__(self):
         self._session = get_session()
 
-    def clear_all(self) -> None:
-        # 只清除其中的数据,不清除表
-        self.clear_wave()
-        self.clear_batch()
-        self.clear_inventory()
+    def clear_all(self, commit: bool = True) -> None:
+        """清空全部库存、批次与波次数据。
+
+        Args:
+            commit: 是否在本次调用结束时提交事务；为 False 时由调用方统一提交。
+        """
+        try:
+            # 只清除其中的数据,不清除表
+            self.clear_wave(commit=commit)
+            self.clear_batch(commit=commit)
+            self.clear_inventory(commit=commit)
+        except Exception:
+            if not commit:
+                self._session.rollback()
+            raise
 
         loguru.logger.success("清空数据库完成")
 
-    def clear_inventory(self) -> None:
+    def clear_inventory(self, commit: bool = True) -> None:
+        """清空库存表。"""
         self._session.query(model.Inventory).delete()
-        self._session.commit()
+        if commit:
+            self._session.commit()
         loguru.logger.success("清空库存完成")
 
-    def clear_batch(self) -> None:
+    def clear_batch(self, commit: bool = True) -> None:
+        """清空批次表。"""
         self._session.query(model.Batch).delete()
-        self._session.commit()
+        if commit:
+            self._session.commit()
         loguru.logger.success("清空批次完成")
 
-    def clear_wave(self) -> None:
+    def clear_wave(self, commit: bool = True) -> None:
+        """清空波次表。"""
         self._session.query(model.Wave).delete()
-        self._session.commit()
+        if commit:
+            self._session.commit()
         loguru.logger.success("清空波次完成")
 
 

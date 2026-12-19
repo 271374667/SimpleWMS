@@ -112,17 +112,59 @@ class FakeLoginPresenter:
         return self.view
 
 
+class FakeSingleInstance:
+    acquire_result = True
+    acquire_calls = 0
+    release_calls = 0
+
+    @classmethod
+    def acquire(cls) -> bool:
+        cls.acquire_calls += 1
+        return cls.acquire_result
+
+    @classmethod
+    def release(cls) -> None:
+        cls.release_calls += 1
+
+
+class FakeMessageBox:
+    warnings = []
+
+    @staticmethod
+    def warning(parent, title, content):
+        FakeMessageBox.warnings.append((parent, title, content))
+
+
+class FakeBackupManager:
+    auto_calls = 0
+    raise_error = False
+
+    def create_auto_backup_if_needed(self):
+        FakeBackupManager.auto_calls += 1
+        if FakeBackupManager.raise_error:
+            raise RuntimeError("备份失败")
+
+
 def _patch_common(monkeypatch):
     FakeSplashWindow.calls = []
     FakeApp.instances = []
     FakeMainPresenter.instances = []
     FakeSplashView.instances = []
     FakeLoginPresenter.instances = []
+    FakeSingleInstance.acquire_result = True
+    FakeSingleInstance.acquire_calls = 0
+    FakeSingleInstance.release_calls = 0
+    FakeMessageBox.warnings = []
+    FakeBackupManager.auto_calls = 0
+    FakeBackupManager.raise_error = False
     monkeypatch.setattr(entry, "SplashWindow", FakeSplashWindow)
     monkeypatch.setattr(entry, "QApplication", FakeApp)
     monkeypatch.setattr(entry, "MainPresenter", FakeMainPresenter)
     monkeypatch.setattr(entry, "SplashView", FakeSplashView)
     monkeypatch.setattr(entry, "LoginPresenter", FakeLoginPresenter)
+    monkeypatch.setattr(entry, "SingleInstance", FakeSingleInstance)
+    monkeypatch.setattr(entry, "QMessageBox", FakeMessageBox)
+    monkeypatch.setattr(entry, "BackupManager", FakeBackupManager)
 
 
 class TestEntry:
@@ -168,3 +210,14 @@ class TestEntry:
         assert FakeMainPresenter.instances[0].window.shown
         assert FakeMainPresenter.instances[0].window.raised
         assert FakeApp.instances[0].exec_count == 1
+
+    def test_second_instance_shows_warning_and_exits(self, monkeypatch, tmp_path):
+        _patch_common(monkeypatch)
+        FakeSingleInstance.acquire_result = False
+        monkeypatch.setattr(entry, "ACCOUNT_FILE", tmp_path / "missing.json")
+        entry.main()
+        assert FakeMessageBox.warnings
+        assert "已经在运行" in FakeMessageBox.warnings[0][2]
+        assert FakeMainPresenter.instances == []
+        assert FakeLoginPresenter.instances == []
+        assert FakeApp.instances[0].exec_count == 0

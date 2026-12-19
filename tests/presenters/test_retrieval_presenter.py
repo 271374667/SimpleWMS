@@ -11,12 +11,12 @@ import pytest
 from src.config import cfg
 from src.presenter import retrieval_presenter as rp
 from src.presenter.retrieval_presenter import RetrievalPresenter
-from tests.presenters.helpers import ImmediateRunInThread, MessageRecorder
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
 
 @pytest.fixture
 def retrieval_presenter(qapp, monkeypatch):
-    monkeypatch.setattr(rp, "RunInThread", ImmediateRunInThread)
+    monkeypatch.setattr(rp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = RetrievalPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
@@ -238,3 +238,25 @@ class TestRetrievalPresenterTableAndExport:
         assert view.get_table_widget().rowCount() == 20
         assert view.get_table_widget().item(0, 0) is None
         assert _table_rows(presenter) == []
+
+
+def test_retrieval_export_failure_shows_error_dialog_and_keeps_table(
+    retrieval_presenter, inventory_factory, ean13_of, monkeypatch
+):
+    presenter, rec = retrieval_presenter
+    view = presenter.get_view()
+    inv = inventory_factory(item_name="失败衣", brand="牌", price=10.0, is_sold=0)
+    _scan(presenter, ean13_of(inv.id))
+    assert len(_table_rows(presenter)) == 1
+
+    def fail_export(_data):
+        raise RuntimeError("事务失败")
+
+    monkeypatch.setattr(presenter.get_model(), "export_data", fail_export)
+    rec.dialog_result = True
+    view.get_output_table_button().click()
+    assert rec.error_dialogs
+    assert rec.error_dialogs[-1][0] == "出库失败"
+    assert "事务失败" in rec.error_dialogs[-1][1]
+    assert len(_table_rows(presenter)) == 1
+    assert not rec.has_infobar("success", "导出成功")
