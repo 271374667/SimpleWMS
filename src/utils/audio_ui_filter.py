@@ -1,16 +1,19 @@
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QFocusEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
     QAbstractSpinBox,
     QApplication,
     QDialog,
+    QLineEdit,
     QMenu,
+    QPlainTextEdit,
     QRadioButton,
     QSlider,
+    QTextEdit,
     QWidget,
 )
 
@@ -44,9 +47,16 @@ class AudioUiFilter(QObject):
     """应用级界面交互音效过滤器。
 
     根据交互控件类型播放不同音效：按钮点击、导航切换、下拉框拉开、滑块按下/松开、
-    开关开/关、复选框勾选/取消、菜单打开与菜单项选择、对话框弹出等。
+    开关开/关、复选框勾选/取消、菜单打开与菜单项选择、对话框弹出、输入框/数字框获得焦点等。
     只监听鼠标/界面事件，不监听键盘输入（避免扫码枪输入时产生噪声）。
     """
+
+    _SKIP_FOCUS_REASONS: tuple[Qt.FocusReason, ...] = (
+        Qt.FocusReason.ActiveWindowFocusReason,
+        Qt.FocusReason.PopupFocusReason,
+        Qt.FocusReason.MenuBarFocusReason,
+    )
+    _FOCUS_SUPPRESS_SEC: float = 0.25
 
     def __init__(self, app: QApplication) -> None:
         """安装事件过滤器到应用实例。
@@ -57,6 +67,7 @@ class AudioUiFilter(QObject):
         super().__init__()
         self._app = app
         self._slider_last_tick: dict[int, float] = {}
+        self._focus_suppress_until: dict[int, float] = {}
         app.installEventFilter(self)
 
     @staticmethod
@@ -79,6 +90,38 @@ class AudioUiFilter(QObject):
             return False
         parent = watched.parent()
         return isinstance(parent, EditableComboBox) and parent.dropButton is watched
+
+    @staticmethod
+    def _is_spin_step_button(watched: QObject) -> bool:
+        return isinstance(watched, QAbstractButton) and isinstance(
+            watched.parent(), QAbstractSpinBox
+        )
+
+    def _suppress_next_focus(self, widget: QWidget) -> None:
+        """记录一次待抑制的焦点音（避免按钮点击与焦点音叠音）。"""
+        self._focus_suppress_until[id(widget)] = (
+            time.monotonic() + self._FOCUS_SUPPRESS_SEC
+        )
+
+    def _should_suppress_focus(self, widget: QWidget) -> bool:
+        deadline = self._focus_suppress_until.pop(id(widget), 0.0)
+        return time.monotonic() < deadline
+
+    def _handle_focus_in(self, widget: QWidget, event: QFocusEvent) -> None:
+        """按控件类型播放获得焦点音效。
+
+        窗口激活或弹出菜单归还焦点时保持安静；点击数字框步进按钮、
+        可编辑下拉框下拉按钮时，随后的焦点音会被抑制，避免与主交互音叠音。
+        """
+        if event.reason() in self._SKIP_FOCUS_REASONS:
+            return
+        if not widget.isEnabled() or self._should_suppress_focus(widget):
+            return
+        if isinstance(widget, QAbstractSpinBox):
+            AudioService.instance().play_effect(SoundEffect.SPIN_FOCUS)
+            return
+        if isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+            AudioService.instance().play_effect(SoundEffect.INPUT_FOCUS)
 
     @staticmethod
     def _schedule_toggle_sound(
@@ -183,6 +226,9 @@ class AudioUiFilter(QObject):
             return False
         if not isinstance(watched, QWidget):
             return False
+        if event_type == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
+            self._handle_focus_in(watched, event)
+            return False
         if isinstance(watched, QSlider) and watched.isEnabled():
             if event_type == QEvent.Type.Wheel:
                 self._play_slider_tick(watched)
@@ -211,6 +257,12 @@ class AudioUiFilter(QObject):
         if event_type == QEvent.Type.MouseButtonPress:
             if isinstance(watched, QSlider) and watched.isEnabled():
                 AudioService.instance().play_effect(SoundEffect.SLIDER_GRAB)
+            if self._is_spin_step_button(watched) or self._is_editable_combo_drop_button(
+                watched
+            ):
+                parent = watched.parent()
+                if isinstance(parent, QWidget):
+                    self._suppress_next_focus(parent)
             return False
         if event_type != QEvent.Type.MouseButtonRelease:
             return False
@@ -275,11 +327,7 @@ class AudioUiFilter(QObject):
             service.play_effect(SoundEffect.ROW_SELECT)
             return False
         # 数字框上下步进按钮（SpinButton/CompactSpinButton 的父级是 QAbstractSpinBox）
-        if (
-            isinstance(watched, QAbstractButton)
-            and isinstance(watched.parent(), QAbstractSpinBox)
-            and self._inside(watched, event)
-        ):
+        if self._is_spin_step_button(watched) and self._inside(watched, event):
             service.play_effect(SoundEffect.SPIN_STEP)
             return False
         if isinstance(watched, QAbstractButton) and self._inside(watched, event):

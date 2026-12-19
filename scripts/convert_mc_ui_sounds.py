@@ -25,7 +25,9 @@ MAPPING: dict[str, tuple[str, str, str]] = {
     "CLICK": ("random/click.ogg", "mc_click.wav", "普通按钮点击（经典石质点击）"),
     "CARD_CLICK": ("random/orb.ogg", "mc_card_click.wav", "主页卡片点击（经验球提示音）"),
     "ROW_SELECT": ("block/chiseled_bookshelf/pickup1.ogg", "mc_row_select.wav", "表格行/单元格选中（书架拾取，轻柔）"),
+    "INPUT_FOCUS": ("ui/loom/select_pattern1.ogg", "mc_input_focus.wav", "输入框获得焦点（织布机选择图案）"),
     "SPIN_STEP": ("note/cow_bell.ogg", "mc_spin_step.wav", "数字框步进按钮/滚轮（牛铃声）"),
+    "SPIN_FOCUS": ("note/bit.ogg", "mc_spin_focus.wav", "数字框获得焦点（音符盒 bit 短音）"),
     "SIDEBAR_OPEN": ("ui/toast/in.ogg", "mc_sidebar_open.wav", "侧边栏展开（Toast 滑入）"),
     "SIDEBAR_CLOSE": ("ui/toast/out.ogg", "mc_sidebar_close.wav", "侧边栏收起（Toast 滑出）"),
     "NAV": ("item/book/open_flip1.ogg", "mc_nav.wav", "导航/页面切换（翻书页）"),
@@ -54,6 +56,8 @@ MAPPING: dict[str, tuple[str, str, str]] = {
 TARGET_PEAK = 0.88
 PEAK_OVERRIDES: dict[str, float] = {
     "ROW_SELECT": 0.70,
+    "INPUT_FOCUS": 0.75,
+    "SPIN_FOCUS": 0.72,
     "SCAN_ERROR": 0.88,
     "ERROR": 0.88,
 }

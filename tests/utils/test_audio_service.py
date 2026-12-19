@@ -6,20 +6,20 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QContextMenuEvent, QIcon, QMouseEvent
+from PySide6.QtGui import QContextMenuEvent, QFocusEvent, QIcon, QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QDialog,
     QPushButton,
     QSlider,
     QTableWidgetItem,
-    QWidget,
 )
 from qfluentwidgets import (
     CheckBox,
     ComboBox,
     EditableComboBox,
     ElevatedCardWidget,
+    LineEdit,
     NavigationInterface,
     NavigationPushButton,
     OptionsSettingCard,
@@ -439,5 +439,61 @@ class TestAudioUiFilter:
             buttons[0], self._mouse_event(QEvent.Type.MouseButtonRelease)
         )
         assert calls[-1] is SoundEffect.SPIN_STEP
+        qapp.removeEventFilter(ui_filter)
+        spin.deleteLater()
+
+    def test_input_focus_plays_input_focus(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        edit = LineEdit()
+        edit.resize(120, 32)
+        ui_filter.eventFilter(
+            edit,
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason),
+        )
+        assert calls[-1] is SoundEffect.INPUT_FOCUS
+        qapp.removeEventFilter(ui_filter)
+        edit.deleteLater()
+
+    def test_spinbox_focus_plays_spin_focus(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        spin = SpinBox()
+        spin.resize(120, 32)
+        ui_filter.eventFilter(
+            spin,
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason),
+        )
+        assert calls[-1] is SoundEffect.SPIN_FOCUS
+        qapp.removeEventFilter(ui_filter)
+        spin.deleteLater()
+
+    def test_focus_from_window_activation_is_silent(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        edit = LineEdit()
+        edit.resize(120, 32)
+        ui_filter.eventFilter(
+            edit,
+            QFocusEvent(
+                QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason
+            ),
+        )
+        assert calls == []
+        qapp.removeEventFilter(ui_filter)
+        edit.deleteLater()
+
+    def test_spin_button_press_suppresses_focus_sound(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        spin = SpinBox()
+        spin.resize(120, 32)
+        buttons = spin.findChildren(QAbstractButton)
+        assert buttons
+        ui_filter.eventFilter(
+            buttons[0], self._mouse_event(QEvent.Type.MouseButtonPress)
+        )
+        before = len(calls)
+        ui_filter.eventFilter(
+            spin,
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason),
+        )
+        assert len(calls) == before
         qapp.removeEventFilter(ui_filter)
         spin.deleteLater()
