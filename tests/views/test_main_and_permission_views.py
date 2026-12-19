@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from PySide6.QtWidgets import QWidget
 
+from src.core import __version__
 from src.view import main_view as main_view_module
 from src.view.other_permission_users_gui import modify_view as modify_view_module
 from src.view.other_permission_users_gui import viewer_view as viewer_view_module
@@ -47,7 +48,7 @@ class TestMainView:
         assert view.databaseInterface is database
         assert view.chartInterface is chart
         assert view.settingInterface is setting
-        assert view.windowTitle() == "SimpleWMS 一个纯粹的仓库管理系统"
+        assert view.windowTitle() == f"SimpleWMS v{__version__}"
         assert view.width() == 1100 and view.height() == 800
         event = FakeEvent()
         view.closeEvent(event)
@@ -66,7 +67,7 @@ class TestViewerView:
         assert view.homeInterface is not None
         assert view.databaseInterface is not None
         assert view.chartInterface is not None
-        assert view.windowTitle() == "SimpleWMS 一个纯粹的仓库管理系统"
+        assert view.windowTitle() == f"SimpleWMS v{__version__}"
         event = FakeEvent()
         view.closeEvent(event)
         assert event.accepted and stops == [True]
@@ -83,7 +84,7 @@ class TestModifyView:
         view = ModifyView(_page("storage"), _page("retrieval"))
         assert view.storageInterface is not None
         assert view.retrievalInterface is not None
-        assert view.windowTitle() == "SimpleWMS 一个纯粹的仓库管理系统"
+        assert view.windowTitle() == f"SimpleWMS v{__version__}"
         event = FakeEvent()
         view.closeEvent(event)
         assert event.accepted and stops == [True]

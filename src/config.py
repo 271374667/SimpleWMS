@@ -24,9 +24,6 @@ from src.core.constant import (
     STORAGE_DIR,
 )
 
-__version__ = "0.0.9"
-
-
 class Font(Enum):
     LIGHT = str(LIGHT_FONT)
     REGULAR = str(REGULAR_FONT)

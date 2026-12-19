@@ -4,6 +4,7 @@ from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import FluentWindow, NavigationItemPosition
 
 from src.common.plugins.chart_plugins import server
+from src.core import __version__
 from src.core.theme import Theme
 from src.view import (
     chart_view,
@@ -70,7 +71,7 @@ class MainView(FluentWindow):
     def initWindow(self):
         self.resize(1100, 800)
         self.setWindowIcon(QIcon(":/icons/images/icons/area_chart.svg"))
-        self.setWindowTitle("SimpleWMS 一个纯粹的仓库管理系统")
+        self.setWindowTitle(f"SimpleWMS v{__version__}")
 
         desktop = QApplication.screens()[0].availableGeometry()
         w, h = desktop.width(), desktop.height()

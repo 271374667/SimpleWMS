@@ -7,7 +7,7 @@
     uv run python scripts/release.py --notes-file release_notes.md
 
 说明：
-    1. 版本号唯一来源为 src/config.py 的 __version__；
+    1. 版本号唯一来源为 src/core/__init__.py 的 __version__；
     2. vpk CLI 优先使用 PATH 中的 vpk，其次使用系统 dotnet 运行时运行
        bin/vpk/<velopack版本>/vpk.dll（缺失时自动从官方 GitHub Release 下载缓存）；
     3. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成。
@@ -35,12 +35,12 @@ RELEASE_DIR = OUTPUTS_DIR / "03_发布包"
 VPK_CACHE_ROOT = ROOT_DIR / "bin" / "vpk"
 
 GITHUB_REPO_URL = "https://github.com/271374667/SimpleWMS"
-PACK_ID = "Bemake.SimpleWMS"
+PACK_ID = "PythonImporter.SimpleWMS"
 CHANNEL = "win"
 RUNTIME = "win-x64"
 MAIN_EXE = "SimpleWMS.exe"
 PACK_TITLE = "SimpleWMS"
-PACK_AUTHORS = "Bemake"
+PACK_AUTHORS = "PythonImporter"
 ICON_PATH = ROOT_DIR / "assets" / "images" / "icons" / "area_chart.ico"
 
 _VERSION_PATTERN = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
@@ -49,7 +49,7 @@ _SEMVER_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 
 
 def read_version(root: Path) -> str:
-    """从 src/config.py 读取应用版本号。
+    """从 src/core/__init__.py 读取应用版本号。
 
     Args:
         root: 项目根目录。
@@ -60,11 +60,11 @@ def read_version(root: Path) -> str:
     Raises:
         SystemExit: 未找到版本号定义。
     """
-    config_file = root / "src" / "config.py"
-    content = config_file.read_text(encoding="utf-8")
+    version_file = root / "src" / "core" / "__init__.py"
+    content = version_file.read_text(encoding="utf-8")
     match = _VERSION_PATTERN.search(content)
     if match is None:
-        raise SystemExit(f"未在 {config_file} 中找到 __version__ 定义")
+        raise SystemExit(f"未在 {version_file} 中找到 __version__ 定义")
     return match.group(1)
 
 

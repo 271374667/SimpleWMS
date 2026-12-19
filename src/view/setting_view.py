@@ -18,7 +18,8 @@ from qfluentwidgets.components import (
     ToolTipFilter,
     )
 
-from src.config import __version__, cfg
+from src.config import cfg
+from src.core import __version__
 from src.core.theme import Theme
 from src.view.message_base_view import MessageBaseView
 
