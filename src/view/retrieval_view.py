@@ -13,6 +13,7 @@ from qfluentwidgets.components import (
     TransparentPushButton,
 )
 
+from src.component.table_behavior import TableBehavior
 from src.interface.Ui_retrieval_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -128,6 +129,7 @@ class RetrievalView(MessageBaseView):
     def initialize(self) -> None:
         # 将输入框设置可以直接删除
         self.get_input_lineedit().setClearButtonEnabled(True)
+        TableBehavior.enable_header_free_resize(self.get_table_widget())
 
         for each in self.findChildren(QWidget):
             each.installEventFilter(ToolTipFilter(each, 200))

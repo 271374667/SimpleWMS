@@ -11,6 +11,7 @@ from qfluentwidgets.components import (
     TransparentPushButton,
 )
 
+from src.component.table_behavior import TableBehavior
 from src.interface.Ui_storage_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -78,6 +79,7 @@ class StorageView(MessageBaseView):
         # 设置输入框可以直接删除
         self.get_clothes_name_lineedit().setClearButtonEnabled(True)
         self.get_brand_lineedit().setClearButtonEnabled(True)
+        TableBehavior.enable_header_free_resize(self.get_table_widget())
 
         for each in self.findChildren(QWidget):
             each.installEventFilter(ToolTipFilter(each, 200))

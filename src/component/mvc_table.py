@@ -3,13 +3,23 @@ from datetime import date, datetime
 from typing import List, Optional, Tuple
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
-from PySide6.QtWidgets import QHeaderView, QVBoxLayout, QWidget
+from PySide6.QtGui import QKeyEvent, QKeySequence
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QVBoxLayout,
+    QWidget,
+)
 from qfluentwidgets.components import TableView
 
+from src.component.table_behavior import TableBehavior
 from src.core.theme import Theme
 
 
 class MVCTableModel(QAbstractTableModel):
+    # 用户尝试修改单元格时发出，用于播放报错音效并恢复原值
+    edit_rejected = Signal()
+
     def __init__(
         self, data: Optional[List] = None, headers: Optional[List[str]] = None
     ):
@@ -35,7 +45,7 @@ class MVCTableModel(QAbstractTableModel):
         """
         重写data方法，用于显示数据,这里因为datetime和date和int类型无法直接显示，所以需要转换为str
         """
-        if role == Qt.DisplayRole:
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
             value = getattr(self._data[index.row()], self._headers[index.column()])
             if isinstance(value, date):
                 return value.strftime("%Y-%m-%d")
@@ -45,6 +55,51 @@ class MVCTableModel(QAbstractTableModel):
                 return str(value)
             else:
                 return value
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        """允许单元格进入编辑状态以便选中文本复制。
+
+        Args:
+            index: 单元格索引。
+
+        Returns:
+            包含可编辑标记的单元格标志；无效索引返回无标志。
+        """
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        return super().flags(index) | Qt.ItemFlag.ItemIsEditable
+
+    def setData(
+        self,
+        index: QModelIndex,
+        value: object,
+        role: int = Qt.ItemDataRole.EditRole,
+    ) -> bool:
+        """拒绝修改单元格数值，并通知外部播放报错音效。
+
+        Args:
+            index: 单元格索引。
+            value: 编辑器提交的新数值。
+            role: 数据角色，仅处理 ``EditRole``。
+
+        Returns:
+            新值与当前显示文本一致时返回 ``True``；尝试修改时保持原值并返回 ``False``。
+        """
+        if not index.isValid() or role != Qt.ItemDataRole.EditRole:
+            return False
+        current_value = self.data(index, Qt.ItemDataRole.DisplayRole)
+        current_text = "" if current_value is None else str(current_value)
+        new_text = "" if value is None else str(value)
+        if new_text == current_text:
+            return True
+        # 数据不可修改：发出拒绝信号并刷新单元格，视图会重新显示原始数值
+        self.edit_rejected.emit()
+        self.dataChanged.emit(
+            index,
+            index,
+            [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole],
+        )
+        return False
 
     def headerData(self, section, orientation, role=Qt.DisplayRole):
         if role == Qt.DisplayRole and orientation == Qt.Horizontal:
@@ -101,9 +156,17 @@ class MVCTableView(TableView):
 
     def __init__(self, parent=None):
         super().__init__(parent=parent)
+        TableBehavior.enable_header_free_resize(self)
         self.horizontalHeader().setSortIndicatorShown(True)
         self.horizontalHeader().sortIndicatorChanged.connect(self.sortByColumn)
-        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        # 允许单个单元格选择与复制；单击/双击/按键可进入编辑框选中文本
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.SelectedClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed
+        )
 
     def set_header(self, headers: list[str]):
         if model := self.model():
@@ -117,6 +180,33 @@ class MVCTableView(TableView):
         self.columnSortChanged.emit(
             self.model().headerData(logicalIndex, Qt.Orientation.Horizontal), order
         )
+
+    def copy_current_cell(self) -> bool:
+        """将当前单元格的显示文本复制到系统剪贴板。
+
+        Returns:
+            成功复制返回 ``True``，没有选中有效单元格或文本为空时返回 ``False``。
+        """
+        index = self.currentIndex()
+        model = self.model()
+        if not index.isValid() or model is None:
+            return False
+        value = model.data(index, Qt.ItemDataRole.DisplayRole)
+        if value is None:
+            return False
+        QApplication.clipboard().setText(str(value))
+        return True
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """拦截复制快捷键，将当前单元格文本写入剪贴板。
+
+        Args:
+            event: 键盘事件。
+        """
+        if event.matches(QKeySequence.StandardKey.Copy) and self.copy_current_cell():
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class MVCTable(QWidget):
@@ -159,6 +249,10 @@ class MVCTable(QWidget):
 
     def get_error_message_signal(self) -> Signal:
         return self.error_message
+
+    def get_edit_rejected_signal(self) -> Signal:
+        """获取单元格修改被拒绝信号。"""
+        return self._model.edit_rejected
 
     def get_sort_column_value(self) -> Optional[Tuple[str, Qt.SortOrder]]:
         """获取上一次点击的排序的列名和排序方式, 如果没有则返回None"""

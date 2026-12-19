@@ -158,6 +158,27 @@ class TestDatabasePresenterInitAndPlugins:
         presenter._submit()
         assert rec.has_infobar("error", "插件初始化失败")
 
+    def test_cell_edit_rejected_plays_error_sound(
+        self, database_presenter, seeded_search_data, monkeypatch
+    ):
+        from src.common.audio.sound_effect import SoundEffect
+
+        effects: list[SoundEffect] = []
+        recorder = SimpleNamespace(play_effect=effects.append)
+        monkeypatch.setattr(
+            "src.utils.audio_service.AudioService.instance",
+            classmethod(lambda cls: recorder),
+        )
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        view.get_submit_button().click()
+        model = view.get_table().get_table().model()
+        index = model.index(0, 0)
+        original_text = model.data(index)
+        assert model.setData(index, "被修改的值") is False
+        assert model.data(index) == original_text
+        assert effects == [SoundEffect.ERROR]
+
 
 class TestDatabasePresenterQueryAndExport:
     def test_submit_all_plugins(self, database_presenter, seeded_search_data):

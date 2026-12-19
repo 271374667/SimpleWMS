@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QHeaderView, QWidget
 
 from src.view.component_view import card_flyout_table_view as cf
 from src.view.chart_view import ChartView
@@ -102,6 +102,10 @@ class TestCardFlyoutTableView:
         flyout.set_content("内容")
         flyout.set_is_closeable(False)
         assert flyout.get_table() is not None
+        flyout.get_table().setColumnCount(2)
+        header = flyout.get_table().horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+        assert header.stretchLastSection() is False
         view = flyout.get_view()
         assert view is flyout.flyout_view
         assert flyout.title == "标题"

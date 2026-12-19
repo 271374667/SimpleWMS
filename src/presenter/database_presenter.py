@@ -4,9 +4,11 @@ import loguru
 from PySide6.QtWidgets import QApplication, QFileDialog, QVBoxLayout
 from qfluentwidgets.components import ComboBox
 
+from src.common.audio.sound_effect import SoundEffect
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.model.database_model import DatabaseModel
+from src.utils.audio_service import AudioService
 from src.utils.excel_handler import ExcelHandler
 from src.utils.run_in_thread import RunInThread
 from src.view.database_view import DatabaseView
@@ -183,6 +185,10 @@ class DatabasePresenter:
         self._run_in_thread.set_finished_func(finish)
         self._run_in_thread.start()
 
+    def _on_cell_edit_rejected(self) -> None:
+        """表格单元格尝试修改时播放报错音效，单元格本身保持原值。"""
+        AudioService.instance().play_effect(SoundEffect.ERROR)
+
     def _connect_signal(self) -> None:
         ui = self.get_view()
         submit_btn = ui.get_submit_button()
@@ -193,6 +199,7 @@ class DatabasePresenter:
         ui.get_table().get_pagination_current_page_signal().connect(
             self._on_pagination_changed
         )
+        ui.get_table().get_edit_rejected_signal().connect(self._on_cell_edit_rejected)
         ui.get_refresh_action().triggered.connect(self._reflesh)
         ui.get_export_action().triggered.connect(self._export_table)
 

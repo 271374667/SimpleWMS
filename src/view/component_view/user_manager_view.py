@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QApplication
 from qfluentwidgets.components import ComboBox, LineEdit, PushButton, TableWidget
 from qframelesswindow import FramelessWindow
 
+from src.component.table_behavior import TableBehavior
 from src.interface.Ui_user_manager_component import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -14,6 +15,7 @@ class UserManagerView(FramelessWindow, MessageBaseView):
 
         permission: list[str] = ["管理员", "查看者", "编辑者"]
         self.ui.ComboBox.addItems(permission)
+        TableBehavior.enable_header_free_resize(self.get_table())
 
     def get_username_lineEdit(self) -> LineEdit:
         return self.ui.LineEdit

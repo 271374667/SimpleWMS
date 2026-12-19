@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from PySide6.QtWidgets import QHeaderView
+
 from src.view.component_view.login_view import LoginView
 from src.view.component_view.user_manager_view import UserManagerView
 
@@ -50,3 +52,6 @@ class TestUserManagerView:
         assert view.get_add_user_button() is not None
         assert view.get_delete_user_button() is not None
         assert view.get_table() is not None
+        header = view.get_table().horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+        assert header.stretchLastSection() is False

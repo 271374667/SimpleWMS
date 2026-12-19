@@ -15,6 +15,8 @@ from qfluentwidgets.components import (
     TeachingTipView,
 )
 
+from src.component.table_behavior import TableBehavior
+
 
 class CardFlyoutTableView(QWidget):
     """
@@ -38,8 +40,8 @@ class CardFlyoutTableView(QWidget):
         self.table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )  # 设置表格不可编辑
-        # 令表格的最后一列填充整个空白
-        self.table.horizontalHeader().setStretchLastSection(True)
+        # 表头自由拉伸，长内容可通过拖拽列边界查看
+        TableBehavior.enable_header_free_resize(self.table)
         self.table.setSortingEnabled(True)
 
     def set_content(self, content: str) -> None:

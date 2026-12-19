@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from PySide6.QtWidgets import QHeaderView
+
 from src.view.home_view import HomeView
 from src.view.retrieval_view import RetrievalView
 from src.view.storage_view import StorageView
@@ -29,6 +31,9 @@ class TestStorageView:
         assert view.get_display_lcd() is not None
         assert view.get_return_lineedit().isHidden() is True
         assert view.get_return_pushbutton().isHidden() is True
+        header = view.get_table_widget().horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+        assert header.stretchLastSection() is False
 
 
 class TestRetrievalView:
@@ -45,6 +50,9 @@ class TestRetrievalView:
         assert view.get_display_lcd() is not None
         assert view.get_table_widget().rowCount() == 18
         assert view.get_table_widget().columnCount() == 6
+        header = view.get_table_widget().horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+        assert header.stretchLastSection() is False
         assert view.get_auto_wave_switch_button() is not None
 
         # 空表格 get_data 返回空

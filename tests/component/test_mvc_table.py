@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView
 
 from src.component.mvc_table import MVCTable, MVCTableModel, MVCTableView
 
@@ -44,7 +46,7 @@ class TestMVCTableModel:
         # datetime 是 date 的子类，实际按 date 分支显示
         assert model.data(model.createIndex(0, 3)) == "2024-01-02"
         assert model.data(model.createIndex(0, 4)) == 1.5
-        assert model.data(model.createIndex(0, 0), Qt.ItemDataRole.EditRole) is None
+        assert model.data(model.createIndex(0, 0), Qt.ItemDataRole.EditRole) == "bbb"
         assert model.get_data() == mixed_rows
 
     def test_data_datetime_branch_when_date_is_shadowed(self, qapp, monkeypatch):
@@ -68,6 +70,28 @@ class TestMVCTableModel:
         model = MVCTableModel()
         model.set_data([])
         assert model.get_data() == []
+
+    def test_flags_editable_and_invalid_index(self, qapp):
+        model = MVCTableModel(data=[SimpleData("a", 1)], headers=["column1", "column2"])
+        flags = model.flags(model.index(0, 0))
+        assert flags & Qt.ItemFlag.ItemIsEditable
+        assert model.flags(QModelIndex()) == Qt.ItemFlag.NoItemFlags
+
+    def test_set_data_rejects_change_and_keeps_value(self, qapp):
+        model = MVCTableModel(data=[SimpleData("a", 1)], headers=["column1", "column2"])
+        rejected: list[bool] = []
+        model.edit_rejected.connect(lambda: rejected.append(True))
+        index = model.index(0, 0)
+        assert model.setData(index, "b") is False
+        assert model.data(index) == "a"
+        assert rejected == [True]
+        # 提交相同文本不算修改，不触发报错
+        assert model.setData(index, "a") is True
+        assert rejected == [True]
+        # 非编辑角色与无效索引直接拒绝且不报错
+        assert model.setData(index, "b", Qt.ItemDataRole.DisplayRole) is False
+        assert model.setData(QModelIndex(), "b") is False
+        assert rejected == [True]
 
     def test_add_row_and_clear(self, qapp):
         model = MVCTableModel()
@@ -126,12 +150,70 @@ class TestMVCTableView:
         view.sortByColumn(1, Qt.SortOrder.DescendingOrder)
         assert events == [("column2", Qt.SortOrder.DescendingOrder)]
 
+    def test_header_free_resize_cell_selection_and_edit_triggers(self, qapp):
+        view = MVCTableView()
+        model = MVCTableModel(data=[SimpleData("a", 1)], headers=["column1", "column2"])
+        view.set_model(model)
+        header = view.horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+        assert header.stretchLastSection() is False
+        assert (
+            view.selectionBehavior() == QAbstractItemView.SelectionBehavior.SelectItems
+        )
+        triggers = view.editTriggers()
+        assert triggers & QAbstractItemView.EditTrigger.DoubleClicked
+        assert triggers & QAbstractItemView.EditTrigger.SelectedClicked
+        assert triggers & QAbstractItemView.EditTrigger.EditKeyPressed
+        assert triggers & QAbstractItemView.EditTrigger.AnyKeyPressed
+
+    def test_copy_current_cell_to_clipboard(self, qapp):
+        view = MVCTableView()
+        model = MVCTableModel(
+            data=[SimpleData("a", 1), SimpleData("b", 2)],
+            headers=["column1", "column2"],
+        )
+        view.set_model(model)
+        assert view.copy_current_cell() is False
+        view.setCurrentIndex(model.index(0, 1))
+        assert view.copy_current_cell() is True
+        assert QApplication.clipboard().text() == "1"
+        QTest.keyClick(
+            view,
+            Qt.Key.Key_C,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        assert QApplication.clipboard().text() == "1"
+
+    def test_editor_modification_restores_original_value(self, qapp):
+        from qfluentwidgets.components import LineEdit
+
+        view = MVCTableView()
+        model = MVCTableModel(data=[SimpleData("a", 1)], headers=["column1", "column2"])
+        view.set_model(model)
+        view.resize(400, 300)
+        view.show()
+        qapp.processEvents()
+        rejected: list[bool] = []
+        model.edit_rejected.connect(lambda: rejected.append(True))
+        index = model.index(0, 0)
+        view.edit(index)
+        qapp.processEvents()
+        editor = view.findChild(LineEdit)
+        assert editor is not None
+        editor.setText("changed")
+        QTest.keyClick(editor, Qt.Key.Key_Return)
+        qapp.processEvents()
+        assert model.data(index) == "a"
+        assert rejected == [True]
+        view.close()
+
 
 class TestMVCTable:
     def test_facade_methods(self, qapp):
         table = MVCTable()
         assert table.get_view().model() is table.get_model()
         assert table.get_error_message_signal() is table.error_message
+        assert table.get_edit_rejected_signal() is table.get_model().edit_rejected
         assert table.get_sort_column_value() is None
 
         table.set_dataclass(SimpleData)

@@ -90,6 +90,10 @@ class MVCTableWithPagination(QWidget):
     def get_table_error_message_signal(self) -> Signal:
         return self._table.get_error_message_signal()
 
+    def get_edit_rejected_signal(self) -> Signal:
+        """获取单元格修改被拒绝信号。"""
+        return self._table.get_edit_rejected_signal()
+
     def get_current_page_data(self) -> list[dataclass]:
         return self._table.get_current_page_data()
 
