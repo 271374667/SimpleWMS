@@ -1,5 +1,7 @@
 import logging
 from collections import deque
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
@@ -10,38 +12,176 @@ from src.common.audio.sound_effect import SoundEffect
 _logger = logging.getLogger(__name__)
 
 
-class SoundPlayer:
-    """基于 QtMultimedia ``QSoundEffect`` 的音效与语音播放器。
-
-    扫码结果音效（成功/失败）使用独立播放器池与先入先出队列，保证每件扫码反馈都能被听见；
-    语音播报与普通音效独立通道，新语音会打断旧语音。
+@dataclass(frozen=True)
+class _PendingPlay:
+    """等待空闲发声单元的播放请求。
 
     Attributes:
-        SCAN_POOL_SIZE: 成功/失败各自预加载的播放器数量。
-        SCAN_QUEUE_LIMIT: 扫码结果音效最多积压的待播条数。
+        volume: 归一化音量，范围 0.0-1.0。
+        protected: 队列满时是否优先保留（扫码失败等关键反馈）。
     """
 
-    SCAN_POOL_SIZE: int = 4
-    SCAN_QUEUE_LIMIT: int = 8
+    volume: float
+    protected: bool = False
+
+
+class _EffectChannel:
+    """单个音效文件的并发播放通道。
+
+    通道维护一组已预加载的 ``QSoundEffect`` 作为发声单元：有空闲单元时立即发声，
+    全部占用时按先入先出顺序排队，待任一单元播放结束后自动出队。
+    播放中的单元不会被后续请求抢占或截断。
+    """
+
+    def __init__(
+        self,
+        players: list[QSoundEffect],
+        queue_limit: int,
+    ) -> None:
+        """绑定发声单元并监听播放状态。
+
+        Args:
+            players: 已预加载同一音效文件的发声单元列表。
+            queue_limit: 待播队列长度上限。
+        """
+        self._players = players
+        self._busy: list[bool] = [False] * len(players)
+        self._queue_limit = queue_limit
+        self._pending: deque[_PendingPlay] = deque()
+        self._is_draining = False
+        for index, player in enumerate(players):
+            # QSoundEffect.playingChanged() 不带参数，槽函数不能声明形参，
+            # 否则 PySide6 会传入 None 并反复触发 Shiboken 转换错误。
+            player.playingChanged.connect(partial(self._on_playing_changed, index))
+
+    def play(self, volume: float, *, protected: bool = False) -> None:
+        """播放一次音效：有空闲单元立即发声，否则入队等待。
+
+        Args:
+            volume: 归一化音量，范围 0.0-1.0。
+            protected: 队列已满时是否保留该请求（丢弃更早的普通请求）。
+        """
+        if self._try_start(volume):
+            return
+        self._enqueue(_PendingPlay(volume=volume, protected=protected))
+
+    def _try_start(self, volume: float) -> bool:
+        for index, player in enumerate(self._players):
+            if not self._busy[index]:
+                self._busy[index] = True
+                player.setVolume(volume)
+                player.play()
+                return True
+        return False
+
+    def _enqueue(self, request: _PendingPlay) -> None:
+        if len(self._pending) >= self._queue_limit:
+            if not request.protected:
+                return
+            self._drop_oldest_unprotected()
+        self._pending.append(request)
+
+    def _drop_oldest_unprotected(self) -> None:
+        for index, pending in enumerate(self._pending):
+            if not pending.protected:
+                del self._pending[index]
+                return
+        if self._pending:
+            self._pending.popleft()
+
+    def _on_playing_changed(self, index: int) -> None:
+        """发声单元播放状态变化时释放占用并继续出队。
+
+        Args:
+            index: 触发信号的发生单元下标。
+        """
+        # 预加载期间调用 play() 时 isPlaying() 仍为 False，因此占用状态以 _busy 为准，
+        # 只在发声单元真正播放结束（或加载失败）时释放。
+        if self._players[index].isPlaying():
+            return
+        self._busy[index] = False
+        self._drain()
+
+    def _drain(self) -> None:
+        # play() 可能同步触发 playingChanged，需要防止重入导致同一请求重复出队。
+        if self._is_draining:
+            return
+        self._is_draining = True
+        try:
+            while self._pending:
+                request = self._pending[0]
+                if not self._try_start(request.volume):
+                    return
+                self._pending.popleft()
+        finally:
+            self._is_draining = False
+
+    def stop_all(self) -> None:
+        """停止通道内所有发声单元并清空待播队列。"""
+        self._pending.clear()
+        for index, player in enumerate(self._players):
+            self._busy[index] = False
+            player.stop()
+
+
+class _VoiceChannel:
+    """语音播报通道：单发声单元，新语音打断旧语音。
+
+    Note:
+        语音不并发重叠：多条中文语音同时播放会互相干扰，
+        因此保持「最新播报优先」的打断语义（与 ``AudioService`` 的合成任务策略一致）。
+    """
+
+    def __init__(self) -> None:
+        self._player = QSoundEffect()
+
+    def play(self, path: Path, volume: float) -> None:
+        """播放 WAV 语音并打断当前语音。
+
+        Args:
+            path: WAV 文件路径。
+            volume: 归一化音量，范围 0.0-1.0。
+        """
+        self._player.stop()
+        self._player.setSource(QUrl.fromLocalFile(str(path.resolve())))
+        self._player.setVolume(volume)
+        self._player.play()
+
+    def stop(self) -> None:
+        """停止当前语音播放。"""
+        self._player.stop()
+
+
+class SoundPlayer:
+    """统一的 ``QSoundEffect`` 音频播放管理器。
+
+    所有播放请求（界面音效、扫码结果、语音 WAV 与停止控制）都由本类收口：
+    音效按文件建立并发通道池，共用同一播放与排队机制（``ERROR`` 与 ``SCAN_ERROR``
+    共用 ``mc_error.wav`` 通道）；语音走独立单通道，新语音打断旧语音。
+
+    Attributes:
+        POLYPHONY: 每个音效文件预加载的并发发声单元数量。
+        QUEUE_LIMIT: 每个音效通道最多积压的待播请求条数。
+    """
+
+    POLYPHONY: int = 4
+    QUEUE_LIMIT: int = 8
 
     def __init__(self, sound_dir: Path) -> None:
-        """加载音效文件并预创建播放器（必须在 GUI 线程调用）。
+        """加载音效通道并创建语音通道（必须在 GUI 线程调用）。
 
         Args:
             sound_dir: 音效 WAV 所在目录。
         """
         self._sound_dir = sound_dir
-        self._effect_players: dict[SoundEffect, QSoundEffect] = {}
-        self._scan_success_pool: list[QSoundEffect] = []
-        self._scan_error_pool: list[QSoundEffect] = []
-        self._pending_scan: deque[tuple[bool, int]] = deque()
-        self._voice_player = QSoundEffect()
+        self._channels: dict[str, _EffectChannel] = {}
+        self._voice_channel: _VoiceChannel = _VoiceChannel()
         self._available = False
-        self._load_players()
+        self._load_channels()
 
     @property
     def is_available(self) -> bool:
-        """是否成功加载了至少一个可播放音效或语音资源。"""
+        """是否至少加载了一个可播放的音效通道。"""
         return self._available
 
     @staticmethod
@@ -49,37 +189,26 @@ class SoundPlayer:
         clamped = max(0, min(100, volume))
         return clamped / 100.0
 
-    def _make_player(self, file_name: str) -> QSoundEffect | None:
-        path = self._sound_dir / file_name
-        if not path.exists():
-            _logger.warning("音效文件缺失，已跳过: %s", path)
-            return None
-        player = QSoundEffect()
-        player.setSource(QUrl.fromLocalFile(str(path.resolve())))
-        return player
-
-    def _load_players(self) -> None:
-        loaded_any = False
+    def _load_channels(self) -> None:
         for effect in SoundEffect:
-            player = self._make_player(effect.value)
-            if player is not None:
-                self._effect_players[effect] = player
-                loaded_any = True
-        for _ in range(self.SCAN_POOL_SIZE):
-            success_player = self._make_player(SoundEffect.SCAN_SUCCESS.value)
-            if success_player is not None:
-                success_player.playingChanged.connect(self._on_scan_player_playing_changed)
-                self._scan_success_pool.append(success_player)
-                loaded_any = True
-            error_player = self._make_player(SoundEffect.SCAN_ERROR.value)
-            if error_player is not None:
-                error_player.playingChanged.connect(self._on_scan_player_playing_changed)
-                self._scan_error_pool.append(error_player)
-                loaded_any = True
-        self._available = loaded_any
+            if effect.value in self._channels:
+                continue
+            path = self._sound_dir / effect.value
+            if not path.exists():
+                _logger.warning("音效文件缺失，已跳过: %s", path)
+                continue
+            players: list[QSoundEffect] = []
+            for _ in range(self.POLYPHONY):
+                player = QSoundEffect()
+                player.setSource(QUrl.fromLocalFile(str(path.resolve())))
+                players.append(player)
+            self._channels[effect.value] = _EffectChannel(
+                players, self.QUEUE_LIMIT
+            )
+            self._available = True
 
     def play(self, effect: SoundEffect, volume: int) -> None:
-        """立即播放一个通用音效（重复触发会从头重播）。
+        """播放一个通用音效（同一音效可并发重叠，不再截断前一次播放）。
 
         Args:
             effect: 音效枚举。
@@ -87,15 +216,16 @@ class SoundPlayer:
         """
         if not self._available:
             return
-        player = self._effect_players.get(effect)
-        if player is None:
+        channel = self._channels.get(effect.value)
+        if channel is None:
             return
-        player.stop()
-        player.setVolume(self._volume_to_float(volume))
-        player.play()
+        channel.play(self._volume_to_float(volume))
 
     def enqueue_scan_result(self, is_success: bool, volume: int) -> None:
-        """逐件扫码结果音效：每件入队一次，不合并、不"最新覆盖"。
+        """逐件播放扫码结果音效（与通用音效共用并发通道，每件入队一次）。
+
+        Note:
+            失败音效标记为受保护请求，队列满时优先保留扫码失败反馈。
 
         Args:
             is_success: ``True`` 播放成功音，``False`` 播放失败音。
@@ -103,48 +233,16 @@ class SoundPlayer:
         """
         if not self._available:
             return
-        if self._play_scan_now(is_success, volume):
+        effect = (
+            SoundEffect.SCAN_SUCCESS if is_success else SoundEffect.SCAN_ERROR
+        )
+        channel = self._channels.get(effect.value)
+        if channel is None:
             return
-        if len(self._pending_scan) >= self.SCAN_QUEUE_LIMIT:
-            if not is_success:
-                self._drop_oldest_pending_success()
-            else:
-                _logger.debug("扫码结果音效队列已满，丢弃新的成功音")
-                return
-        self._pending_scan.append((is_success, volume))
-
-    def _play_scan_now(self, is_success: bool, volume: int) -> bool:
-        pool = self._scan_success_pool if is_success else self._scan_error_pool
-        for player in pool:
-            if not player.isPlaying():
-                player.stop()
-                player.setVolume(self._volume_to_float(volume))
-                player.play()
-                return True
-        return False
-
-    def _drop_oldest_pending_success(self) -> None:
-        for index, (is_success, _) in enumerate(self._pending_scan):
-            if is_success:
-                del self._pending_scan[index]
-                return
-        if self._pending_scan:
-            self._pending_scan.popleft()
-
-    def _on_scan_player_playing_changed(self) -> None:
-        # QSoundEffect.playingChanged() 不带参数，不能给槽函数加 bool 形参，
-        # 否则 PySide6 会传入 None 并反复触发 Shiboken 转换错误。
-        self._drain_scan_queue()
-
-    def _drain_scan_queue(self) -> None:
-        while self._pending_scan:
-            is_success, volume = self._pending_scan[0]
-            if not self._play_scan_now(is_success, volume):
-                return
-            self._pending_scan.popleft()
+        channel.play(self._volume_to_float(volume), protected=not is_success)
 
     def play_wav(self, path: Path, volume: int) -> None:
-        """播放语音 WAV（打断当前正在播放的语音）。
+        """播放语音 WAV（最新语音打断当前语音）。
 
         Args:
             path: WAV 文件路径。
@@ -152,20 +250,14 @@ class SoundPlayer:
         """
         if not self._available:
             return
-        self._voice_player.stop()
-        self._voice_player.setSource(QUrl.fromLocalFile(str(path.resolve())))
-        self._voice_player.setVolume(self._volume_to_float(volume))
-        self._voice_player.play()
+        self._voice_channel.play(path, self._volume_to_float(volume))
 
     def stop_voice(self) -> None:
         """停止当前语音播放。"""
-        self._voice_player.stop()
+        self._voice_channel.stop()
 
     def stop_all(self) -> None:
         """停止所有音效与语音，并清空待播队列。"""
-        self._pending_scan.clear()
-        for player in self._effect_players.values():
-            player.stop()
-        for player in [*self._scan_success_pool, *self._scan_error_pool]:
-            player.stop()
-        self._voice_player.stop()
+        for channel in self._channels.values():
+            channel.stop_all()
+        self._voice_channel.stop()

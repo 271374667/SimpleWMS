@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import wave
-from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from src.common.audio.sound_effect import SoundEffect
-from src.common.audio.sound_player import SoundPlayer
+from src.common.audio.sound_player import SoundPlayer, _EffectChannel
 from src.common.audio.speech_text import SpeechText
 from src.common.audio.tts_engine import TtsEngine
 from src.core.constant import SOUND_DIR, TTS_MODEL_DIR
@@ -144,58 +144,237 @@ class TestTtsEngine:
         )
 
 
-class _FakeScanPlayer:
+class _FakeSignal:
+    """模拟 Qt 信号：记录槽函数并支持手动发射。"""
+
     def __init__(self) -> None:
+        self._callbacks: list[Callable[[], None]] = []
+
+    def connect(self, callback: Callable[[], None]) -> None:
+        self._callbacks.append(callback)
+
+    def emit(self) -> None:
+        for callback in list(self._callbacks):
+            callback()
+
+
+class _FakeEffectPlayer:
+    """模拟 QSoundEffect，记录播放状态、次数与音量。"""
+
+    def __init__(
+        self, *, emit_on_play: bool = False, defer_play: bool = False
+    ) -> None:
         self.playing = False
         self.play_count = 0
+        self.stop_count = 0
         self.volume = 0.0
+        self.source = ""
+        self.playingChanged = _FakeSignal()
+        self.emit_on_play = emit_on_play
+        self.defer_play = defer_play
 
     def isPlaying(self) -> bool:
         return self.playing
 
+    def setSource(self, url) -> None:
+        self.source = url.toLocalFile()
+
     def stop(self) -> None:
         self.playing = False
+        self.stop_count += 1
 
     def setVolume(self, volume: float) -> None:
         self.volume = volume
 
     def play(self) -> None:
-        self.playing = True
         self.play_count += 1
+        if self.defer_play:
+            return
+        self.playing = True
+        if self.emit_on_play:
+            self.playingChanged.emit()
+
+    def finish(self) -> None:
+        self.playing = False
+        self.playingChanged.emit()
 
 
-class TestSoundPlayerQueue:
-    def _make_player(self, pool_size: int, queue_limit: int) -> SoundPlayer:
-        player = SoundPlayer.__new__(SoundPlayer)
-        player._sound_dir = SOUND_DIR
-        player._effect_players = {}
-        player._scan_success_pool = [_FakeScanPlayer() for _ in range(pool_size)]
-        player._scan_error_pool = [_FakeScanPlayer() for _ in range(pool_size)]
-        player._pending_scan = deque()
-        player._voice_player = _FakeScanPlayer()
-        player._available = True
-        player.SCAN_QUEUE_LIMIT = queue_limit
-        return player
+class TestEffectChannel:
+    def test_polyphony_plays_same_effect_concurrently(self):
+        first = _FakeEffectPlayer()
+        second = _FakeEffectPlayer()
+        channel = _EffectChannel([first, second], 4)
+        channel.play(0.7)
+        channel.play(0.8)
+        assert first.play_count == 1
+        assert second.play_count == 1
+        assert first.stop_count == 0
+        assert second.stop_count == 0
+        assert first.isPlaying() and second.isPlaying()
+        assert first.volume == 0.7
+        assert second.volume == 0.8
 
-    def test_each_scan_result_enqueued(self):
-        player = self._make_player(1, 8)
-        player.enqueue_scan_result(True, 70)
-        player.enqueue_scan_result(True, 70)
-        assert player._scan_success_pool[0].play_count == 1
-        assert len(player._pending_scan) == 1
-        player._scan_success_pool[0].playing = False
-        player._on_scan_player_playing_changed()
-        assert player._scan_success_pool[0].play_count == 2
-        assert len(player._pending_scan) == 0
+    def test_busy_channel_queues_without_truncating(self):
+        player = _FakeEffectPlayer()
+        channel = _EffectChannel([player], 8)
+        channel.play(0.5)
+        channel.play(0.6)
+        channel.play(0.7)
+        assert player.play_count == 1
+        assert player.stop_count == 0
+        assert len(channel._pending) == 2
+        player.finish()
+        assert player.play_count == 2
+        assert player.volume == 0.6
+        assert len(channel._pending) == 1
+        player.finish()
+        assert player.play_count == 3
+        assert player.volume == 0.7
+        assert len(channel._pending) == 0
 
-    def test_queue_overflow_keeps_error(self):
-        player = self._make_player(1, 2)
-        player.enqueue_scan_result(True, 70)
-        player.enqueue_scan_result(True, 70)
-        player.enqueue_scan_result(True, 70)
-        player.enqueue_scan_result(True, 70)
-        assert len(player._pending_scan) == 2
-        player._scan_error_pool[0].playing = True
-        player.enqueue_scan_result(False, 70)
-        assert len(player._pending_scan) == 2
-        assert any(is_success is False for is_success, _ in player._pending_scan)
+    def test_queue_overflow_drops_new_normal_request(self):
+        player = _FakeEffectPlayer()
+        channel = _EffectChannel([player], 2)
+        channel.play(0.5)
+        for volume in (0.6, 0.7, 0.8):
+            channel.play(volume)
+        assert len(channel._pending) == 2
+        assert [request.volume for request in channel._pending] == [0.6, 0.7]
+
+    def test_queue_overflow_keeps_protected_requests(self):
+        player = _FakeEffectPlayer()
+        channel = _EffectChannel([player], 2)
+        channel.play(0.5)
+        channel.play(0.6)
+        channel.play(0.7)
+        channel.play(0.8, protected=True)
+        assert [request.volume for request in channel._pending] == [0.7, 0.8]
+        channel.play(0.9, protected=True)
+        channel.play(1.0, protected=True)
+        assert len(channel._pending) == 2
+        assert all(request.protected for request in channel._pending)
+
+    def test_synchronous_playing_changed_does_not_duplicate_pending(self):
+        player = _FakeEffectPlayer(emit_on_play=True)
+        channel = _EffectChannel([player], 8)
+        channel.play(0.5)
+        channel.play(0.6)
+        channel.play(0.7)
+        assert player.play_count == 1
+        player.finish()
+        assert player.play_count == 2
+        assert len(channel._pending) == 1
+        player.finish()
+        assert player.play_count == 3
+        assert len(channel._pending) == 0
+
+    def test_loading_player_not_reused_before_playback_starts(self):
+        first = _FakeEffectPlayer(defer_play=True)
+        second = _FakeEffectPlayer(defer_play=True)
+        channel = _EffectChannel([first, second], 4)
+        channel.play(0.5)
+        assert first.play_count == 1
+        assert first.isPlaying() is False
+        channel.play(0.6)
+        assert first.play_count == 1
+        assert second.play_count == 1
+
+    def test_stop_all_clears_queue_and_stops_players(self):
+        first = _FakeEffectPlayer()
+        second = _FakeEffectPlayer()
+        channel = _EffectChannel([first, second], 4)
+        channel.play(0.5)
+        channel.play(0.5)
+        channel.play(0.5)
+        channel.stop_all()
+        assert not first.isPlaying()
+        assert not second.isPlaying()
+        assert len(channel._pending) == 0
+
+
+class TestSoundPlayerUnified:
+    def _make_sound_player(
+        self, monkeypatch, tmp_path: Path
+    ) -> tuple[SoundPlayer, list[_FakeEffectPlayer]]:
+        created: list[_FakeEffectPlayer] = []
+
+        def factory() -> _FakeEffectPlayer:
+            player = _FakeEffectPlayer()
+            created.append(player)
+            return player
+
+        monkeypatch.setattr(
+            "src.common.audio.sound_player.QSoundEffect", factory
+        )
+        (tmp_path / "mc_error.wav").write_bytes(b"RIFF")
+        (tmp_path / "mc_click.wav").write_bytes(b"RIFF")
+        (tmp_path / "mc_scan_success.wav").write_bytes(b"RIFF")
+        player = SoundPlayer(tmp_path)
+        return player, created
+
+    def test_shared_effect_channels_and_scan_results(
+        self, monkeypatch, tmp_path: Path
+    ):
+        player, created = self._make_sound_player(monkeypatch, tmp_path)
+        assert player.is_available is True
+        assert set(player._channels) == {
+            "mc_error.wav",
+            "mc_click.wav",
+            "mc_scan_success.wav",
+        }
+        # 三个音效文件各 4 个并发发声单元，再加 1 个语音通道发声单元
+        assert len(created) == SoundPlayer.POLYPHONY * 3 + 1
+        error_players = player._channels["mc_error.wav"]._players
+        success_players = player._channels["mc_scan_success.wav"]._players
+
+        player.play(SoundEffect.ERROR, 50)
+        player.play(SoundEffect.SCAN_ERROR, 70)
+        player.enqueue_scan_result(True, 60)
+        assert error_players[0].play_count == 1
+        assert error_players[1].play_count == 1
+        assert success_players[0].play_count == 1
+        assert error_players[0].isPlaying()
+        assert error_players[1].isPlaying()
+        assert error_players[0].stop_count == 0
+        assert error_players[0].volume == 0.5
+        assert error_players[1].volume == 0.7
+        assert success_players[0].volume == 0.6
+
+    def test_scan_queue_overflow_preserves_failure(
+        self, monkeypatch, tmp_path: Path
+    ):
+        player, _ = self._make_sound_player(monkeypatch, tmp_path)
+        channel = player._channels["mc_error.wav"]
+        monkeypatch.setattr(channel, "_queue_limit", 2)
+        for _ in channel._players:
+            channel.play(0.5)
+        assert all(item.isPlaying() for item in channel._players)
+        channel.play(0.5)
+        channel.play(0.5)
+        player.enqueue_scan_result(False, 80)
+        assert len(channel._pending) == 2
+        assert channel._pending[-1].protected is True
+        assert channel._pending[-1].volume == 0.8
+
+    def test_voice_interrupts_and_stop_all(self, monkeypatch, tmp_path: Path):
+        player, _ = self._make_sound_player(monkeypatch, tmp_path)
+        voice_player = player._voice_channel._player
+        first_wav = tmp_path / "first.wav"
+        second_wav = tmp_path / "second.wav"
+        first_wav.write_bytes(b"RIFF")
+        second_wav.write_bytes(b"RIFF")
+        player.play_wav(first_wav, 80)
+        assert voice_player.play_count == 1
+        assert voice_player.stop_count == 1
+        assert Path(voice_player.source) == first_wav.resolve()
+        player.play_wav(second_wav, 40)
+        assert voice_player.play_count == 2
+        assert voice_player.stop_count == 2
+        assert voice_player.volume == 0.4
+        player.stop_all()
+        assert voice_player.stop_count == 3
+        assert all(
+            not item.isPlaying()
+            for channel in player._channels.values()
+            for item in channel._players
+        )
