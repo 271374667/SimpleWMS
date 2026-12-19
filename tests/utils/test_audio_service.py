@@ -311,6 +311,19 @@ class TestAudioUiFilter:
         qapp.removeEventFilter(ui_filter)
         nav.deleteLater()
 
+    def test_selected_navigation_button_does_not_play_nav_sound(
+        self, qapp, monkeypatch
+    ):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        nav = NavigationPushButton(QIcon(), "主页", True)
+        nav.resize(120, 40)
+        nav.setSelected(True)
+        before = len(calls)
+        ui_filter.eventFilter(nav, self._mouse_event(QEvent.Type.MouseButtonRelease))
+        assert len(calls) == before
+        qapp.removeEventFilter(ui_filter)
+        nav.deleteLater()
+
     def test_dialog_show_plays_question(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         dialog = QDialog()

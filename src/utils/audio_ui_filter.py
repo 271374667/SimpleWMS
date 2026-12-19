@@ -256,6 +256,10 @@ class AudioUiFilter(QObject):
             return False
         if isinstance(watched, (NavigationPushButton, NavigationAvatarWidget)):
             if self._inside(watched, event):
+                # 事件过滤器先于控件自身处理事件，此时 isSelected 仍是点击前状态；
+                # 点击当前已选中的导航项不会发生页面切换，不播放导航音效
+                if isinstance(watched, NavigationPushButton) and watched.isSelected:
+                    return False
                 service.play_effect(SoundEffect.NAV)
             return False
         if isinstance(watched, ComboBox) or self._is_editable_combo_drop_button(watched):
