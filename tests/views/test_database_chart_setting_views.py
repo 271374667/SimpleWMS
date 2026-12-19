@@ -50,6 +50,11 @@ class TestChartView:
         assert view.get_description_label() is not None
         assert view.get_submit_button() is not None
         assert view.get_web_view() is not None
+        spin_box = view.get_max_display_count_spin_box()
+        assert spin_box.minimum() == 1
+        assert spin_box.maximum() == 50
+        assert spin_box.value() == 10
+        assert not hasattr(view.ui, "SmoothScrollArea")
 
 
 class TestSettingView:

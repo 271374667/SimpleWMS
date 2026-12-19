@@ -12,6 +12,7 @@ from pyecharts.charts import Bar, Line, Pie
 
 from src.common.plugins.chart_plugins.chart.bar_chart import BarChart
 from src.common.plugins.chart_plugins.chart.chart_base import (
+    ChartBase,
     NoContentHTML,
     PyEChartsBase,
 )
@@ -34,11 +35,34 @@ class TestChartBaseAndPie:
     def test_pyecharts_base_get_chart(self):
         assert PyEChartsBase().get_chart() is None
 
+    def test_aggregate_top_n_keeps_top_and_merges_rest(self):
+        data = [("A", 3), ("B", 9), ("C", 1), ("D", 5)]
+        assert ChartBase.aggregate_top_n(data, None) == data
+        assert ChartBase.aggregate_top_n(data, 10) == data
+        assert ChartBase.aggregate_top_n(data, 2) == [
+            ("B", 9),
+            ("D", 5),
+            ("其他", 4),
+        ]
+
+    def test_aggregate_top_n_validates_range(self):
+        for invalid in (0, 51):
+            try:
+                ChartBase.aggregate_top_n([("A", 1)], invalid)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"max_items={invalid} 应抛出 ValueError")
+
     def test_pie_chart_with_and_without_data(self):
         chart = PieChart([("品牌A", 1)], "标题", "副标题")
         assert isinstance(chart.get_chart(), Pie)
         html = chart.get_chart().render_embed()
         assert html and html.strip().startswith("<!DOCTYPE html>")
+        render_html = chart.render_html()
+        assert render_html.strip().startswith("<!DOCTYPE html>")
+        assert "overflow: hidden" in render_html
+        assert ".chart-container" in render_html
         empty = PieChart([], "标题", "副标题")
         assert isinstance(empty.get_chart(), Pie)
         assert NoContentHTML.strip().startswith("<!DOCTYPE html>")
@@ -94,6 +118,23 @@ class TestBrandCharts:
             html = chart.get_html()
             assert html != NoContentHTML
             assert html.strip().startswith("<!DOCTYPE html>")
+
+    def test_brand_chart_aggregates_beyond_max_items(self, monkeypatch):
+        chart = BrandChart1()
+        monkeypatch.setattr(
+            chart._controller,
+            "get_count_groupby_brand",
+            lambda **kwargs: [("A", 5), ("B", 4), ("C", 3), ("D", 2)],
+        )
+        html = chart.get_html(max_items=2)
+        assert html != NoContentHTML
+        assert chart._pie_chart is not None
+        series_data = chart._pie_chart.get_chart().options["series"][0]["data"]
+        assert series_data == [
+            {"name": "A", "value": 5},
+            {"name": "B", "value": 4},
+            {"name": "其他", "value": 5},
+        ]
 
     def test_chart_set_initialize_description_and_index_error(self):
         chart_set = BrandChartSet()

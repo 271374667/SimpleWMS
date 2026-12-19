@@ -76,8 +76,16 @@ class Chart:
     chart_title: str = "chart_title"
     chart_subtilte: str = "chart_subtilte"
 
-    def get_html(self) -> str:
-        """获取图表的 html"""
+    def get_html(self, max_items: Optional[int] = None) -> str:
+        """获取图表的 html。
+
+        Args:
+            max_items: 最多显示的条目数量，超出部分合并为「其他」；
+                为 ``None`` 时展示全部条目。
+
+        Returns:
+            图表 HTML 字符串。
+        """
         raise NotImplementedError("请在子类中实现该方法")
 
 
@@ -95,10 +103,18 @@ class ChartSet(PluginBase):
         if self.has_initialize:
             self._initialize()
 
-    def get_html(self, index: int) -> Optional[str]:
-        """获取图表"""
+    def get_html(self, index: int, max_items: Optional[int] = None) -> Optional[str]:
+        """获取指定索引图表的 html。
+
+        Args:
+            index: 图表在集合中的索引。
+            max_items: 最多显示的条目数量，超出部分合并为「其他」。
+
+        Returns:
+            图表 HTML 字符串；索引越界时返回 ``None``。
+        """
         try:
-            return self.chart_list[index].get_html()
+            return self.chart_list[index].get_html(max_items)
         except IndexError:
             loguru.logger.error(f"当前图表索引{index}超出范围")
             return None

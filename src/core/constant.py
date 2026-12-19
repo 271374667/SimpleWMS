@@ -19,9 +19,7 @@ if _DATA_ROOT_OVERRIDE:
 elif _IS_FROZEN:
     _LOCAL_APP_DATA = os.environ.get("LOCALAPPDATA")
     _APP_DATA_BASE = (
-        Path(_LOCAL_APP_DATA)
-        if _LOCAL_APP_DATA
-        else Path.home() / "AppData" / "Local"
+        Path(_LOCAL_APP_DATA) if _LOCAL_APP_DATA else Path.home() / "AppData" / "Local"
     )
     DATA_ROOT = (_APP_DATA_BASE / "SimpleWMS").resolve()
 else:
@@ -52,6 +50,11 @@ QRC_FILE = ASSETS_DIR / "resource.qrc"
 QRC_PY_FILE = RESOURCE_DIR / "resource_rc.py"
 SPLASH_IMAGE_PATH = IMAGES_DIR / "splash.png"
 ACCOUNT_FILE = DATA_ROOT / "account.json"
+
+# CHART
+CHART_MIN_DISPLAY_COUNT = 1
+CHART_DEFAULT_DISPLAY_COUNT = 10
+CHART_MAX_DISPLAY_COUNT = 50
 
 # FONT
 BOLD_FONT = FONT_DIR / "Alibaba-PuHuiTi-Bold.ttf"

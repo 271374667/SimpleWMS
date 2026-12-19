@@ -32,6 +32,8 @@ class PieChart(PyEChartsBase):
                 theme=self.echarts_theme,
                 width=Theme.Chart.WIDTH,
                 height=Theme.Chart.HEIGHT,
+                bg_color=Theme.Chart.BACKGROUND,
+                is_fill_bg_color=True,
             )
         )
         if self._data:

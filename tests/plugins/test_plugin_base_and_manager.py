@@ -53,8 +53,12 @@ class DummyDbPlugin(DatabasePluginBase):
 class DummyChart(Chart):
     chart_title = "c"
 
-    def get_html(self):
-        return "<html>"
+    def get_html(self, max_items=None):
+        return (
+            f"<html>{max_items}</html>"
+            if max_items is not None
+            else "<html>None</html>"
+        )
 
 
 class DummyChartSet(ChartSet):
@@ -107,7 +111,8 @@ class TestPluginBase:
 
     def test_chart_set_get_html_valid_and_index_error(self):
         chart_set = DummyChartSet()
-        assert chart_set.get_html(0) == "<html>"
+        assert chart_set.get_html(0) == "<html>None</html>"
+        assert chart_set.get_html(0, 10) == "<html>10</html>"
         assert chart_set.get_html(5) is None
 
     def test_plugins_with_disabled_initialization_skip_hooks(self):

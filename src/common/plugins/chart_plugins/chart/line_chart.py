@@ -37,6 +37,8 @@ class LineChart(PyEChartsBase):
                 theme=self.echarts_theme,
                 width=Theme.Chart.WIDTH,
                 height=Theme.Chart.HEIGHT,
+                bg_color=Theme.Chart.BACKGROUND,
+                is_fill_bg_color=True,
                 animation_opts=AnimationOpts(animation_threshold=2),
             )
         )
@@ -114,7 +116,9 @@ if __name__ == "__main__":
 
     app = QApplication([])
     web = QWebEngineView()
-    line_chart = LineChart([("A", [1, 3, 5, None, None, 2, 10]), ("B", [2, None, 6, 8, 4])])
+    line_chart = LineChart(
+        [("A", [1, 3, 5, None, None, 2, 10]), ("B", [2, None, 6, 8, 4])]
+    )
     web.setHtml(line_chart.get_chart().render_embed())
     web.resize(800, 600)
     web.show()
