@@ -6,6 +6,10 @@ from src.core.dict_typing import (
     WaveCardDict,
     RetrievalCardDict,
 )
+from src.common.plugins.chart_plugins.chart.monthly_brand_retrieval_chart import (
+    MonthlyBrandRetrievalChart,
+)
+from src.config import cfg
 from src.model.home_model import HomeModel
 from src.table_handler import TableHandler
 from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
@@ -186,26 +190,41 @@ class HomePresenter:
 
     def _flush_all_label(self) -> None:
         ui = self.get_view()
+        total_storage = self.get_model().get_all_storage()
+        current_inventory = self.get_model().get_current_inventory_count()
+        current_storage = self.get_model().get_current_storage()
+        current_retrieval = self.get_model().get_current_retrieval()
+        ui.set_overview_values(
+            total_inbound=total_storage,
+            current_inventory=current_inventory,
+            monthly_inbound=current_storage,
+            monthly_outbound=current_retrieval,
+        )
         ui.get_current_batch_label().setText(self.get_model().get_current_batch_name())
         ui.get_current_wave_label().setText(self.get_model().get_current_wave_name())
         ui.get_current_item_quantity_label().setText(
             str(self.get_model().get_current_item_quantity())
         )
         ui.get_current_money_label().setText(str(self.get_model().get_current_money()))
-        ui.get_current_storage_label().setText(
-            str(self.get_model().get_current_storage())
-        )
-        ui.get_current_retrieval_label().setText(
-            str(self.get_model().get_current_retrieval())
-        )
+        ui.get_current_storage_label().setText(str(current_storage))
+        ui.get_current_retrieval_label().setText(str(current_retrieval))
         ui.get_all_batch_label().setText(str(self.get_model().get_all_batch_number()))
         ui.get_all_wave_label().setText(str(self.get_model().get_all_wave_number()))
         ui.get_all_item_quantity_label().setText(
             str(self.get_model().get_all_item_quantity())
         )
         ui.get_all_money_label().setText(str(self.get_model().get_all_money()))
-        ui.get_all_storage_label().setText(str(self.get_model().get_all_storage()))
+        ui.get_all_storage_label().setText(str(total_storage))
         ui.get_all_retrieval_label().setText(str(self.get_model().get_all_retrieval()))
+        self._render_brand_retrieval_chart()
+
+    def _render_brand_retrieval_chart(self) -> None:
+        display_count: int = cfg.get(cfg.home_retrieval_brand_count)
+        chart_data = self.get_model().get_current_retrieval_brand_chart_data(
+            display_count
+        )
+        chart = MonthlyBrandRetrievalChart(chart_data)
+        self.get_view().set_brand_retrieval_chart(chart.render_html(), display_count)
 
     def _flush_button_clicked(self) -> None:
         self._flush_all_label()
@@ -213,9 +232,10 @@ class HomePresenter:
             "刷新成功", "所有的数据都已经刷新成功了哦~", 5000
         )
 
-    def _connect_signal(self):
+    def _connect_signal(self) -> None:
         ui = self.get_view()
         ui.get_flush_tool_button().clicked.connect(self._flush_button_clicked)
+        ui.home_page_shown.connect(self._flush_all_label)
 
         # 设置卡片点击
         ui.get_current_batch_card().clicked.connect(self._current_batch_clicked)

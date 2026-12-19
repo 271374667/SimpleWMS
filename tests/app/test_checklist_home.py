@@ -281,19 +281,27 @@ class TestChecklistHome:
         assert view.get_current_storage_label().text() == "5"
 
     def test_zhuye009_current_retrieval_card(
-        self, home_env, batch_factory, inventory_factory, session, ean13_of
+        self,
+        home_env,
+        batch_factory,
+        wave_factory,
+        inventory_factory,
+        session,
+        ean13_of,
     ):
-        """ZhuYe009：本月售出卡片（近 30 天已售出条数，退货后减少）。"""
+        """ZhuYe009：本月出库数量按出库波次日期统计，退货后减少。"""
         presenter, _, _ = home_env
         view = presenter.get_view()
         assert view.get_current_retrieval_label().text() == "0"
 
         current_batch = batch_factory("202612010", created_time=FIXED_NOW)
+        current_wave = wave_factory("20261215001", created_time=FIXED_NOW)
         inv = inventory_factory(
             item_name="本月售出衣",
             brand="牌",
             price=100.0,
             batch=current_batch,
+            wave=current_wave,
             is_sold=0,
         )
         inv.is_sold = 1
@@ -307,17 +315,82 @@ class TestChecklistHome:
         assert view.get_current_retrieval_label().text() == "0"
 
         old_batch = batch_factory("202611010", created_time=LAST_MONTH_FIRST)
+        old_wave = wave_factory("20261101001", created_time=LAST_MONTH_FIRST)
         old_inv = inventory_factory(
             item_name="上月售出衣",
             brand="牌",
             price=100.0,
             batch=old_batch,
+            wave=current_wave,
             is_sold=1,
         )
-        SetModelService().set_inventory_return_and_sold(ean13_of(old_inv.id))
+        _refresh(presenter)
+        assert view.get_current_retrieval_label().text() == "1"
+
+        older_wave_inv = inventory_factory(
+            item_name="上月出库衣",
+            brand="牌",
+            price=100.0,
+            batch=old_batch,
+            wave=old_wave,
+            is_sold=1,
+        )
         session.commit()
         _refresh(presenter)
-        assert view.get_current_retrieval_label().text() == "0"
+        assert view.get_current_retrieval_label().text() == "1"
+        assert old_inv.wave_id == current_wave.id
+        assert older_wave_inv.wave_id == old_wave.id
+
+    def test_current_retrieval_brand_chart_ranks_and_limits(
+        self, home_env, batch_factory, wave_factory, inventory_factory
+    ):
+        presenter, _, _ = home_env
+        current_batch = batch_factory("202611020", created_time=LAST_MONTH_FIRST)
+        current_wave = wave_factory("20261215002", created_time=FIXED_NOW)
+        previous_wave = wave_factory("20261101002", created_time=LAST_MONTH_FIRST)
+
+        for brand, quantity in (
+            ("品牌B", 3),
+            ("品牌A", 3),
+            ("品牌C", 2),
+            ("品牌D", 1),
+            ("品牌E", 1),
+            ("品牌F", 1),
+            ("品牌G", 1),
+            ("品牌H", 1),
+            ("品牌I", 1),
+            ("品牌J", 1),
+            ("品牌K", 1),
+            ("品牌L", 1),
+        ):
+            for _ in range(quantity):
+                inventory_factory(
+                    brand=brand,
+                    batch=current_batch,
+                    wave=current_wave,
+                    is_sold=1,
+                )
+
+        inventory_factory(
+            brand="上月出库品牌",
+            batch=current_batch,
+            wave=previous_wave,
+            is_sold=1,
+        )
+
+        top_five = presenter.get_model().get_current_retrieval_brand_chart_data(5)
+        top_ten = presenter.get_model().get_current_retrieval_brand_chart_data(10)
+
+        assert [item["brand"] for item in top_five] == [
+            "品牌A",
+            "品牌B",
+            "品牌C",
+            "品牌D",
+            "品牌E",
+        ]
+        assert [item["retrieval_number"] for item in top_five] == [3, 3, 2, 1, 1]
+        assert len(top_ten) == 10
+        assert "上月出库品牌" not in [item["brand"] for item in top_ten]
 
     def test_zhuye010_all_batch_count_card(self, home_env, batch_factory, session):
         """ZhuYe010：创业回顾总批次数卡片随批次增减变化。"""

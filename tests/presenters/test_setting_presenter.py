@@ -63,6 +63,15 @@ def setting_presenter(qapp, monkeypatch):
 
 
 class TestSettingPresenterCards:
+    def test_home_brand_chart_count_setting(self, setting_presenter):
+        presenter, _ = setting_presenter
+        view = presenter.get_view()
+        assert cfg.get(cfg.home_retrieval_brand_count) == 5
+
+        view.home_retrieval_brand_count_card.buttonGroup.buttons()[1].click()
+
+        assert cfg.get(cfg.home_retrieval_brand_count) == 10
+
     def test_path_cards_cancel_and_set(self, setting_presenter, tmp_path: Path):
         presenter, rec = setting_presenter
         view = presenter.get_view()

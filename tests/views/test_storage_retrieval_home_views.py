@@ -114,5 +114,11 @@ class TestHomeView:
             "get_all_retrieval_card",
             "get_all_retrieval_label",
             "get_flush_tool_button",
+            "get_total_inbound_value_label",
+            "get_current_inventory_value_label",
+            "get_monthly_inbound_value_label",
+            "get_monthly_outbound_value_label",
+            "get_brand_chart_title_label",
+            "get_brand_chart_view",
         ]:
             assert getattr(view, getter)() is not None

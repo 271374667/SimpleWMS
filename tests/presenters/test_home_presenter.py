@@ -6,6 +6,7 @@ from datetime import datetime
 
 import pytest
 
+from src.config import cfg
 from src.presenter import home_presenter as hp_module
 from src.presenter.home_presenter import HomePresenter
 from tests.presenters.helpers import MessageRecorder
@@ -37,6 +38,11 @@ class TestHomePresenter:
         presenter, _ = home_presenter
         view = presenter.get_view()
         model = presenter.get_model()
+        assert view.get_total_inbound_value_label().text() == "2 件"
+        assert view.get_current_inventory_value_label().text() == "1 件"
+        assert view.get_monthly_inbound_value_label().text() == "2 件"
+        assert view.get_monthly_outbound_value_label().text() == "1 件"
+        assert view.get_brand_chart_title_label().text() == "本月出库品牌 TOP 5"
         assert view.get_current_batch_label().text() == model.get_current_batch_name()
         assert view.get_current_wave_label().text() == model.get_current_wave_name()
         assert view.get_current_item_quantity_label().text() == str(
@@ -53,6 +59,16 @@ class TestHomePresenter:
             presenter.get_model().get_all_batch_number()
         )
         assert rec.has_infobar("success", "刷新成功", "所有的数据都已经刷新成功了哦~")
+
+    def test_page_show_uses_saved_brand_count(self, home_presenter):
+        presenter, _ = home_presenter
+        cfg.set(cfg.home_retrieval_brand_count, 10)
+
+        presenter.get_view().home_page_shown.emit()
+
+        assert presenter.get_view().get_brand_chart_title_label().text() == (
+            "本月出库品牌 TOP 10"
+        )
 
     @pytest.mark.parametrize(
         ("card_getter", "expected_title"),

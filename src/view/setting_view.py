@@ -10,13 +10,13 @@ from qfluentwidgets import (
     RangeSettingCard,
     SettingCardGroup,
     SwitchSettingCard,
-    )
+)
 from qfluentwidgets.components import (
     ExpandLayout,
     LargeTitleLabel,
     SmoothScrollArea,
     ToolTipFilter,
-    )
+)
 
 from src.config import cfg
 from src.core import __version__
@@ -72,7 +72,9 @@ class SettingView(MessageBaseView):
         """创建卡片组"""
         self.general_group = SettingCardGroup("通用", self.scroll_widget)
         self.appearance_group = SettingCardGroup("外观", self.scroll_widget)
-        self.audio_group: SettingCardGroup = SettingCardGroup("声音", self.scroll_widget)
+        self.audio_group: SettingCardGroup = SettingCardGroup(
+            "声音", self.scroll_widget
+        )
         self.storage_group = SettingCardGroup("存储", self.scroll_widget)
 
     def _create_card(self) -> None:
@@ -153,6 +155,14 @@ class SettingView(MessageBaseView):
             "设置表格最大行数,默认为50",
             self.general_group,
         )
+        self.home_retrieval_brand_count_card: OptionsSettingCard = OptionsSettingCard(
+            cfg.home_retrieval_brand_count,
+            QIcon(":/icons/images/icons/chart_bar.svg"),
+            "首页出库品牌排行",
+            "设置首页柱状图展示前五或前十个品牌",
+            ["前五个品牌", "前十个品牌"],
+            self.general_group,
+        )
 
         self.user_manager_card = PushSettingCard(
             "用户管理",
@@ -231,6 +241,9 @@ class SettingView(MessageBaseView):
         self.max_table_rows_card.setToolTip(
             "设置表格最大行数,显示的行数越多,占用的内存越大,默认为50行"
         )
+        self.home_retrieval_brand_count_card.setToolTip(
+            "首页品牌柱状图按本月出库件数从高到低排列"
+        )
 
         self.user_manager_card.setToolTip("管理用户")
         self.voice_enabled_card.setToolTip("关闭后将不再进行人声播报")
@@ -264,6 +277,7 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.log_rotation_days_card)
         self.general_group.addSettingCard(self.log_retention_days_card)
         self.general_group.addSettingCard(self.max_table_rows_card)
+        self.general_group.addSettingCard(self.home_retrieval_brand_count_card)
         self.general_group.addSettingCard(self.user_manager_card)
         self.general_group.addSettingCard(self.check_update_card)
 
@@ -306,6 +320,9 @@ class SettingView(MessageBaseView):
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.font_card.card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
+        self.home_retrieval_brand_count_card.card.setIconSize(
+            Theme.Icon.BODY, Theme.Icon.BODY
+        )
 
     def _initialize(self) -> None:
         """初始化窗体"""

@@ -24,6 +24,7 @@ from src.core.constant import (
     STORAGE_DIR,
 )
 
+
 class Font(Enum):
     LIGHT = str(LIGHT_FONT)
     REGULAR = str(REGULAR_FONT)
@@ -38,6 +39,12 @@ class Config(QConfig):
     email_secret_key = ConfigItem("General", "密码", "", None)
     max_table_rows = RangeConfigItem(
         "General", "表格最大行数", 50, RangeValidator(20, 500)
+    )
+    home_retrieval_brand_count = OptionsConfigItem(
+        "General",
+        "首页出库品牌数",
+        5,
+        OptionsValidator([5, 10]),
     )
 
     # 日志

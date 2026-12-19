@@ -53,16 +53,32 @@ class HomeController:
         query = TimeFilter.inventory_created_time(
             query, time_filter_enum=TimeFilterEnum.Month
         )
-        return len(query.all())
+        return query.count()
 
     def get_current_retrieval(self) -> int:
-        query1 = self._get_model_service.get_all_inventory()
-        query1 = TimeFilter.inventory_created_time(
-            query1, time_filter_enum=TimeFilterEnum.Month
-        )
+        """获取本月有出库波次关联的已出库库存件数。
 
-        query2 = self._get_unsold_inventory_this_month_query()
-        return len(query1.all()) - len(query2.all())
+        Returns:
+            本月已出库件数。
+        """
+        query = self._get_model_service.get_all_inventory().join(
+            model.Wave, model.Inventory.wave_id == model.Wave.id
+        )
+        query = TimeFilter.wave_created_time(
+            query, time_filter_enum=TimeFilterEnum.Month
+        )
+        query = AttrFilter.inventory_is_sold(query, 1)
+        return query.count()
+
+    def get_current_inventory_count(self) -> int:
+        """获取当前未出库的库存件数。
+
+        Returns:
+            当前仍在库的库存件数。
+        """
+        query = self._get_model_service.get_all_inventory()
+        query = AttrFilter.inventory_is_sold(query, 0)
+        return query.count()
 
     def get_all_batch_number(self) -> int:
         return len(self._get_model_service.get_all_batch().all())
@@ -78,12 +94,48 @@ class HomeController:
         return sum(x.price for x in data)
 
     def get_all_storage(self) -> int:
-        return len(self._get_model_service.get_all_inventory().all())
+        return self._get_model_service.get_all_inventory().count()
 
     def get_all_retrieval(self) -> int:
         query = self._get_model_service.get_all_inventory()
         query = AttrFilter.inventory_is_sold(query, 0)
         return len(self._get_model_service.get_all_inventory().all()) - len(query.all())
+
+    def get_current_retrieval_brand_chart_data(
+        self, display_count: int
+    ) -> list[dict_typing.BrandRetrievalChartDict]:
+        """获取本月出库数量最多的品牌。
+
+        Args:
+            display_count: 图表展示的品牌数量，只允许 5 或 10。
+
+        Returns:
+            按出库件数降序排列的品牌与件数。
+
+        Raises:
+            ValueError: 品牌数量不是 5 或 10。
+        """
+        if display_count not in (5, 10):
+            raise ValueError("首页品牌出库排行数量只能设置为 5 或 10")
+
+        count = func.count(model.Inventory.id)
+        query = self._get_model_service.get_custom_query(
+            model.Inventory.brand, count
+        ).join(model.Wave, model.Inventory.wave_id == model.Wave.id)
+        query = TimeFilter.wave_created_time(
+            query, time_filter_enum=TimeFilterEnum.Month
+        )
+        query = AttrFilter.inventory_is_sold(query, 1)
+        result = (
+            query.group_by(model.Inventory.brand)
+            .order_by(count.desc(), model.Inventory.brand.asc())
+            .limit(display_count)
+            .all()
+        )
+        return [
+            dict_typing.BrandRetrievalChartDict(brand=row[0], retrieval_number=row[1])
+            for row in result
+        ]
 
     # 下面是点击 card 之后出现的表格的数据
     def get_current_batch_card_data(self) -> list[dict_typing.BatchCardDict]:
@@ -315,14 +367,15 @@ class HomeController:
         return result_dict
 
     def get_current_retrieval_card_data(self) -> list[dict_typing.RetrievalCardDict]:
+        """获取本月按商品和品牌汇总的出库明细。"""
         today = datetime.now()
         month_begin = datetime(today.year, today.month, 1)
         result = (
             self._get_model_service.get_custom_query(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
-            .where(model.Batch.created_time >= month_begin)
+            .join(model.Wave, model.Inventory.wave_id == model.Wave.id)
+            .where(model.Wave.created_time >= month_begin)
             .where(model.Inventory.is_sold == 1)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())

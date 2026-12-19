@@ -186,12 +186,8 @@ class SettingPresenter:
         ui.voice_enabled_card.checkedChanged.connect(
             self._voice_enabled_card_checked_changed
         )
-        ui.sound_volume_card.valueChanged.connect(
-            self._sound_volume_card_value_changed
-        )
-        ui.voice_volume_card.valueChanged.connect(
-            self._voice_volume_card_value_changed
-        )
+        ui.sound_volume_card.valueChanged.connect(self._sound_volume_card_value_changed)
+        ui.voice_volume_card.valueChanged.connect(self._voice_volume_card_value_changed)
         ui.voice_test_card.clicked.connect(self._voice_test_card_clicked)
         ui.check_update_card.clicked.connect(self._check_update_card_clicked)
         ui.email_account_card.clicked.connect(

@@ -32,6 +32,7 @@ _CONFIG_ITEM_NAMES = (
     "email_account",
     "email_secret_key",
     "max_table_rows",
+    "home_retrieval_brand_count",
     "log_rotation_days",
     "log_retention_days",
     "backup_path",

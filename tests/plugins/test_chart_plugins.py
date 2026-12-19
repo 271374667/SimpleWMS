@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import socket
 import time
 import urllib.request
@@ -21,6 +22,9 @@ from src.common.plugins.chart_plugins.chart.chart_local_server import (
     is_port_available,
 )
 from src.common.plugins.chart_plugins.chart.line_chart import LineChart
+from src.common.plugins.chart_plugins.chart.monthly_brand_retrieval_chart import (
+    MonthlyBrandRetrievalChart,
+)
 from src.common.plugins.chart_plugins.chart.pie_chart import PieChart
 from src.common.plugins.chart_plugins.inventory_chart import (
     BrandChart1,
@@ -66,6 +70,24 @@ class TestChartBaseAndPie:
         empty = PieChart([], "标题", "副标题")
         assert isinstance(empty.get_chart(), Pie)
         assert NoContentHTML.strip().startswith("<!DOCTYPE html>")
+
+    def test_monthly_brand_retrieval_chart_has_top_labels(self):
+        chart = MonthlyBrandRetrievalChart(
+            [
+                {"brand": "品牌甲", "retrieval_number": 8},
+                {"brand": "品牌乙", "retrieval_number": 3},
+            ]
+        )
+
+        options = json.loads(chart.get_chart().dump_options())
+        assert options["xAxis"][0]["data"] == ["品牌甲", "品牌乙"]
+        assert options["series"][0]["data"] == [8, 3]
+        assert options["series"][0]["label"]["position"] == "top"
+        assert options["series"][0]["label"]["formatter"] == "{c}"
+        assert chart.render_html().startswith("<!DOCTYPE html>")
+
+        empty_chart = MonthlyBrandRetrievalChart([])
+        assert empty_chart.render_html() == NoContentHTML
 
 
 class TestUnusedBarAndLineCharts:

@@ -97,3 +97,10 @@ class RetrievalCardDict(CustomBaseDict):
     name: Required[str]
     brand: Required[str]
     retrieval_number: Required[float]
+
+
+class BrandRetrievalChartDict(CustomBaseDict):
+    """首页品牌出库排行数据。"""
+
+    brand: Required[str]
+    retrieval_number: Required[int]
