@@ -1,6 +1,6 @@
 import time
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QModelIndex, QObject, Qt, QTimer
 from PySide6.QtGui import QFocusEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -68,6 +68,7 @@ class AudioUiFilter(QObject):
         self._app = app
         self._slider_last_tick: dict[int, float] = {}
         self._focus_suppress_until: dict[int, float] = {}
+        self._table_press_row: dict[int, int] = {}
         app.installEventFilter(self)
 
     @staticmethod
@@ -96,6 +97,47 @@ class AudioUiFilter(QObject):
         return isinstance(watched, QAbstractButton) and isinstance(
             watched.parent(), QAbstractSpinBox
         )
+
+    @staticmethod
+    def _find_item_view(watched: QObject) -> QAbstractItemView | None:
+        """返回事件目标所属的条目视图（仅匹配视图自身的 viewport）。"""
+        if isinstance(watched, QAbstractItemView):
+            return watched
+        parent = watched.parent()
+        if isinstance(parent, QAbstractItemView) and watched is parent.viewport():
+            return parent
+        return None
+
+    @staticmethod
+    def _row_has_data(view: QAbstractItemView, index: QModelIndex) -> bool:
+        """判断点击的条目所在行是否存在实际数据。"""
+        model = view.model()
+        if model is None or not index.isValid():
+            return False
+        parent = index.parent()
+        row = index.row()
+        for column in range(model.columnCount(parent)):
+            data_index = model.index(row, column, parent)
+            if model.data(data_index, Qt.ItemDataRole.DisplayRole) is not None:
+                return True
+        return False
+
+    def _handle_row_click_release(
+        self, view: QAbstractItemView, event: QMouseEvent
+    ) -> None:
+        """仅在点击到有数据且不同于按下前所在行的行时播放选中音效。"""
+        previous_row = self._table_press_row.pop(id(view), None)
+        if previous_row is None:
+            previous_row = view.currentIndex().row()
+        if not view.isEnabled():
+            return
+        position = event.position().toPoint()
+        index = view.indexAt(position)
+        if not index.isValid() or not self._row_has_data(view, index):
+            return
+        if index.row() == previous_row:
+            return
+        AudioService.instance().play_effect(SoundEffect.ROW_SELECT)
 
     def _suppress_next_focus(self, widget: QWidget) -> None:
         """记录一次待抑制的焦点音（避免按钮点击与焦点音叠音）。"""
@@ -262,6 +304,9 @@ class AudioUiFilter(QObject):
                 parent = watched.parent()
                 if isinstance(parent, QWidget):
                     self._suppress_next_focus(parent)
+            item_view = self._find_item_view(watched)
+            if item_view is not None and self._inside(watched, event):
+                self._table_press_row[id(item_view)] = item_view.currentIndex().row()
             return False
         if event_type != QEvent.Type.MouseButtonRelease:
             return False
@@ -321,9 +366,11 @@ class AudioUiFilter(QObject):
         if isinstance(watched.window(), QMenu):
             service.play_effect(SoundEffect.OPTION_SELECT)
             return False
-        # 表格/列表/树视图的单元格点击（viewport 的父级是 QAbstractItemView）
-        if isinstance(watched.parent(), QAbstractItemView) and self._inside(watched, event):
-            service.play_effect(SoundEffect.ROW_SELECT)
+        # 表格/列表/树视图的单元格点击（仅点击有数据且行发生变化时播放）
+        item_view = self._find_item_view(watched)
+        if item_view is not None:
+            if self._inside(watched, event):
+                self._handle_row_click_release(item_view, event)
             return False
         # 数字框上下步进按钮（SpinButton/CompactSpinButton 的父级是 QAbstractSpinBox）
         if self._is_spin_step_button(watched) and self._inside(watched, event):

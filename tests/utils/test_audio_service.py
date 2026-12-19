@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QContextMenuEvent, QFocusEvent, QIcon, QMouseEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
     QDialog,
@@ -427,19 +428,57 @@ class TestAudioUiFilter:
         qapp.removeEventFilter(ui_filter)
         slider.deleteLater()
 
-    def test_table_cell_click_plays_row_select(self, qapp, monkeypatch):
+    def test_table_row_click_plays_only_for_new_data_row(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         table = TableWidget()
-        table.setRowCount(3)
+        table.setRowCount(20)
         table.setColumnCount(3)
         table.setItem(0, 0, QTableWidgetItem("A"))
-        table.resize(200, 120)
-        table.viewport().resize(200, 120)
-        ui_filter.eventFilter(
-            table.viewport(), self._mouse_event(QEvent.Type.MouseButtonRelease)
-        )
-        assert calls[-1] is SoundEffect.ROW_SELECT
+        table.setItem(1, 0, QTableWidgetItem("B"))
+        table.resize(240, 400)
+        table.show()
+        qapp.processEvents()
+
+        def _click(row: int, column: int) -> None:
+            pos = table.visualRect(table.model().index(row, column)).center()
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+            qapp.processEvents()
+
+        _click(0, 0)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        # 同一行切换列不重复播放
+        _click(0, 2)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        # 点击另一条有数据的行播放
+        _click(1, 0)
+        assert calls.count(SoundEffect.ROW_SELECT) == 2
+        # 点击无数据的占位空行不播放
+        _click(5, 0)
+        assert calls.count(SoundEffect.ROW_SELECT) == 2
         qapp.removeEventFilter(ui_filter)
+        table.close()
+        table.deleteLater()
+
+    def test_table_blank_area_click_does_not_play_row_select(
+        self, qapp, monkeypatch
+    ):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        table = TableWidget()
+        table.setRowCount(2)
+        table.setColumnCount(3)
+        table.setItem(0, 0, QTableWidgetItem("A"))
+        table.resize(240, 400)
+        table.show()
+        qapp.processEvents()
+        blank_pos = QPoint(40, 300)
+        assert table.viewport().rect().contains(blank_pos)
+        QTest.mouseClick(
+            table.viewport(), Qt.MouseButton.LeftButton, pos=blank_pos
+        )
+        qapp.processEvents()
+        assert calls == []
+        qapp.removeEventFilter(ui_filter)
+        table.close()
         table.deleteLater()
 
     def test_spinbox_step_button_plays_spin_step(self, qapp, monkeypatch):
