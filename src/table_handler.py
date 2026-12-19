@@ -143,7 +143,7 @@ class TableHandler(QObject):
         """滚动到指定行"""
         self._table.scrollToItem(self._table.item(row_index, 0))
 
-    def is_null(self, row_index: int, column_index: int = None) -> bool:
+    def is_null(self, row_index: int, column_index: Optional[int] = None) -> bool:
         """判断是存在空值
 
         判断某个项是否存在空值,如果不填写列数，那么就会判断整行是否存在空值
@@ -156,7 +156,8 @@ class TableHandler(QObject):
         if column_index is None:
             for column_index_loop in range(column_count):
                 if not self._table.item(row_index, column_index_loop):
-                    self.null_skip_signal.emit(row_index, column_index)
+                    # 必须发送实际列索引；发送默认的 None 会触发 Shiboken 类型转换报错
+                    self.null_skip_signal.emit(row_index, column_index_loop)
                     return True
         elif not self._table.item(row_index, column_index):
             self.null_skip_signal.emit(row_index, column_index)

@@ -207,6 +207,9 @@ class TestTableHandler:
         assert handler.is_null(0) is False
         assert handler.is_null(0, 1) is False
         assert emitted
+        # 回归：信号参数必须始终是 int 列索引，不能是 None（否则 Shiboken 报 NoneType 错误）
+        assert all(isinstance(r, int) and isinstance(c, int) for r, c in emitted)
+        assert (0, 0) in emitted
 
     def test_get_header_index_unknown_returns_none(self, handler):
         assert handler._get_header_index("不存在") is None
