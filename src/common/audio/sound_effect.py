@@ -13,7 +13,6 @@ class SoundEffect(Enum):
     ROW_SELECT = "mc_row_select.wav"
     INPUT_FOCUS = "mc_input_focus.wav"
     SPIN_STEP = "mc_spin_step.wav"
-    SPIN_FOCUS = "mc_spin_focus.wav"
     NAV = "mc_nav.wav"
     SIDEBAR_OPEN = "mc_sidebar_open.wav"
     SIDEBAR_CLOSE = "mc_sidebar_close.wav"

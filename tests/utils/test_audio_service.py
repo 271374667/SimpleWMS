@@ -467,7 +467,7 @@ class TestAudioUiFilter:
         qapp.removeEventFilter(ui_filter)
         edit.deleteLater()
 
-    def test_spinbox_focus_plays_spin_focus(self, qapp, monkeypatch):
+    def test_spinbox_focus_plays_input_focus(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         spin = SpinBox()
         spin.resize(120, 32)
@@ -475,7 +475,7 @@ class TestAudioUiFilter:
             spin,
             QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason),
         )
-        assert calls[-1] is SoundEffect.SPIN_FOCUS
+        assert calls[-1] is SoundEffect.INPUT_FOCUS
         qapp.removeEventFilter(ui_filter)
         spin.deleteLater()
 

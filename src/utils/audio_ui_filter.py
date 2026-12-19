@@ -108,7 +108,7 @@ class AudioUiFilter(QObject):
         return time.monotonic() < deadline
 
     def _handle_focus_in(self, widget: QWidget, event: QFocusEvent) -> None:
-        """按控件类型播放获得焦点音效。
+        """为输入框与数字框播放统一的获得焦点音效。
 
         窗口激活或弹出菜单归还焦点时保持安静；点击数字框步进按钮、
         可编辑下拉框下拉按钮时，随后的焦点音会被抑制，避免与主交互音叠音。
@@ -117,10 +117,9 @@ class AudioUiFilter(QObject):
             return
         if not widget.isEnabled() or self._should_suppress_focus(widget):
             return
-        if isinstance(widget, QAbstractSpinBox):
-            AudioService.instance().play_effect(SoundEffect.SPIN_FOCUS)
-            return
-        if isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+        if isinstance(
+            widget, (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit)
+        ):
             AudioService.instance().play_effect(SoundEffect.INPUT_FOCUS)
 
     @staticmethod
