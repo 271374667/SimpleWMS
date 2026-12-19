@@ -72,6 +72,49 @@ class TestChartView:
         assert mask.isHidden()
         view.close()
 
+    def test_render_mask_shown_again_when_switching_back(self, qapp, monkeypatch):
+        view = ChartView()
+        mask = view._render_mask
+        assert mask is not None
+        monkeypatch.setattr(view, "_request_frame_ready", lambda: None)
+        view._is_page_loaded = True
+        view.show()
+        qapp.processEvents()
+        assert not mask.isHidden()
+
+        view._is_waiting_for_frame = True
+        view._ready_token = "first-ready"
+        view._on_title_changed("first-ready")
+        assert mask.isHidden()
+
+        # 切到其他页面再切回来时必须重新盖遮罩，避免 WebEngine 恢复显示时闪黑
+        view.hide()
+        qapp.processEvents()
+        view.show()
+        qapp.processEvents()
+        assert not mask.isHidden()
+
+        view._is_waiting_for_frame = True
+        view._ready_token = "second-ready"
+        view._on_title_changed("second-ready")
+        assert mask.isHidden()
+        view.close()
+
+    def test_set_chart_html_shows_mask_while_loading(self, qapp, monkeypatch):
+        view = ChartView()
+        mask = view._render_mask
+        assert mask is not None
+        view._reveal_web_view()
+        assert mask.isHidden()
+        calls: list[str] = []
+        monkeypatch.setattr(
+            view.get_web_view(), "setHtml", lambda html: calls.append(html)
+        )
+        view.set_chart_html("<html>chart</html>")
+        assert calls == ["<html>chart</html>"]
+        assert not mask.isHidden()
+        assert view._is_page_loaded is False
+
 
 class TestSettingView:
     def test_cards_groups_and_scroll_helpers(self, qapp):

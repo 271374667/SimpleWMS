@@ -112,7 +112,10 @@ class ChartView(MessageBaseView):
         return super().eventFilter(watched, event)
 
     def showEvent(self, event: QShowEvent) -> None:
-        """页面显示时同步遮罩，并在页面已加载时等待首帧渲染完成。
+        """页面每次显示时盖上遮罩，并在页面已加载时等待首帧渲染完成。
+
+        WebEngine 从隐藏状态恢复显示时也会先绘制黑色表面，
+        因此每次切回图表页都要重新盖遮罩等待首帧绘制。
 
         Args:
             event: Qt 显示事件。
@@ -120,12 +123,32 @@ class ChartView(MessageBaseView):
         super().showEvent(event)
         self._sync_render_mask_geometry()
         QTimer.singleShot(0, self._sync_render_mask_geometry)
-        if (
-            self._is_page_loaded
-            and self._render_mask is not None
-            and not self._render_mask.isHidden()
-        ):
+        if self._render_mask is not None:
+            self._render_mask.show()
+            self._render_mask.raise_()
+        if self._is_page_loaded:
             self._request_frame_ready()
+
+    def set_chart_html(self, html: str) -> None:
+        """加载新的图表页面并立即盖上遮罩等待首帧渲染。
+
+        Args:
+            html: 图表 HTML 页面。
+        """
+        self._prepare_render_mask()
+        self.get_web_view().setHtml(html)
+
+    def _prepare_render_mask(self) -> None:
+        """在开始加载新图表前重置首帧等待状态并显示遮罩。"""
+        self._is_page_loaded = False
+        self._is_waiting_for_frame = False
+        if self._ready_timer is not None:
+            self._ready_timer.stop()
+        if self._render_mask is None:
+            return
+        self._sync_render_mask_geometry()
+        self._render_mask.show()
+        self._render_mask.raise_()
 
     def _sync_render_mask_geometry(self) -> None:
         """让遮罩始终覆盖整个 WebView。"""

@@ -101,7 +101,7 @@ class ChartPresenter:
         max_display_count = ui.get_max_display_count_spin_box().value()
         html = current_plugin.get_html(current_chart_index, max_display_count)
         if html is not None:
-            ui.get_web_view().setHtml(html)
+            ui.set_chart_html(html)
 
     def _submit(self) -> None:
         """点击绘制按钮时更新图表。"""
