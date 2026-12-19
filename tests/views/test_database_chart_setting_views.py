@@ -76,6 +76,7 @@ class TestSettingView:
             "sound_volume_card",
             "voice_volume_card",
             "voice_test_card",
+            "check_update_card",
         ]:
             assert getattr(view, attr) is not None
         progress = view.get_progress_bar()
@@ -85,6 +86,7 @@ class TestSettingView:
         assert view.log_rotation_days_card.iconLabel.size() == expected_icon
         assert view.font_card.card.iconLabel.size() == expected_icon
         assert view.voice_enabled_card.iconLabel.size() == expected_icon
+        assert view.check_update_card.iconLabel.size() == expected_icon
         view.scroll_to_general_group()
         view.scroll_to_appearance_group()
         view.scroll_to_audio_group()

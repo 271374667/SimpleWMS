@@ -1,4 +1,5 @@
 import loguru
+import velopack
 from PySide6.QtWidgets import QApplication
 
 from src.component.pyinstaller_splashwindow import SplashWindow
@@ -59,4 +60,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # 必须在应用启动最早期执行，供 Velopack 处理安装/更新钩子与待应用更新
+    velopack.App().run()
     main()

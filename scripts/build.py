@@ -5,7 +5,7 @@ SimpleWMS 打包脚本
 打包流程：
   1. 动态生成 SimpleWMS.spec（含 Splash 配置）
   2. 调用 PyInstaller 进行打包
-  3. 输出到 output/ 目录
+  3. 输出到 outputs/01_dist/ 目录（中间产物在 outputs/02_build/）
 
 PyInstaller 的 Splash 功能会在解压阶段展示启动图，解压完成后
 由 SplashWindow.close_splash() 关闭，再交接给程序自身的 SplashView。
@@ -16,6 +16,10 @@ import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
+OUTPUTS_DIR = ROOT_DIR / "outputs"
+DIST_DIR = OUTPUTS_DIR / "01_dist"
+BUILD_DIR = OUTPUTS_DIR / "02_build"
+SPEC_FILE = BUILD_DIR / "SimpleWMS.spec"
 
 # 与原 spec 保持一致的 UPX 排除列表
 _UPX_EXCLUDE = [
@@ -82,19 +86,21 @@ def _generate_spec(root: Path) -> str:
 from PyInstaller.utils.hooks import collect_all
 
 sherpa_datas, sherpa_binaries, sherpa_hiddenimports = collect_all('sherpa_onnx')
+velopack_datas, velopack_binaries, velopack_hiddenimports = collect_all('velopack')
 
 a = Analysis(
     [{entry}],
     pathex=[],
-    binaries=sherpa_binaries,
+    binaries=sherpa_binaries + velopack_binaries,
     datas=[
         ({splash}, './assets/images/'),
         ({pyecharts}, './assets/pyecharts_assets/'),
         ({sounds}, './assets/sounds/'),
         ({tts_model}, './data/models/vits-zh-hf-fanchen-C/'),
         *sherpa_datas,
+        *velopack_datas,
     ],
-    hiddenimports=sherpa_hiddenimports,
+    hiddenimports=sherpa_hiddenimports + velopack_hiddenimports,
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
@@ -176,28 +182,28 @@ def main() -> None:
     print(f"项目根目录: {ROOT_DIR}\n")
 
     _check_requirements(ROOT_DIR)
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
     # 生成并写入 spec 文件
-    spec_file = ROOT_DIR / "SimpleWMS.spec"
+    spec_file = SPEC_FILE
     spec_file.write_text(_generate_spec(ROOT_DIR), encoding="utf-8")
-    print(f"[1/2] 已生成 spec 文件: {spec_file.name}")
+    print(f"[1/2] 已生成 spec 文件: {spec_file}")
 
-    # 调用 PyInstaller
-    dist_dir = ROOT_DIR / "output"
-    build_dir = ROOT_DIR / "build"
+    # 调用 PyInstaller（按规则统一输出到 outputs/01_dist 与 outputs/02_build）
     cmd = [
         sys.executable, "-m", "PyInstaller",
         str(spec_file),
-        "--distpath", str(dist_dir),
-        "--workpath", str(build_dir),
+        "--distpath", str(DIST_DIR),
+        "--workpath", str(BUILD_DIR),
         "--noconfirm",
     ]
-    print(f"[2/2] 运行 PyInstaller...\n")
+    print("[2/2] 运行 PyInstaller...\n")
     result = subprocess.run(cmd, cwd=str(ROOT_DIR))
 
     print()
     if result.returncode == 0:
-        print(f"✓ 打包成功！输出目录: {dist_dir / 'SimpleWMS'}")
+        print(f"✓ 打包成功！输出目录: {DIST_DIR / 'SimpleWMS'}")
     else:
         print(f"✗ 打包失败，返回码: {result.returncode}")
         sys.exit(result.returncode)

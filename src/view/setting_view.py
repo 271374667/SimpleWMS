@@ -18,7 +18,7 @@ from qfluentwidgets.components import (
     ToolTipFilter,
     )
 
-from src.config import cfg
+from src.config import __version__, cfg
 from src.core.theme import Theme
 from src.view.message_base_view import MessageBaseView
 
@@ -196,6 +196,13 @@ class SettingView(MessageBaseView):
             "播放一句测试语音，检查语音资源与音量是否正常",
             self.audio_group,
         )
+        self.check_update_card: PushSettingCard = PushSettingCard(
+            "检查更新",
+            QIcon(":/icons/images/icons/available_updates.svg"),
+            "检查更新",
+            f"当前版本 v{__version__}，点击检查 GitHub 上是否有新版本并自动更新",
+            self.general_group,
+        )
 
     def _set_up_tooltip(self) -> None:
         """设置卡片的提示"""
@@ -230,6 +237,9 @@ class SettingView(MessageBaseView):
         self.sound_volume_card.setToolTip("音效音量，范围 0-100，默认 70")
         self.voice_volume_card.setToolTip("语音音量，范围 0-100，默认 100")
         self.voice_test_card.setToolTip("点击播放测试语音，用于确认语音资源与音量")
+        self.check_update_card.setToolTip(
+            "从 GitHub Releases 检查新版本，发现更新后自动下载增量包并可重启完成更新"
+        )
 
     def _set_up_layout(self) -> None:
         """设置布局"""
@@ -254,6 +264,7 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.log_retention_days_card)
         self.general_group.addSettingCard(self.max_table_rows_card)
         self.general_group.addSettingCard(self.user_manager_card)
+        self.general_group.addSettingCard(self.check_update_card)
 
         self.appearance_group.addSettingCard(self.font_card)
 
@@ -290,6 +301,7 @@ class SettingView(MessageBaseView):
             self.sound_volume_card,
             self.voice_volume_card,
             self.voice_test_card,
+            self.check_update_card,
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.font_card.card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)

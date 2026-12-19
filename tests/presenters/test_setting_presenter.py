@@ -160,6 +160,19 @@ class TestSettingPresenterCards:
         presenter.get_view().user_manager_card.clicked.emit()
         assert shown == [True]
 
+    def test_check_update_card_opens_update_dialog(
+        self, setting_presenter, monkeypatch
+    ):
+        presenter, _ = setting_presenter
+        opened = []
+        monkeypatch.setattr(
+            presenter._update_presenter,
+            "open",
+            lambda parent: opened.append(parent),
+        )
+        presenter.get_view().check_update_card.clicked.emit()
+        assert opened == [presenter.get_view()]
+
 
 class TestSettingPresenterImportExport:
     def test_export_database_cancel_and_success(

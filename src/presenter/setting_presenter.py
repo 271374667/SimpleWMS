@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFileDialog
 from src.component.email_setting_component import EmailSettingComponent
 from src.component.user_manager_component import UserManagerComponent
 from src.model.setting_model import SettingModel
+from src.presenter.update_presenter import UpdatePresenter
 from src.utils.audio_service import AudioService
 from src.utils.run_in_thread import RunInThread
 from src.view.setting_view import SettingView
@@ -16,6 +17,7 @@ class SettingPresenter:
         self._view = SettingView()
         self._model = SettingModel()
         self._user_manager_component = UserManagerComponent()
+        self._update_presenter = UpdatePresenter()
         self._connect_singal()
 
     def get_view(self) -> SettingView:
@@ -82,6 +84,10 @@ class SettingPresenter:
 
     def _voice_test_card_clicked(self) -> None:
         AudioService.instance().test_voice()
+
+    def _check_update_card_clicked(self) -> None:
+        """打开检查更新弹窗并开始检查。"""
+        self._update_presenter.open(self.get_view())
 
     def _email_setting_component_clicked(self) -> None:
         email_setting_window = EmailSettingComponent(self.get_view())
@@ -187,6 +193,7 @@ class SettingPresenter:
             self._voice_volume_card_value_changed
         )
         ui.voice_test_card.clicked.connect(self._voice_test_card_clicked)
+        ui.check_update_card.clicked.connect(self._check_update_card_clicked)
         ui.email_account_card.clicked.connect(
             lambda: self._email_setting_component_clicked()
         )

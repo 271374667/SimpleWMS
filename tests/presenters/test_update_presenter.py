@@ -1,0 +1,185 @@
+"""UpdatePresenter 测试：检查、自动下载、状态流转与重启回调。"""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QWidget
+import pytest
+
+import src.presenter.update_presenter as update_presenter_module
+from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
+from src.model.update_model import UpdateError
+from src.presenter.update_presenter import UpdatePresenter
+
+
+def _metadata() -> UpdateMetadata:
+    return UpdateMetadata(
+        current_version="0.0.9",
+        latest_version="0.1.0",
+        release_date="2026-12-19",
+        notes_markdown="## 更新内容\n\n- 新增自动更新",
+        is_delta=True,
+        download_size=12_345,
+        delta_size=12_345,
+        full_size=500_000,
+        base_version="0.0.9",
+        package_id="Bemake.SimpleWMS",
+        file_names=("Bemake.SimpleWMS-0.1.0-delta.nupkg",),
+        sha256="SHA256",
+        source="本地更新源：releases",
+    )
+
+
+class SyncRunInThread:
+    """同步执行的 RunInThread 替身，支持把返回值传给 finished_func。"""
+
+    def __init__(self) -> None:
+        self._start_func = None
+        self._args: tuple = ()
+        self._kwargs: dict = {}
+        self._finished_func = None
+
+    def set_start_func(self, func, *args, **kwargs) -> None:
+        self._start_func = (func,)
+        self._args = args
+        self._kwargs = kwargs
+
+    def set_finished_func(self, func) -> None:
+        self._finished_func = func
+
+    def start(self) -> None:
+        func = self._start_func[0]
+        result = func(*self._args, **self._kwargs)
+        if self._finished_func is not None:
+            if result is None:
+                self._finished_func()
+            else:
+                self._finished_func(result)
+
+
+class FakeModel:
+    def __init__(
+        self,
+        *,
+        result: UpdateCheckResult | None = None,
+        check_error: Exception | None = None,
+        download_error: Exception | None = None,
+        apply_error: Exception | None = None,
+    ) -> None:
+        self.result = result
+        self.check_error = check_error
+        self.download_error = download_error
+        self.apply_error = apply_error
+        self.check_calls = 0
+        self.download_calls = 0
+        self.apply_calls = 0
+
+    def check_for_updates(self) -> UpdateCheckResult:
+        self.check_calls += 1
+        if self.check_error is not None:
+            raise self.check_error
+        assert self.result is not None
+        return self.result
+
+    def download_pending_update(self, progress_callback=None) -> None:
+        self.download_calls += 1
+        if self.download_error is not None:
+            raise self.download_error
+        if progress_callback is not None:
+            progress_callback(25)
+            progress_callback(100)
+
+    def apply_pending_update_and_restart(self) -> None:
+        self.apply_calls += 1
+        if self.apply_error is not None:
+            raise self.apply_error
+
+
+@pytest.fixture(autouse=True)
+def sync_threads(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(update_presenter_module, "RunInThread", SyncRunInThread)
+
+
+class TestUpdatePresenter:
+    def test_update_found_auto_downloads_then_applies_on_click(self, qapp):
+        metadata = _metadata()
+        model = FakeModel(result=UpdateCheckResult("0.0.9", metadata))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+
+        assert model.check_calls == 1
+        assert model.download_calls == 1
+        assert dialog.latest_version_label.text() == "v0.1.0"
+        assert dialog.progress_bar.val == 100
+        assert dialog.yesButton.isEnabled() is True
+
+        dialog.yesButton.click()
+        assert model.apply_calls == 1
+        assert "正在重启" in dialog.status_label.text()
+        dialog.close()
+        parent.close()
+
+    def test_no_update_shows_latest_state(self, qapp):
+        model = FakeModel(result=UpdateCheckResult("0.0.9", None))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        assert model.download_calls == 0
+        assert "当前已是最新版本" in dialog.status_label.text()
+        assert dialog.yesButton.isEnabled() is False
+        dialog.close()
+        parent.close()
+
+    def test_check_error_is_displayed(self, qapp):
+        model = FakeModel(check_error=UpdateError("当前程序不是通过 Velopack 安装的"))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        assert "Velopack" in dialog.status_label.text()
+        assert model.download_calls == 0
+        dialog.close()
+        parent.close()
+
+    def test_download_error_is_displayed(self, qapp):
+        model = FakeModel(
+            result=UpdateCheckResult("0.0.9", _metadata()),
+            download_error=UpdateError("下载更新失败：网络中断"),
+        )
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        assert "下载更新失败" in dialog.status_label.text()
+        assert dialog.yesButton.isEnabled() is False
+        dialog.close()
+        parent.close()
+
+    def test_apply_error_is_displayed(self, qapp):
+        model = FakeModel(
+            result=UpdateCheckResult("0.0.9", _metadata()),
+            apply_error=UpdateError("应用更新失败：文件占用"),
+        )
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        dialog.yesButton.click()
+        assert model.apply_calls == 1
+        assert "应用更新失败" in dialog.status_label.text()
+        dialog.close()
+        parent.close()
+
+    def test_reopen_while_dialog_exists_does_not_recheck(self, qapp):
+        model = FakeModel(result=UpdateCheckResult("0.0.9", None))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        first = presenter.open(parent)
+        qapp.processEvents()
+        second = presenter.open(parent)
+        assert first is second
+        assert model.check_calls == 1
+        first.close()
+        parent.close()
