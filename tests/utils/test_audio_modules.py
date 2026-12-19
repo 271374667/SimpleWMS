@@ -79,6 +79,9 @@ class TestSpeechTextPhrases:
         assert SpeechText.SYS_NO_DATA == "没有数据"
 
 
+@pytest.mark.skipif(
+    not SOUND_DIR.is_dir(), reason="音效资源为本地生成，不入 Git 追踪"
+)
 class TestSoundAssets:
     def test_sound_assets_exist_and_format(self):
         expected_files = {effect.value for effect in SoundEffect}
