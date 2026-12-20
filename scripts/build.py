@@ -92,6 +92,7 @@ VSVersionInfo(
 )
 """
 
+
 # 与原 spec 保持一致的 UPX 排除列表
 _UPX_EXCLUDE = [
     "api-ms-win-core-synch-l1-2-0.dll",
@@ -147,7 +148,6 @@ def _generate_spec(root: Path, version_info_file: Path) -> str:
     icon = repr(str(root / "assets" / "images" / "icons" / "area_chart.ico"))
     pyecharts = repr(str(root / "assets" / "pyecharts_assets"))
     sounds = repr(str(root / "assets" / "sounds"))
-    tts_model = repr(str(root / "data" / "models" / "vits-zh-hf-theresa"))
 
     upx_lines = ",\n        ".join(f"'{x}'" for x in _UPX_EXCLUDE)
 
@@ -157,22 +157,19 @@ def _generate_spec(root: Path, version_info_file: Path) -> str:
 
 from PyInstaller.utils.hooks import collect_all
 
-sherpa_datas, sherpa_binaries, sherpa_hiddenimports = collect_all('sherpa_onnx')
 velopack_datas, velopack_binaries, velopack_hiddenimports = collect_all('velopack')
 
 a = Analysis(
     [{entry}],
     pathex=[],
-    binaries=sherpa_binaries + velopack_binaries,
+    binaries=velopack_binaries,
     datas=[
         ({splash}, './assets/images/'),
         ({pyecharts}, './assets/pyecharts_assets/'),
         ({sounds}, './assets/sounds/'),
-        ({tts_model}, './data/models/vits-zh-hf-theresa/'),
-        *sherpa_datas,
         *velopack_datas,
     ],
-    hiddenimports=sherpa_hiddenimports + velopack_hiddenimports,
+    hiddenimports=velopack_hiddenimports,
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
@@ -237,8 +234,6 @@ def _check_requirements(root: Path) -> None:
         root / "assets" / "images" / "icons" / "area_chart.ico",
         root / "assets" / "pyecharts_assets",
         root / "assets" / "sounds",
-        root / "data" / "models" / "vits-zh-hf-theresa",
-        root / "data" / "models" / "vits-zh-hf-theresa" / "theresa.onnx",
     ]:
         if not path.exists():
             missing.append(path)
@@ -268,10 +263,14 @@ def main() -> None:
 
     # 调用 PyInstaller（按规则统一输出到 outputs/01_dist 与 outputs/02_build）
     cmd = [
-        sys.executable, "-m", "PyInstaller",
+        sys.executable,
+        "-m",
+        "PyInstaller",
         str(spec_file),
-        "--distpath", str(DIST_DIR),
-        "--workpath", str(BUILD_DIR),
+        "--distpath",
+        str(DIST_DIR),
+        "--workpath",
+        str(BUILD_DIR),
         "--noconfirm",
     ]
     print("[2/2] 运行 PyInstaller...\n")

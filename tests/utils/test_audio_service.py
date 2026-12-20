@@ -1,8 +1,6 @@
-"""AudioService 与 AudioUiFilter 测试（使用假播放器/假合成引擎，不产生真实声音）。"""
+"""AudioService 与 AudioUiFilter 测试（使用假播放器/假系统语音，不产生真实声音）。"""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
@@ -43,9 +41,7 @@ class FakePlayer:
         self.available = True
         self.effects: list[tuple[SoundEffect, int]] = []
         self.scan_results: list[tuple[bool, int]] = []
-        self.wavs: list[tuple[Path, int]] = []
         self.stopped = 0
-        self.fail_wav = False
 
     @property
     def is_available(self) -> bool:
@@ -57,44 +53,45 @@ class FakePlayer:
     def enqueue_scan_result(self, is_success: bool, volume: int) -> None:
         self.scan_results.append((is_success, volume))
 
-    def play_wav(self, path: Path, volume: int) -> None:
-        if self.fail_wav:
-            raise RuntimeError("boom")
-        self.wavs.append((path, volume))
-
     def stop_all(self) -> None:
         self.stopped += 1
 
 
-class FakeEngine:
-    def __init__(
-        self, cached: dict[str, Path] | None = None, *, available: bool = True
-    ) -> None:
-        self.cached = cached or {}
+class FakeTts:
+    def __init__(self, *, available: bool = True) -> None:
         self.available = available
-        self.synthesized: list[str] = []
+        self.said: list[str] = []
+        self.volumes: list[int] = []
+        self.stopped = 0
+        self.shutdown_count = 0
+        self.fail_say = False
 
     @property
     def is_available(self) -> bool:
         return self.available
 
-    def ensure_cached(self, text: str) -> Path | None:
-        return self.cached.get(text)
+    def set_volume(self, volume: int) -> None:
+        self.volumes.append(volume)
 
-    def synthesize_to_wav(self, text: str) -> Path | None:
-        self.synthesized.append(text)
-        return None
+    def say(self, text: str) -> None:
+        if self.fail_say:
+            raise RuntimeError("boom")
+        self.said.append(text)
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+    def shutdown(self) -> None:
+        self.shutdown_count += 1
 
 
 @pytest.fixture
-def service(monkeypatch, tmp_path: Path):
+def service(monkeypatch):
     monkeypatch.setattr(AudioService, "_initialize_backend", lambda self: None)
     svc = AudioService()
     svc._backend_ready = True
     svc._player = FakePlayer()
-    wav_path = tmp_path / "out.wav"
-    wav_path.write_bytes(b"RIFF")
-    svc._tts_engine = FakeEngine({SpeechText.SYS_NO_DATA: wav_path})
+    svc._tts = FakeTts()
     return svc
 
 
@@ -114,8 +111,7 @@ class TestAudioService:
         service.prefetch(SpeechText.SYS_NO_DATA)
         assert service._player.effects == []
         assert service._player.scan_results == []
-        assert service._player.wavs == []
-        assert service._latest_speak is None
+        assert service._tts.said == []
 
     def test_play_effect_and_scan_result(self, service):
         service.apply_settings(
@@ -132,7 +128,7 @@ class TestAudioService:
         assert service._player.effects == [(SoundEffect.ERROR, 35)]
         assert service._player.scan_results == [(False, 35), (True, 35)]
 
-    def test_speak_cached_plays_immediately(self, service):
+    def test_speak_uses_system_tts_and_volume_setting(self, service):
         service.apply_settings(
             AudioSettings(
                 sound_enabled=True,
@@ -142,34 +138,25 @@ class TestAudioService:
             )
         )
         service.speak(SpeechText.SYS_NO_DATA)
-        assert service._player.wavs == [
-            (service._tts_engine.cached[SpeechText.SYS_NO_DATA], 80)
-        ]
-        assert service._latest_speak is None
+        assert service._tts.said == [SpeechText.SYS_NO_DATA]
+        assert service._tts.volumes[-1] == 80
 
-    def test_speak_uncached_queues_latest_job(self, service):
-        service._tts_engine = FakeEngine({})
+    def test_speak_latest_replaces_previous(self, service):
         service.apply_settings(AudioSettings())
         service.speak("第一句")
         service.speak("第二句")
-        assert service._latest_speak is not None
-        assert service._latest_speak.text == "第二句"
-        assert service._speak_token == 2
-        assert service._player.wavs == []
+        assert service._tts.said == ["第一句", "第二句"]
 
-    def test_unavailable_engine_does_not_queue(self, service):
-        service._tts_engine = FakeEngine({}, available=False)
+    def test_unavailable_engine_does_not_speak(self, service):
+        service._tts = FakeTts(available=False)
         service.apply_settings(AudioSettings())
         service.speak("没有模型")
-        assert service._latest_speak is None
-        assert service._player.wavs == []
+        assert service._tts.said == []
 
-    def test_prefetch_queues_once(self, service):
-        service._tts_engine = FakeEngine({})
+    def test_prefetch_is_noop(self, service):
         service.apply_settings(AudioSettings())
-        service.prefetch("确认出库")
-        service.prefetch("确认出库")
-        assert list(service._pending_prefetch) == ["确认出库"]
+        service.prefetch("请确认出库")
+        assert service._tts.said == []
 
     def test_test_voice_ignores_voice_switch(self, service):
         service.apply_settings(
@@ -181,13 +168,26 @@ class TestAudioService:
             )
         )
         service.test_voice()
-        assert service._latest_speak is not None
-        assert service._latest_speak.text == SpeechText.SYS_VOICE_ON
+        assert service._tts.said == [SpeechText.SYS_VOICE_ON]
+        assert service._tts.volumes[-1] == 65
+
+    def test_settings_update_system_tts_volume(self, service):
+        service.apply_settings(
+            AudioSettings(
+                sound_enabled=True,
+                voice_enabled=True,
+                sound_volume=35,
+                voice_volume=42,
+            )
+        )
+        assert service._tts.volumes[-1] == 42
 
     def test_exceptions_are_swallowed(self, service):
-        service._player.fail_wav = True
+        service.apply_settings(AudioSettings())
+        service._tts.fail_say = True
         service.speak(SpeechText.SYS_NO_DATA)
         service.shutdown()
+        assert service._tts.shutdown_count == 1
         assert service._player.stopped == 1
 
     def test_offscreen_environment_disables_backend(self, monkeypatch):

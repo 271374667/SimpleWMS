@@ -1,4 +1,4 @@
-"""音频基础模块测试：整句文案拼装、TTS 引擎缓存/后处理、音效资源与播放器队列。"""
+"""音频基础模块测试：整句文案拼装、系统语音引擎、音效资源与播放器队列。"""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import wave
 from collections.abc import Callable
 from pathlib import Path
 
-import numpy as np
 import pytest
+from PySide6.QtCore import QLocale
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.sound_player import SoundPlayer, _EffectChannel
 from src.common.audio.speech_text import SpeechText
-from src.common.audio.tts_engine import TtsEngine
-from src.core.constant import SOUND_DIR, TTS_MODEL_DIR
+from src.common.audio.system_tts import SystemTts
+from src.core.constant import SOUND_DIR
 
 
 class TestSpeechTextNumbers:
@@ -50,26 +50,35 @@ class TestSpeechTextNumbers:
 class TestSpeechTextPhrases:
     def test_confirm_single_and_multi_wave(self):
         assert (
-            SpeechText.outbound_confirm(105, [7]) == "共一百零五件，第七波，确认出库吗"
+            SpeechText.outbound_confirm(105, [7]) == "共一百零五件，第七波，请确认出库"
         )
-        assert SpeechText.outbound_confirm(3, [2, 5]) == "共三件，多个波次，确认出库吗"
-        assert SpeechText.outbound_confirm(3, [2, 2]) == "共三件，第二波，确认出库吗"
-        assert SpeechText.outbound_confirm(2, []) == "共二件，确认出库吗"
+        assert SpeechText.outbound_confirm(3, [2, 5]) == "共三件，多个波次，请确认出库"
+        assert SpeechText.outbound_confirm(3, [2, 2]) == "共三件，第二波，请确认出库"
+        assert SpeechText.outbound_confirm(2, []) == "共二件，请确认出库"
 
     def test_success_storage_return_phrases(self):
         assert SpeechText.outbound_success(12) == "出库成功，共十二件"
         assert SpeechText.storage_added(3, [1]) == "已添加三件，第一批"
         assert SpeechText.storage_added(20, [1, 2]) == "已添加二十件，多个批次"
-        assert SpeechText.storage_confirm(2, [1, 2]) == "共二件，多个批次，确认入库吗"
-        assert SpeechText.storage_confirm(5, [3]) == "共五件，第三批，确认入库吗"
+        assert SpeechText.storage_confirm(2, [1, 2]) == "共二件，多个批次，请确认入库"
+        assert SpeechText.storage_confirm(5, [3]) == "共五件，第三批，请确认入库"
         assert SpeechText.storage_success(1) == "入库成功，共一件"
-        assert SpeechText.return_confirm(5) == "共五件，确认退货吗"
+        assert SpeechText.return_confirm(5) == "共五件，请确认退货"
         assert SpeechText.return_success(5) == "退货成功，共五件"
         assert SpeechText.ERR_SOLD == "商品已出库"
         assert SpeechText.SYS_NO_DATA == "当前没有数据"
         assert SpeechText.SYS_CLEARED == "当前表格已经清空"
         assert SpeechText.ERR_DUP == "请勿重复添加"
         assert SpeechText.SYS_ROW_DELETED == "已删除当前记录"
+        # 确认类播报避开语气词「吗」
+        for phrase in (
+            SpeechText.outbound_confirm(2, [1]),
+            SpeechText.storage_confirm(2, [1]),
+            SpeechText.return_confirm(2),
+            SpeechText.SYS_DB_IMPORT_CONFIRM,
+            SpeechText.SYS_RESTORE_CONFIRM,
+        ):
+            assert "吗" not in phrase
         # 除自然分句外，静态文案不应靠逗号切出短词碎片
         for phrase in (
             SpeechText.SYS_RETURN_ON,
@@ -97,53 +106,163 @@ class TestSoundAssets:
                 assert wf.getnframes() > 0
 
 
-class TestTtsEngine:
-    def test_missing_model_unavailable(self, tmp_path: Path):
-        engine = TtsEngine(tmp_path / "missing", tmp_path / "cache")
+class _FakeVoice:
+    """模拟 QVoice。"""
+
+    def __init__(self, name: str, locale: QLocale) -> None:
+        self._name = name
+        self._locale = locale
+
+    def name(self) -> str:
+        return self._name
+
+    def locale(self) -> QLocale:
+        return self._locale
+
+
+class _FakeTextToSpeech:
+    """模拟 QTextToSpeech：记录引擎、语音、语速与播报调用。"""
+
+    class State:
+        Error = "error"
+
+    engines: list[str] = ["winrt", "sapi"]
+    voices: dict[str, list[_FakeVoice]] = {}
+    failed_engines: set[str] = set()
+    instances: list["_FakeTextToSpeech"] = []
+
+    @classmethod
+    def availableEngines(cls) -> list[str]:
+        return list(cls.engines)
+
+    def __init__(self, engine_name: str) -> None:
+        self.engine_name = engine_name
+        self.parent = None
+        self.voice = None
+        self.rate = None
+        self.volume = 0.0
+        self.said: list[str] = []
+        self.stop_count = 0
+        self.deleted = False
+        type(self).instances.append(self)
+
+    def setParent(self, parent) -> None:
+        self.parent = parent
+
+    def state(self):
+        return (
+            self.State.Error
+            if self.engine_name in type(self).failed_engines
+            else "ready"
+        )
+
+    def errorString(self) -> str:
+        return "boom"
+
+    def availableVoices(self) -> list[_FakeVoice]:
+        return list(type(self).voices.get(self.engine_name, []))
+
+    def setVoice(self, voice) -> None:
+        self.voice = voice
+
+    def setRate(self, rate: float) -> None:
+        self.rate = rate
+
+    def setVolume(self, volume: float) -> None:
+        self.volume = volume
+
+    def say(self, text: str) -> None:
+        self.said.append(text)
+
+    def stop(self) -> None:
+        self.stop_count += 1
+
+    def deleteLater(self) -> None:
+        self.deleted = True
+
+
+@pytest.fixture
+def fake_qt_tts(monkeypatch):
+    zh_cn = QLocale(QLocale.Language.Chinese, QLocale.Country.China)
+    en_us = QLocale(QLocale.Language.English, QLocale.Country.UnitedStates)
+    _FakeTextToSpeech.engines = ["winrt", "sapi"]
+    _FakeTextToSpeech.voices = {
+        "winrt": [
+            _FakeVoice("Microsoft Huihui", zh_cn),
+            _FakeVoice("Microsoft Yaoyao", zh_cn),
+            _FakeVoice("Microsoft Kangkang", zh_cn),
+            _FakeVoice("English", en_us),
+        ],
+        "sapi": [
+            _FakeVoice("Microsoft Huihui Desktop", zh_cn),
+            _FakeVoice("Microsoft Zira Desktop", en_us),
+        ],
+    }
+    _FakeTextToSpeech.failed_engines = set()
+    _FakeTextToSpeech.instances = []
+    monkeypatch.setattr("src.common.audio.system_tts.QTextToSpeech", _FakeTextToSpeech)
+    return _FakeTextToSpeech
+
+
+class TestSystemTts:
+    def test_prefers_winrt_yaoyao_and_sets_rate(self, fake_qt_tts):
+        engine = SystemTts()
+        assert engine.is_available is True
+        assert engine.engine_name == "winrt"
+        assert engine.voice_name == "Microsoft Yaoyao"
+        instance = fake_qt_tts.instances[-1]
+        assert instance.voice.name() == "Microsoft Yaoyao"
+        assert SystemTts.SPEAKING_RATE == 1.15
+        assert SystemTts.RATE == pytest.approx(0.03)
+        assert instance.rate == pytest.approx(SystemTts.RATE)
+
+    def test_falls_back_to_other_chinese_voice_without_yaoyao(self, fake_qt_tts):
+        fake_qt_tts.voices["winrt"] = [
+            _FakeVoice(
+                "Microsoft Huihui",
+                QLocale(QLocale.Language.Chinese, QLocale.Country.China),
+            )
+        ]
+        engine = SystemTts()
+        assert engine.is_available is True
+        assert engine.engine_name == "winrt"
+        assert engine.voice_name == "Microsoft Huihui"
+
+    def test_falls_back_to_sapi_when_winrt_unusable(self, fake_qt_tts):
+        fake_qt_tts.failed_engines = {"winrt"}
+        engine = SystemTts()
+        assert engine.is_available is True
+        assert engine.engine_name == "sapi"
+        assert engine.voice_name == "Microsoft Huihui Desktop"
+
+    def test_unavailable_when_no_chinese_voice(self, fake_qt_tts):
+        en_us = QLocale(QLocale.Language.English, QLocale.Country.UnitedStates)
+        fake_qt_tts.voices = {
+            "winrt": [_FakeVoice("English", en_us)],
+            "sapi": [_FakeVoice("Zira", en_us)],
+        }
+        engine = SystemTts()
         assert engine.is_available is False
-        assert engine.synthesize_to_wav("没有数据") is None
+        assert engine.engine_name == ""
+        assert engine.voice_name == ""
 
-    def test_non_ascii_model_dir_unavailable(self, tmp_path: Path):
-        model_dir = tmp_path / "中文模型"
-        model_dir.mkdir()
-        for name in (
-            "theresa.onnx",
-            "lexicon.txt",
-            "tokens.txt",
-            "date.fst",
-            "number.fst",
-            "phone.fst",
-            "new_heteronym.fst",
-        ):
-            (model_dir / name).write_bytes(b"x")
-        (model_dir / "dict").mkdir()
-        engine = TtsEngine(model_dir, tmp_path / "cache")
+    def test_say_volume_stop_and_shutdown(self, fake_qt_tts):
+        engine = SystemTts()
+        instance = fake_qt_tts.instances[-1]
+        engine.set_volume(150)
+        assert instance.volume == 1.0
+        engine.set_volume(-10)
+        assert instance.volume == 0.0
+        engine.set_volume(35)
+        assert instance.volume == pytest.approx(0.35)
+        engine.say("第一句")
+        engine.say("第二句")
+        assert instance.said == ["第一句", "第二句"]
+        assert instance.stop_count == 2
+        engine.shutdown()
         assert engine.is_available is False
-
-    def test_cache_path_and_ensure_cached(self, tmp_path: Path):
-        engine = TtsEngine(tmp_path / "missing", tmp_path / "cache")
-        path = engine.cache_path("没有数据")
-        assert path != engine.cache_path("已进入退货模式")
-        assert engine.ensure_cached("没有数据") is None
-        path.parent.mkdir(parents=True)
-        path.write_bytes(b"RIFF")
-        assert engine.ensure_cached("没有数据") == path
-
-    def test_postprocess_trims_and_normalizes(self):
-        engine = TtsEngine(TTS_MODEL_DIR, Path("unused"))
-        sample_rate = 16000
-        tone = 0.05 * np.sin(
-            2.0 * np.pi * 440.0 * np.arange(sample_rate // 2) / sample_rate
-        )
-        audio = np.concatenate(
-            [np.zeros(sample_rate // 5), tone, np.zeros(sample_rate // 5)]
-        )
-        processed = engine._postprocess(audio, sample_rate)
-        assert len(processed) < len(audio)
-        assert float(np.max(np.abs(processed))) <= 0.9501
-        assert float(np.sqrt(np.mean(processed * processed))) == pytest.approx(
-            TtsEngine.TARGET_RMS, rel=0.2
-        )
+        assert instance.stop_count == 3
+        assert instance.deleted is True
 
 
 class _FakeSignal:

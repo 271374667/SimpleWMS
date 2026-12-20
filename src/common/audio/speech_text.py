@@ -5,10 +5,10 @@ class SpeechText:
     数字使用中文读法且只支持 0-9999（件数、批次/波次末 3 位序号足够）。
 
     Note:
-        文案按自然完整语句书写，短词之间不要插入逗号制造碎句，否则 VITS 的停顿与语调会异常；
+        文案按自然完整语句书写，短词之间不要插入逗号制造碎句，否则系统语音的停顿与语调会异常；
         逗号只用于自然分句（如确认句中的数量与波次/批次之间）。
-        sherpa-onnx VITS 通过 ``lexicon.txt`` 把文字转为音素，同音字会得到相同音素、无法改善清晰度，
-        误用异调同音字反而会改变声调；遇到多音字或词条缺失时应直接改文案或补词条。
+        确认类文案避免使用句尾语气词「吗」（系统语音对其识别不稳定），统一改为「请确认……」；
+        如需强调语气，使用自然完整句式而不是孤立短词。
     """
 
     SYS_RETURN_ON: str = "已进入退货模式"
@@ -23,13 +23,13 @@ class SpeechText:
     SYS_DB_EXPORT_START: str = "开始导出数据库"
     SYS_DB_EXPORT_SUCCESS: str = "数据库导出成功"
     SYS_DB_EXPORT_FAIL: str = "数据库导出失败"
-    SYS_DB_IMPORT_CONFIRM: str = "导入会清空当前数据库，确认导入吗"
+    SYS_DB_IMPORT_CONFIRM: str = "导入会清空当前数据库，请确认导入"
     SYS_DB_IMPORT_START: str = "开始导入数据库"
     SYS_DB_IMPORT_SUCCESS: str = "数据库导入成功"
     SYS_DB_IMPORT_FAIL: str = "数据库导入失败"
     SYS_BACKUP_SUCCESS: str = "数据库备份成功"
     SYS_BACKUP_FAIL: str = "数据库备份失败"
-    SYS_RESTORE_CONFIRM: str = "恢复备份会覆盖当前数据库，确认恢复吗"
+    SYS_RESTORE_CONFIRM: str = "恢复备份会覆盖当前数据库，请确认恢复"
     SYS_RESTORE_SUCCESS: str = "数据库恢复成功，请重启软件"
     SYS_RESTORE_FAIL: str = "数据库恢复失败"
 
@@ -123,11 +123,11 @@ class SpeechText:
 
     @staticmethod
     def outbound_confirm(count: int, waves: list[int]) -> str:
-        """生成出库确认前读回句"共N件，第X波，确认出库吗"。"""
+        """生成出库确认前读回句"共N件，第X波，请确认出库"。"""
         clause = SpeechText._wave_or_batch_clause(waves, "波", "多个波次")
         if clause:
-            return f"{SpeechText.count_phrase(count)}，{clause}，确认出库吗"
-        return f"{SpeechText.count_phrase(count)}，确认出库吗"
+            return f"{SpeechText.count_phrase(count)}，{clause}，请确认出库"
+        return f"{SpeechText.count_phrase(count)}，请确认出库"
 
     @staticmethod
     def outbound_success(count: int) -> str:
@@ -136,11 +136,11 @@ class SpeechText:
 
     @staticmethod
     def storage_confirm(count: int, batches: list[int]) -> str:
-        """生成入库确认前读回句"共N件，第X批，确认入库吗"。"""
+        """生成入库确认前读回句"共N件，第X批，请确认入库"。"""
         clause = SpeechText._wave_or_batch_clause(batches, "批", "多个批次")
         if clause:
-            return f"{SpeechText.count_phrase(count)}，{clause}，确认入库吗"
-        return f"{SpeechText.count_phrase(count)}，确认入库吗"
+            return f"{SpeechText.count_phrase(count)}，{clause}，请确认入库"
+        return f"{SpeechText.count_phrase(count)}，请确认入库"
 
     @staticmethod
     def storage_added(count: int, batches: list[int]) -> str:
@@ -156,8 +156,8 @@ class SpeechText:
 
     @staticmethod
     def return_confirm(count: int) -> str:
-        """生成"共N件，确认退货吗"文本。"""
-        return f"{SpeechText.count_phrase(count)}，确认退货吗"
+        """生成"共N件，请确认退货"文本。"""
+        return f"{SpeechText.count_phrase(count)}，请确认退货"
 
     @staticmethod
     def return_success(count: int) -> str:
