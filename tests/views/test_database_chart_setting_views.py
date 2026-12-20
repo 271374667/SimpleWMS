@@ -168,7 +168,7 @@ class TestCardFlyoutTableView:
         flyout.get_table().setColumnCount(2)
         header = flyout.get_table().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is True
+        assert header.stretchLastSection() is False
         assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
         view = flyout.get_view()
         assert view is flyout.flyout_view

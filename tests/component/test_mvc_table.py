@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import pytest
-from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtCore import QEvent, QModelIndex, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView
 
@@ -157,13 +158,15 @@ class TestMVCTableView:
         view.set_model(model)
         header = view.horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is True
+        assert header.stretchLastSection() is False
         assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
         # 任何列都不能被压缩到最小宽度以下，避免彻底隐藏后无法找回
         header.resizeSection(0, 1)
-        header.resizeSection(1, 1)
         assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
-        assert header.sectionSize(1) >= TableBehavior.MIN_SECTION_WIDTH
+        header.resizeSection(1, 1)
+        assert header.sectionSize(1) == TableBehavior.MIN_SECTION_WIDTH
+        assert header.sectionSize(0) >= TableBehavior.MIN_SECTION_WIDTH
+        assert sum(header.sectionSize(i) for i in range(2)) == header.width()
         assert (
             view.selectionBehavior() == QAbstractItemView.SelectionBehavior.SelectItems
         )
@@ -195,6 +198,79 @@ class TestMVCTableView:
         widths = [header.sectionSize(i) for i in range(2)]
         assert widths[0] == 200
         assert sum(widths) == header.width()
+        view.close()
+
+    def test_header_drag_keeps_all_columns_visible(self, qapp):
+        view = MVCTableView()
+        model = MVCTableModel(
+            data=[SimpleData("a", 1)],
+            headers=["column1", "column2", "column1", "column2"],
+        )
+        view.set_model(model)
+        view.resize(700, 200)
+        view.show()
+        for _ in range(3):
+            qapp.processEvents()
+        header = view.horizontalHeader()
+
+        def _sizes() -> list[int]:
+            return [header.sectionSize(i) for i in range(header.count())]
+
+        assert sum(_sizes()) == header.width()
+
+        # 拖动第 1 列边界大幅向右放大，其他列应压缩但保留最小宽度且不出现横向滚动
+        start_x = header.sectionViewportPosition(0) + header.sectionSize(0)
+        pos = QPointF(start_x, 5)
+        QApplication.sendEvent(
+            header.viewport(),
+            QMouseEvent(
+                QEvent.Type.MouseButtonPress,
+                pos,
+                pos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+        move_pos = QPointF(start_x + 1000, 5)
+        QApplication.sendEvent(
+            header.viewport(),
+            QMouseEvent(
+                QEvent.Type.MouseMove,
+                move_pos,
+                move_pos,
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+        QApplication.sendEvent(
+            header.viewport(),
+            QMouseEvent(
+                QEvent.Type.MouseButtonRelease,
+                move_pos,
+                move_pos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+        for _ in range(3):
+            qapp.processEvents()
+        sizes = _sizes()
+        assert all(size >= TableBehavior.MIN_SECTION_WIDTH for size in sizes)
+        assert sum(sizes) == header.width()
+        assert header.length() <= header.width()
+        assert view.horizontalScrollBar().maximum() == 0
+
+        # 窗口变窄时所有列重新适配，仍然全部在视窗内且不低于最小宽度
+        view.resize(450, 200)
+        for _ in range(3):
+            qapp.processEvents()
+        sizes = _sizes()
+        assert all(size >= TableBehavior.MIN_SECTION_WIDTH for size in sizes)
+        assert sum(sizes) == header.width()
+        assert header.length() <= header.width()
         view.close()
 
     def test_copy_current_cell_to_clipboard(self, qapp):

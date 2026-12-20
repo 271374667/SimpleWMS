@@ -38,7 +38,7 @@ class TestStorageView:
         assert view.get_return_pushbutton().isHidden() is True
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is True
+        assert header.stretchLastSection() is False
         assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
         header.resizeSection(0, 1)
         assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
@@ -60,7 +60,7 @@ class TestRetrievalView:
         assert view.get_table_widget().columnCount() == 6
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
-        assert header.stretchLastSection() is True
+        assert header.stretchLastSection() is False
         assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
         header.resizeSection(0, 1)
         assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
