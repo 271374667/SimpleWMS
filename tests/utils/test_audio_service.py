@@ -459,9 +459,87 @@ class TestAudioUiFilter:
         table.close()
         table.deleteLater()
 
-    def test_table_blank_area_click_does_not_play_row_select(
-        self, qapp, monkeypatch
-    ):
+    def test_table_header_resize_plays_throttled_sound(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        clock = [100.0]
+        monkeypatch.setattr(
+            "src.utils.audio_ui_filter.time.monotonic", lambda: clock[0]
+        )
+        table = TableWidget()
+        table.setRowCount(2)
+        table.setColumnCount(3)
+        table.resize(300, 200)
+        table.show()
+        qapp.processEvents()
+        header = table.horizontalHeader()
+        header_viewport = header.viewport()
+        boundary = header.sectionViewportPosition(0) + header.sectionSize(0)
+
+        def _send(
+            event_type: QEvent.Type,
+            x: float,
+            button: Qt.MouseButton,
+            buttons: Qt.MouseButton,
+        ) -> None:
+            pos = QPointF(x, 5)
+            event = QMouseEvent(
+                event_type, pos, pos, button, buttons, Qt.KeyboardModifier.NoModifier
+            )
+            ui_filter.eventFilter(header_viewport, event)
+
+        _send(
+            QEvent.Type.MouseButtonPress,
+            boundary,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+        )
+        assert calls == [SoundEffect.HEADER_RESIZE]
+        # 70ms 内的连续拖动被限频
+        clock[0] = 100.03
+        _send(
+            QEvent.Type.MouseMove,
+            boundary + 6,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+        )
+        assert calls == [SoundEffect.HEADER_RESIZE]
+        clock[0] = 100.09
+        _send(
+            QEvent.Type.MouseMove,
+            boundary + 12,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+        )
+        assert calls == [SoundEffect.HEADER_RESIZE, SoundEffect.HEADER_RESIZE]
+        _send(
+            QEvent.Type.MouseButtonRelease,
+            boundary + 12,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+        )
+        # 松开后的移动不再播放
+        clock[0] = 100.30
+        _send(
+            QEvent.Type.MouseMove,
+            boundary + 20,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+        )
+        assert calls == [SoundEffect.HEADER_RESIZE, SoundEffect.HEADER_RESIZE]
+        # 点击表头中间区域（排序/选中）不播放拉伸音效
+        clock[0] = 100.50
+        _send(
+            QEvent.Type.MouseButtonPress,
+            50,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+        )
+        assert calls == [SoundEffect.HEADER_RESIZE, SoundEffect.HEADER_RESIZE]
+        qapp.removeEventFilter(ui_filter)
+        table.close()
+        table.deleteLater()
+
+    def test_table_blank_area_click_does_not_play_row_select(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         table = TableWidget()
         table.setRowCount(2)
@@ -472,9 +550,7 @@ class TestAudioUiFilter:
         qapp.processEvents()
         blank_pos = QPoint(40, 300)
         assert table.viewport().rect().contains(blank_pos)
-        QTest.mouseClick(
-            table.viewport(), Qt.MouseButton.LeftButton, pos=blank_pos
-        )
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=blank_pos)
         qapp.processEvents()
         assert calls == []
         qapp.removeEventFilter(ui_filter)

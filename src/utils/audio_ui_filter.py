@@ -1,6 +1,6 @@
 import time
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, Qt, QTimer
 from PySide6.QtGui import QFocusEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -8,11 +8,13 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
     QDialog,
+    QHeaderView,
     QLineEdit,
     QMenu,
     QPlainTextEdit,
     QRadioButton,
     QSlider,
+    QStyle,
     QTextEdit,
     QWidget,
 )
@@ -57,6 +59,7 @@ class AudioUiFilter(QObject):
         Qt.FocusReason.MenuBarFocusReason,
     )
     _FOCUS_SUPPRESS_SEC: float = 0.25
+    _TICK_THROTTLE_SEC: float = 0.07
 
     def __init__(self, app: QApplication) -> None:
         """安装事件过滤器到应用实例。
@@ -67,6 +70,8 @@ class AudioUiFilter(QObject):
         super().__init__()
         self._app = app
         self._slider_last_tick: dict[int, float] = {}
+        self._header_last_tick: dict[int, float] = {}
+        self._header_resizing: set[int] = set()
         self._focus_suppress_until: dict[int, float] = {}
         self._table_press_row: dict[int, int] = {}
         app.installEventFilter(self)
@@ -79,10 +84,9 @@ class AudioUiFilter(QObject):
     def _find_switch(watched: QObject) -> SwitchButton | None:
         if isinstance(watched, SwitchButton):
             return watched
-        if isinstance(watched, QAbstractButton) and isinstance(
-            watched.parent(), SwitchButton
-        ):
-            return watched.parent()
+        parent = watched.parent()
+        if isinstance(watched, QAbstractButton) and isinstance(parent, SwitchButton):
+            return parent
         return None
 
     @staticmethod
@@ -97,6 +101,38 @@ class AudioUiFilter(QObject):
         return isinstance(watched, QAbstractButton) and isinstance(
             watched.parent(), QAbstractSpinBox
         )
+
+    @staticmethod
+    def _find_header_view(watched: QObject) -> QHeaderView | None:
+        """返回事件目标所属的表头视图（仅匹配表头自身的 viewport 或表头本身）。"""
+        if isinstance(watched, QHeaderView):
+            return watched
+        parent = watched.parent()
+        if isinstance(parent, QHeaderView) and watched is parent.viewport():
+            return parent
+        return None
+
+    @staticmethod
+    def _is_on_header_handle(header: QHeaderView, pos: QPoint) -> bool:
+        """判断坐标是否落在可拖拽的列宽分隔线上。"""
+        if header.orientation() != Qt.Orientation.Horizontal:
+            return False
+        margin = max(
+            4,
+            header.style().pixelMetric(
+                QStyle.PixelMetric.PM_HeaderGripMargin, None, header
+            ),
+        )
+        for logical_index in range(header.count()):
+            if header.isSectionHidden(logical_index):
+                continue
+            size = header.sectionSize(logical_index)
+            if size <= 0:
+                continue
+            edge = header.sectionViewportPosition(logical_index) + size
+            if abs(pos.x() - edge) <= margin:
+                return True
+        return False
 
     @staticmethod
     def _find_item_view(watched: QObject) -> QAbstractItemView | None:
@@ -159,9 +195,7 @@ class AudioUiFilter(QObject):
             return
         if not widget.isEnabled() or self._should_suppress_focus(widget):
             return
-        if isinstance(
-            widget, (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit)
-        ):
+        if isinstance(widget, (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit)):
             AudioService.instance().play_effect(SoundEffect.INPUT_FOCUS)
 
     @staticmethod
@@ -202,9 +236,7 @@ class AudioUiFilter(QObject):
                 expanded = bool(card.isExpand)
             except RuntimeError:
                 return
-            effect = (
-                SoundEffect.EXPAND_ON if expanded else SoundEffect.EXPAND_OFF
-            )
+            effect = SoundEffect.EXPAND_ON if expanded else SoundEffect.EXPAND_OFF
             AudioService.instance().play_effect(effect)
 
         QTimer.singleShot(0, _play)
@@ -229,23 +261,32 @@ class AudioUiFilter(QObject):
                 )
             except RuntimeError:
                 return
-            effect = (
-                SoundEffect.SIDEBAR_OPEN
-                if expanded
-                else SoundEffect.SIDEBAR_CLOSE
-            )
+            effect = SoundEffect.SIDEBAR_OPEN if expanded else SoundEffect.SIDEBAR_CLOSE
             AudioService.instance().play_effect(effect)
 
         QTimer.singleShot(0, _play)
 
+    def _play_throttled(
+        self, last_ticks: dict[int, float], key: int, effect: SoundEffect
+    ) -> None:
+        """按固定最小间隔限频播放连续交互的轻点音效。"""
+        now = time.monotonic()
+        if now - last_ticks.get(key, 0.0) < self._TICK_THROTTLE_SEC:
+            return
+        last_ticks[key] = now
+        AudioService.instance().play_effect(effect)
+
     def _play_slider_tick(self, slider: QSlider) -> None:
         """滑块拖动/滚轮时播放限频的轻点音效（约 70ms 一次）。"""
-        now = time.monotonic()
-        last = self._slider_last_tick.get(id(slider), 0.0)
-        if now - last < 0.07:
-            return
-        self._slider_last_tick[id(slider)] = now
-        AudioService.instance().play_effect(SoundEffect.SLIDER_TICK)
+        self._play_throttled(
+            self._slider_last_tick, id(slider), SoundEffect.SLIDER_TICK
+        )
+
+    def _play_header_resize_tick(self, header: QHeaderView) -> None:
+        """表头拉伸时播放限频的柔和音效（约 70ms 一次）。"""
+        self._play_throttled(
+            self._header_last_tick, id(header), SoundEffect.HEADER_RESIZE
+        )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """识别界面交互并播放对应音效。
@@ -282,11 +323,26 @@ class AudioUiFilter(QObject):
                 self._play_slider_tick(watched)
                 return False
         if (
+            event_type == QEvent.Type.MouseMove
+            and isinstance(event, QMouseEvent)
+            and bool(event.buttons() & Qt.MouseButton.LeftButton)
+        ):
+            header = self._find_header_view(watched)
+            if (
+                header is not None
+                and id(header) in self._header_resizing
+                and header.isEnabled()
+            ):
+                self._play_header_resize_tick(header)
+                return False
+        if (
             event_type == QEvent.Type.Wheel
             and isinstance(watched, (QAbstractSpinBox, QWidget))
             and watched.isEnabled()
         ):
-            spin_parent = watched if isinstance(watched, QAbstractSpinBox) else watched.parent()
+            spin_parent = (
+                watched if isinstance(watched, QAbstractSpinBox) else watched.parent()
+            )
             if isinstance(spin_parent, QAbstractSpinBox):
                 AudioService.instance().play_effect(SoundEffect.SPIN_STEP)
                 return False
@@ -298,12 +354,23 @@ class AudioUiFilter(QObject):
         if event_type == QEvent.Type.MouseButtonPress:
             if isinstance(watched, QSlider) and watched.isEnabled():
                 AudioService.instance().play_effect(SoundEffect.SLIDER_GRAB)
-            if self._is_spin_step_button(watched) or self._is_editable_combo_drop_button(
+            if self._is_spin_step_button(
                 watched
-            ):
+            ) or self._is_editable_combo_drop_button(watched):
                 parent = watched.parent()
                 if isinstance(parent, QWidget):
                     self._suppress_next_focus(parent)
+            header = self._find_header_view(watched)
+            if header is not None:
+                self._header_resizing.discard(id(header))
+                if (
+                    header.isEnabled()
+                    and self._inside(watched, event)
+                    and self._is_on_header_handle(header, event.position().toPoint())
+                ):
+                    self._header_resizing.add(id(header))
+                    self._play_header_resize_tick(header)
+                return False
             item_view = self._find_item_view(watched)
             if item_view is not None and self._inside(watched, event):
                 self._table_press_row[id(item_view)] = item_view.currentIndex().row()
@@ -313,6 +380,10 @@ class AudioUiFilter(QObject):
         if not watched.isEnabled():
             return False
 
+        header = self._find_header_view(watched)
+        if header is not None:
+            self._header_resizing.discard(id(header))
+            return False
         service = AudioService.instance()
         if isinstance(watched, QSlider):
             service.play_effect(SoundEffect.SLIDER_RELEASE)
@@ -358,7 +429,9 @@ class AudioUiFilter(QObject):
                     return False
                 service.play_effect(SoundEffect.NAV)
             return False
-        if isinstance(watched, ComboBox) or self._is_editable_combo_drop_button(watched):
+        if isinstance(watched, ComboBox) or self._is_editable_combo_drop_button(
+            watched
+        ):
             if self._inside(watched, event):
                 service.play_effect(SoundEffect.COMBO_OPEN)
             return False

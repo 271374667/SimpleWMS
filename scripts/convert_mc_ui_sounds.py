@@ -25,6 +25,7 @@ MAPPING: dict[str, tuple[str, str, str]] = {
     "CLICK": ("random/click.ogg", "mc_click.wav", "普通按钮点击（经典石质点击）"),
     "CARD_CLICK": ("random/orb.ogg", "mc_card_click.wav", "主页卡片点击（经验球提示音）"),
     "ROW_SELECT": ("block/chiseled_bookshelf/pickup1.ogg", "mc_row_select.wav", "表格行/单元格选中（书架拾取，轻柔）"),
+    "HEADER_RESIZE": ("note/bd.ogg", "mc_header_resize.wav", "表头列宽拉伸（低音鼓轻点，低沉柔和）"),
     "INPUT_FOCUS": ("ui/loom/select_pattern1.ogg", "mc_input_focus.wav", "输入框/数字框获得焦点（织布机选择图案，轻柔）"),
     "SPIN_STEP": ("note/cow_bell.ogg", "mc_spin_step.wav", "数字框步进按钮/滚轮（牛铃声）"),
     "SIDEBAR_OPEN": ("ui/toast/in.ogg", "mc_sidebar_open.wav", "侧边栏展开（Toast 滑入）"),
@@ -55,6 +56,7 @@ MAPPING: dict[str, tuple[str, str, str]] = {
 TARGET_PEAK = 0.88
 PEAK_OVERRIDES: dict[str, float] = {
     "ROW_SELECT": 0.70,
+    "HEADER_RESIZE": 0.45,
     "INPUT_FOCUS": 0.55,
     "SCAN_ERROR": 0.88,
     "ERROR": 0.88,
