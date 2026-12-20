@@ -50,38 +50,40 @@ class TestSpeechTextNumbers:
 class TestSpeechTextPhrases:
     def test_confirm_single_and_multi_wave(self):
         assert (
-            SpeechText.outbound_confirm(105, [7])
-            == "共一百零五件，第七波，确认出库吗"
+            SpeechText.outbound_confirm(105, [7]) == "共一百零五件，第七波，确认出库吗"
         )
-        assert (
-            SpeechText.outbound_confirm(3, [2, 5])
-            == "共三件，多个波次，确认出库吗"
-        )
-        assert (
-            SpeechText.outbound_confirm(3, [2, 2])
-            == "共三件，第二波，确认出库吗"
-        )
+        assert SpeechText.outbound_confirm(3, [2, 5]) == "共三件，多个波次，确认出库吗"
+        assert SpeechText.outbound_confirm(3, [2, 2]) == "共三件，第二波，确认出库吗"
         assert SpeechText.outbound_confirm(2, []) == "共二件，确认出库吗"
 
     def test_success_storage_return_phrases(self):
         assert SpeechText.outbound_success(12) == "出库成功，共十二件"
         assert SpeechText.storage_added(3, [1]) == "已添加三件，第一批"
         assert SpeechText.storage_added(20, [1, 2]) == "已添加二十件，多个批次"
-        assert (
-            SpeechText.storage_confirm(2, [1, 2])
-            == "共二件，多个批次，确认入库吗"
-        )
+        assert SpeechText.storage_confirm(2, [1, 2]) == "共二件，多个批次，确认入库吗"
         assert SpeechText.storage_confirm(5, [3]) == "共五件，第三批，确认入库吗"
         assert SpeechText.storage_success(1) == "入库成功，共一件"
         assert SpeechText.return_confirm(5) == "共五件，确认退货吗"
         assert SpeechText.return_success(5) == "退货成功，共五件"
-        assert SpeechText.ERR_SOLD == "商品，已出库"
-        assert SpeechText.SYS_NO_DATA == "当前，没有数据"
+        assert SpeechText.ERR_SOLD == "商品已出库"
+        assert SpeechText.SYS_NO_DATA == "当前没有数据"
+        assert SpeechText.SYS_CLEARED == "当前表格已经清空"
+        assert SpeechText.ERR_DUP == "请勿重复添加"
+        assert SpeechText.SYS_ROW_DELETED == "已删除当前记录"
+        # 除自然分句外，静态文案不应靠逗号切出短词碎片
+        for phrase in (
+            SpeechText.SYS_RETURN_ON,
+            SpeechText.SYS_CLEARED,
+            SpeechText.SYS_VOICE_ON,
+            SpeechText.SYS_EXPORT_SUCCESS,
+            SpeechText.SYS_DB_EXPORT_SUCCESS,
+            SpeechText.ERR_BARCODE,
+            SpeechText.ERR_STORAGE_FAIL,
+        ):
+            assert "，" not in phrase
 
 
-@pytest.mark.skipif(
-    not SOUND_DIR.is_dir(), reason="音效资源为本地生成，不入 Git 追踪"
-)
+@pytest.mark.skipif(not SOUND_DIR.is_dir(), reason="音效资源为本地生成，不入 Git 追踪")
 class TestSoundAssets:
     def test_sound_assets_exist_and_format(self):
         expected_files = {effect.value for effect in SoundEffect}
@@ -161,9 +163,7 @@ class _FakeSignal:
 class _FakeEffectPlayer:
     """模拟 QSoundEffect，记录播放状态、次数与音量。"""
 
-    def __init__(
-        self, *, emit_on_play: bool = False, defer_play: bool = False
-    ) -> None:
+    def __init__(self, *, emit_on_play: bool = False, defer_play: bool = False) -> None:
         self.playing = False
         self.play_count = 0
         self.stop_count = 0
@@ -303,18 +303,14 @@ class TestSoundPlayerUnified:
             created.append(player)
             return player
 
-        monkeypatch.setattr(
-            "src.common.audio.sound_player.QSoundEffect", factory
-        )
+        monkeypatch.setattr("src.common.audio.sound_player.QSoundEffect", factory)
         (tmp_path / "mc_error.wav").write_bytes(b"RIFF")
         (tmp_path / "mc_click.wav").write_bytes(b"RIFF")
         (tmp_path / "mc_scan_success.wav").write_bytes(b"RIFF")
         player = SoundPlayer(tmp_path)
         return player, created
 
-    def test_shared_effect_channels_and_scan_results(
-        self, monkeypatch, tmp_path: Path
-    ):
+    def test_shared_effect_channels_and_scan_results(self, monkeypatch, tmp_path: Path):
         player, created = self._make_sound_player(monkeypatch, tmp_path)
         assert player.is_available is True
         assert set(player._channels) == {
@@ -340,9 +336,7 @@ class TestSoundPlayerUnified:
         assert error_players[1].volume == 0.7
         assert success_players[0].volume == 0.6
 
-    def test_scan_queue_overflow_preserves_failure(
-        self, monkeypatch, tmp_path: Path
-    ):
+    def test_scan_queue_overflow_preserves_failure(self, monkeypatch, tmp_path: Path):
         player, _ = self._make_sound_player(monkeypatch, tmp_path)
         channel = player._channels["mc_error.wav"]
         monkeypatch.setattr(channel, "_queue_limit", 2)
