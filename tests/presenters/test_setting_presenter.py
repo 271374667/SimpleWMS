@@ -8,10 +8,16 @@ from types import SimpleNamespace
 import openpyxl
 import pytest
 
+from src.common.audio.sound_effect import SoundEffect
+from src.common.audio.speech_text import SpeechText
 from src.config import cfg
 from src.presenter import setting_presenter as sp
 from src.presenter.setting_presenter import SettingPresenter
-from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
+from tests.presenters.helpers import (
+    AudioRecorder,
+    ImmediateQThreadWithReturn,
+    MessageRecorder,
+)
 
 
 class FakeEmailComponent:
@@ -117,6 +123,16 @@ def setting_presenter(qapp, monkeypatch):
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
     return presenter, rec
+
+
+@pytest.fixture
+def setting_audio(monkeypatch):
+    rec = AudioRecorder()
+    monkeypatch.setattr(
+        "src.utils.audio_service.AudioService.instance",
+        classmethod(lambda cls: rec),
+    )
+    return rec
 
 
 class TestSettingPresenterCards:
@@ -386,6 +402,71 @@ class TestSettingPresenterBackupDialog:
         assert any("_before_restore" in p.name for p in backup_files)
         assert any("_before_import" not in p.name for p in backup_files)
 
+    def test_backup_now_voice_feedback(
+        self, setting_presenter, setting_audio, inventory_factory, monkeypatch
+    ):
+        from src.common.backup_manager import BackupError
+
+        presenter, _ = setting_presenter
+        inventory_factory()
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+
+        dialog.backup_now_requested.emit()
+        assert setting_audio.effects[-1] is SoundEffect.SUCCESS
+        assert setting_audio.spoken[-1] == SpeechText.SYS_BACKUP_SUCCESS
+
+        setting_audio.effects.clear()
+        setting_audio.spoken.clear()
+
+        def fail_backup(reason: str = "manual"):
+            raise BackupError("磁盘空间不足")
+
+        monkeypatch.setattr(presenter._backup_manager, "create_backup", fail_backup)
+        dialog.backup_now_requested.emit()
+        assert setting_audio.effects[-1] is SoundEffect.ERROR
+        assert setting_audio.spoken[-1] == SpeechText.SYS_BACKUP_FAIL
+
+    def test_restore_voice_feedback_confirm_cancel_and_failure(
+        self, setting_presenter, setting_audio, tmp_path: Path
+    ):
+        presenter, rec = setting_presenter
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+
+        rec.dialog_results = [False]
+        dialog.restore_requested.emit(str(tmp_path / "missing.db"))
+        assert setting_audio.spoken == [SpeechText.SYS_RESTORE_CONFIRM]
+        assert setting_audio.effects == []
+
+        setting_audio.spoken.clear()
+        invalid = tmp_path / "invalid.db"
+        invalid.write_text("not a sqlite db", encoding="utf-8")
+        rec.dialog_results = [True]
+        dialog.restore_requested.emit(str(invalid))
+        assert setting_audio.effects[-1] is SoundEffect.ERROR
+        assert setting_audio.spoken == [
+            SpeechText.SYS_RESTORE_CONFIRM,
+            SpeechText.SYS_RESTORE_FAIL,
+        ]
+
+    def test_restore_voice_feedback_success(
+        self, setting_presenter, setting_audio, tmp_path: Path, monkeypatch
+    ):
+        presenter, rec = setting_presenter
+        presenter.get_view().backup_path_card.clicked.emit()
+        dialog = FakeBackupDialog.instances[0]
+        monkeypatch.setattr(
+            presenter._backup_manager, "restore_backup", lambda path: None
+        )
+        rec.dialog_results = [True, False]
+        dialog.restore_requested.emit(str(tmp_path / "fake.db"))
+        assert setting_audio.effects[-1] is SoundEffect.SUCCESS
+        assert setting_audio.spoken == [
+            SpeechText.SYS_RESTORE_CONFIRM,
+            SpeechText.SYS_RESTORE_SUCCESS,
+        ]
+
     def test_restore_cancel_and_invalid_backup(
         self, setting_presenter, tmp_path: Path, inventory_factory
     ):
@@ -507,6 +588,94 @@ class TestSettingPresenterImportExport:
         assert list(
             Path(cfg.get(cfg.backup_path)).glob("SimpleWMS_backup_*_before_import.db")
         )
+
+    def test_export_database_voice_start_and_fail(
+        self,
+        setting_presenter,
+        setting_audio,
+        tmp_path: Path,
+        inventory_factory,
+        opened_paths,
+        monkeypatch,
+    ):
+        presenter, _ = setting_presenter
+        view = presenter.get_view()
+        inventory_factory()
+        target = tmp_path / "export" / "db.xlsx"
+        target.parent.mkdir()
+        FakeFileDialog.save_result = (str(target), "Excel Files (*.xlsx)")
+        view.export_database_card.clicked.emit()
+        assert setting_audio.effects[-1] is SoundEffect.SUCCESS
+        assert setting_audio.spoken == [
+            SpeechText.SYS_DB_EXPORT_START,
+            SpeechText.SYS_DB_EXPORT_SUCCESS,
+        ]
+
+        setting_audio.effects.clear()
+        setting_audio.spoken.clear()
+
+        def fail_export(_path):
+            raise RuntimeError("磁盘已满")
+
+        monkeypatch.setattr(presenter.get_model(), "export_database", fail_export)
+        view.export_database_card.clicked.emit()
+        assert setting_audio.effects[-1] is SoundEffect.ERROR
+        assert setting_audio.spoken == [
+            SpeechText.SYS_DB_EXPORT_START,
+            SpeechText.SYS_DB_EXPORT_FAIL,
+        ]
+
+    def test_import_database_voice_confirm_start_success_and_fail(
+        self,
+        setting_presenter,
+        setting_audio,
+        tmp_path: Path,
+        inventory_factory,
+        monkeypatch,
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        inventory_factory()
+        path = tmp_path / "import.xlsx"
+        path.write_bytes(b"placeholder")
+        FakeFileDialog.open_result = (str(path), "Excel Files (*.xlsx)")
+
+        rec.dialog_result = False
+        view.import_database_card.clicked.emit()
+        assert setting_audio.spoken == [SpeechText.SYS_DB_IMPORT_CONFIRM]
+        assert setting_audio.effects == []
+
+        setting_audio.spoken.clear()
+        setting_audio.effects.clear()
+        monkeypatch.setattr(
+            presenter.get_model(),
+            "import_database",
+            lambda _path, clear_existing=False: None,
+        )
+        rec.dialog_result = True
+        view.import_database_card.clicked.emit()
+        assert setting_audio.effects[-1] is SoundEffect.SUCCESS
+        assert setting_audio.spoken == [
+            SpeechText.SYS_DB_IMPORT_CONFIRM,
+            SpeechText.SYS_DB_IMPORT_START,
+            SpeechText.SYS_DB_IMPORT_SUCCESS,
+        ]
+
+        setting_audio.spoken.clear()
+        setting_audio.effects.clear()
+
+        def fail_import(_path, clear_existing=False):
+            raise RuntimeError("导入数据损坏")
+
+        monkeypatch.setattr(presenter.get_model(), "import_database", fail_import)
+        rec.dialog_result = True
+        view.import_database_card.clicked.emit()
+        assert setting_audio.effects[-1] is SoundEffect.ERROR
+        assert setting_audio.spoken == [
+            SpeechText.SYS_DB_IMPORT_CONFIRM,
+            SpeechText.SYS_DB_IMPORT_START,
+            SpeechText.SYS_DB_IMPORT_FAIL,
+        ]
 
     def test_getters(self, setting_presenter):
         presenter, _ = setting_presenter

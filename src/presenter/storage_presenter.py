@@ -460,9 +460,7 @@ class StoragePresenter:
         audio = AudioService.instance()
         audio.play_effect(SoundEffect.SWITCH)
         audio.speak(SpeechText.SYS_RETURN_OFF)
-        ui.show_info_infobar(
-            title="取消切换模式", content="您已经取消了切换模式的操作"
-        )
+        ui.show_info_infobar(title="取消切换模式", content="您已经取消了切换模式的操作")
 
     def _on_return_lineedit_enter(self) -> None:
         """退货按钮文本框按下回车事件"""
@@ -529,10 +527,13 @@ class StoragePresenter:
 
     def _clear_all_table(self) -> None:
         ui = self.get_view()
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_CLEARED)
 
         if ui.show_mask_dialog(title="清空表格", content="确定要清空表格吗？"):
             self._clear_table()
-            AudioService.instance().play_effect(SoundEffect.CLEAR)
+            audio.play_effect(SoundEffect.CLEAR)
+            audio.speak(SpeechText.SYS_CLEARED)
             loguru.logger.debug("清空了表格")
 
     def _delete_current_row(self) -> None:
@@ -544,6 +545,8 @@ class StoragePresenter:
             )
             return
 
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_ROW_DELETED)
         if ui.show_mask_dialog(title="删除当前行", content="确定要删除当前行吗？"):
             table = ui.get_table_widget()
             table.blockSignals(True)
@@ -552,7 +555,8 @@ class StoragePresenter:
             finally:
                 table.blockSignals(False)
             self._update_summary()
-            AudioService.instance().play_effect(SoundEffect.DROP)
+            audio.play_effect(SoundEffect.DROP)
+            audio.speak(SpeechText.SYS_ROW_DELETED)
             loguru.logger.debug(f"删除了一行数据:{current_row}")
 
     def _export_mode_factory(self) -> None:
@@ -587,6 +591,8 @@ class StoragePresenter:
         audio = AudioService.instance()
         audio.prefetch(confirm_segments)
         audio.prefetch(success_segments)
+        audio.prefetch(SpeechText.ERR_STORAGE_FAIL)
+        audio.prefetch(SpeechText.ERR_STORAGE_EXPORT_FAIL)
         audio.speak(confirm_segments)
 
         summary_text = f"本次将入库 {count} 件，合计金额 ¥{total:.2f}"
@@ -624,10 +630,13 @@ class StoragePresenter:
             if "已经写入数据库" in message:
                 # 数据库事务已提交，仅 Excel 生成失败：清空表格避免误重复提交
                 audio.play_effect(SoundEffect.ERROR)
+                audio.speak(SpeechText.ERR_STORAGE_EXPORT_FAIL)
                 self._clear_table()
                 self._load_product_history()
                 self.get_view().show_error_dialog("入库已写入但导出失败", message)
                 return
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.ERR_STORAGE_FAIL)
             self.get_view().show_error_dialog(
                 "入库失败", f"数据没有写入数据库，请检查后重试。\n原因：{error}"
             )
@@ -663,6 +672,8 @@ class StoragePresenter:
         audio = AudioService.instance()
         audio.prefetch(confirm_segments)
         audio.prefetch(success_segments)
+        audio.prefetch(SpeechText.ERR_RETURN_FAIL)
+        audio.prefetch(SpeechText.ERR_RETURN_EXPORT_FAIL)
         audio.speak(confirm_segments)
 
         mask_title = "确认添加?"
@@ -695,9 +706,12 @@ class StoragePresenter:
             self.get_view().finish_state_tooltip()
             if "已经写入数据库" in message:
                 audio.play_effect(SoundEffect.ERROR)
+                audio.speak(SpeechText.ERR_RETURN_EXPORT_FAIL)
                 self._clear_table()
                 self.get_view().show_error_dialog("退货已写入但导出失败", message)
                 return
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.ERR_RETURN_FAIL)
             self.get_view().show_error_dialog(
                 "退货失败", f"退货数据没有写入数据库，请检查后重试。\n原因：{error}"
             )

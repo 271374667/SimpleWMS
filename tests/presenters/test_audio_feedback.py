@@ -10,29 +10,11 @@ from src.presenter import retrieval_presenter as rp
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
 from src.presenter.storage_presenter import StoragePresenter
-from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
-
-
-class AudioRecorder:
-    """记录 Presenter 发出的音频调用，不产生实际播放。"""
-
-    def __init__(self) -> None:
-        self.effects: list[SoundEffect] = []
-        self.scan_results: list[bool] = []
-        self.spoken: list[str] = []
-        self.prefetched: list[str] = []
-
-    def play_effect(self, effect: SoundEffect) -> None:
-        self.effects.append(effect)
-
-    def play_scan_result(self, is_success: bool) -> None:
-        self.scan_results.append(is_success)
-
-    def speak(self, text: str) -> None:
-        self.spoken.append(text)
-
-    def prefetch(self, text: str) -> None:
-        self.prefetched.append(text)
+from tests.presenters.helpers import (
+    AudioRecorder,
+    ImmediateQThreadWithReturn,
+    MessageRecorder,
+)
 
 
 @pytest.fixture
@@ -125,6 +107,60 @@ class TestRetrievalAudioFeedback:
         presenter.get_view().get_output_table_button().click()
         assert audio.effects == [SoundEffect.ERROR]
         assert audio.spoken == [SpeechText.SYS_NO_DATA]
+
+    def test_clear_and_delete_row_play_effect_and_voice(
+        self, retrieval, audio, inventory_factory, ean13_of
+    ):
+        presenter, rec = retrieval
+        view = presenter.get_view()
+        inv = inventory_factory(item_name="衣", brand="牌", price=10.0, is_sold=0)
+        _scan(presenter, ean13_of(inv.id))
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        view.get_table_widget().setCurrentCell(0, 0)
+        rec.dialog_result = True
+        view.get_delete_current_row_button().click()
+        assert audio.effects[-1] is SoundEffect.DROP
+        assert audio.spoken[-1] == SpeechText.SYS_ROW_DELETED
+
+        rec.dialog_result = True
+        view.get_clear_table_button().click()
+        assert audio.effects[-1] is SoundEffect.CLEAR
+        assert audio.spoken[-1] == SpeechText.SYS_CLEARED
+
+    @pytest.mark.parametrize(
+        ("error_message", "expected_voice"),
+        [
+            ("boom", SpeechText.ERR_RETRIEVAL_FAIL),
+            ("已经写入数据库，但导出失败", SpeechText.ERR_RETRIEVAL_EXPORT_FAIL),
+        ],
+    )
+    def test_export_failure_plays_error_and_voice(
+        self,
+        retrieval,
+        audio,
+        inventory_factory,
+        ean13_of,
+        monkeypatch,
+        error_message,
+        expected_voice,
+    ):
+        presenter, rec = retrieval
+        view = presenter.get_view()
+        rec.dialog_result = True
+        inv = inventory_factory(item_name="衣", brand="牌", price=10.0, is_sold=0)
+        _scan(presenter, ean13_of(inv.id))
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        def fail_export(_data):
+            raise RuntimeError(error_message)
+
+        monkeypatch.setattr(presenter.get_model(), "export_data", fail_export)
+        view.get_output_table_button().click()
+        assert audio.effects[-1] is SoundEffect.ERROR
+        assert audio.spoken[-1] == expected_voice
 
 
 class TestStorageAudioFeedback:
@@ -223,3 +259,84 @@ class TestStorageAudioFeedback:
         presenter.get_view().get_save_table_button().click()
         assert audio.effects == [SoundEffect.ERROR]
         assert audio.spoken == [SpeechText.SYS_NO_DATA]
+
+    def test_clear_and_delete_row_play_effect_and_voice(self, storage, audio):
+        presenter, rec = storage
+        view = presenter.get_view()
+        view.get_clothes_name_lineedit().setText("衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(12.5)
+        view.get_print_number_spinbox().setValue(1)
+        view.get_confirm_button().click()
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        view.get_table_widget().setCurrentCell(0, 0)
+        rec.dialog_result = True
+        view.get_delete_current_row_button().click()
+        assert audio.effects[-1] is SoundEffect.DROP
+        assert audio.spoken[-1] == SpeechText.SYS_ROW_DELETED
+
+        rec.dialog_result = True
+        view.get_clear_table_button().click()
+        assert audio.effects[-1] is SoundEffect.CLEAR
+        assert audio.spoken[-1] == SpeechText.SYS_CLEARED
+
+    @pytest.mark.parametrize(
+        ("error_message", "expected_voice"),
+        [
+            ("boom", SpeechText.ERR_STORAGE_FAIL),
+            ("已经写入数据库，但导出失败", SpeechText.ERR_STORAGE_EXPORT_FAIL),
+        ],
+    )
+    def test_normal_export_failure_plays_error_and_voice(
+        self,
+        storage,
+        audio,
+        monkeypatch,
+        error_message,
+        expected_voice,
+    ):
+        presenter, rec = storage
+        view = presenter.get_view()
+        rec.dialog_result = True
+        view.get_clothes_name_lineedit().setText("衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(12.5)
+        view.get_print_number_spinbox().setValue(1)
+        view.get_confirm_button().click()
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        def fail_export(_data):
+            raise RuntimeError(error_message)
+
+        monkeypatch.setattr(presenter.get_model(), "export_data", fail_export)
+        view.get_save_table_button().click()
+        assert audio.effects[-1] is SoundEffect.ERROR
+        assert audio.spoken[-1] == expected_voice
+
+    def test_return_export_failure_plays_error_and_voice(
+        self, storage, audio, inventory_factory, wave_factory, ean13_of, monkeypatch
+    ):
+        presenter, rec = storage
+        view = presenter.get_view()
+        rec.dialog_result = True
+        view.get_return_switch_button().setChecked(True)
+        wave = wave_factory("20240101001")
+        inv = inventory_factory(
+            item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
+        )
+        line = view.get_return_lineedit()
+        line.setText(ean13_of(inv.id))
+        line.returnPressed.emit()
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        def fail_export(_data):
+            raise RuntimeError("已经写入数据库，但导出失败")
+
+        monkeypatch.setattr(presenter.get_model(), "export_return_data", fail_export)
+        view.get_save_table_button().click()
+        assert audio.effects[-1] is SoundEffect.ERROR
+        assert audio.spoken[-1] == SpeechText.ERR_RETURN_EXPORT_FAIL

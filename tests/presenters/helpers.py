@@ -6,6 +6,28 @@ import inspect
 from typing import Any
 
 
+class AudioRecorder:
+    """记录 Presenter 发出的音频调用，不产生实际播放。"""
+
+    def __init__(self) -> None:
+        self.effects: list[Any] = []
+        self.scan_results: list[bool] = []
+        self.spoken: list[str] = []
+        self.prefetched: list[str] = []
+
+    def play_effect(self, effect: Any) -> None:
+        self.effects.append(effect)
+
+    def play_scan_result(self, is_success: bool) -> None:
+        self.scan_results.append(is_success)
+
+    def speak(self, text: str) -> None:
+        self.spoken.append(text)
+
+    def prefetch(self, text: str) -> None:
+        self.prefetched.append(text)
+
+
 class MessageRecorder:
     """拦截 View 的弹窗/提示方法，记录调用并按队列返回确认结果。"""
 

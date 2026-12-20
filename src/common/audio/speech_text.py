@@ -9,7 +9,23 @@ class SpeechText:
     SYS_RETURN_OFF: str = "已退出，退货模式"
     SYS_NO_DATA: str = "当前，没有数据"
     SYS_CLEARED: str = "表格，已清空"
+    SYS_ROW_DELETED: str = "已删除，当前行"
     SYS_VOICE_ON: str = "语音播报，已开启"
+    SYS_EXPORT_START: str = "开始，导出数据"
+    SYS_EXPORT_SUCCESS: str = "导出，成功"
+    SYS_EXPORT_FAIL: str = "导出，失败"
+    SYS_DB_EXPORT_START: str = "开始，导出数据库"
+    SYS_DB_EXPORT_SUCCESS: str = "数据库，导出成功"
+    SYS_DB_EXPORT_FAIL: str = "数据库，导出失败"
+    SYS_DB_IMPORT_CONFIRM: str = "导入数据库，会清空，当前数据库，确认导入吗"
+    SYS_DB_IMPORT_START: str = "开始，导入数据库"
+    SYS_DB_IMPORT_SUCCESS: str = "数据库，导入成功"
+    SYS_DB_IMPORT_FAIL: str = "数据库，导入失败"
+    SYS_BACKUP_SUCCESS: str = "数据库，备份成功"
+    SYS_BACKUP_FAIL: str = "数据库，备份失败"
+    SYS_RESTORE_CONFIRM: str = "恢复备份，会覆盖，当前数据库，确认恢复吗"
+    SYS_RESTORE_SUCCESS: str = "数据库，恢复成功，请重启软件"
+    SYS_RESTORE_FAIL: str = "数据库，恢复失败"
 
     ERR_BARCODE: str = "条码，无效"
     ERR_DUP: str = "请勿，重复添加"
@@ -26,6 +42,9 @@ class SpeechText:
     ERR_STORAGE_FAIL: str = "入库，失败"
     ERR_RETRIEVAL_FAIL: str = "出库，失败"
     ERR_RETURN_FAIL: str = "退货，失败"
+    ERR_STORAGE_EXPORT_FAIL: str = "入库已写入，导出，失败"
+    ERR_RETRIEVAL_EXPORT_FAIL: str = "出库已写入，导出，失败"
+    ERR_RETURN_EXPORT_FAIL: str = "退货已写入，导出，失败"
 
     _DIGITS: tuple[str, ...] = (
         "零",
@@ -88,9 +107,7 @@ class SpeechText:
         return f"共{SpeechText.number_text(count)}件"
 
     @staticmethod
-    def _wave_or_batch_clause(
-        numbers: list[int], unit: str, multi_text: str
-    ) -> str:
+    def _wave_or_batch_clause(numbers: list[int], unit: str, multi_text: str) -> str:
         unique = sorted({number for number in numbers if 1 <= number <= 999})
         if len(unique) == 1:
             return f"第{SpeechText.number_text(unique[0])}{unit}"

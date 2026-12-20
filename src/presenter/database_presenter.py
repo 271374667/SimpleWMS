@@ -6,6 +6,7 @@ from qfluentwidgets.components import ComboBox
 from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
+from src.common.audio.speech_text import SpeechText
 from src.common.plugins.plugin_base import DatabasePluginBase
 from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.model.database_model import DatabaseModel
@@ -170,18 +171,26 @@ class DatabasePresenter:
         self.get_view().show_state_tooltip(
             "正在导出数据...", f"正在导出数据到{file_path}"
         )
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_EXPORT_SUCCESS)
+        audio.prefetch(SpeechText.SYS_EXPORT_FAIL)
+        audio.speak(SpeechText.SYS_EXPORT_START)
 
         def run() -> None:
             self._excel_handler.set_data(self.get_view().get_table().get_data())
             self._excel_handler.export2excel(file_path)
 
         def finish() -> None:
+            audio.play_effect(SoundEffect.SUCCESS)
+            audio.speak(SpeechText.SYS_EXPORT_SUCCESS)
             self.get_view().finish_state_tooltip(
                 "成功", f"数据已经成功导出到{file_path}"
             )
 
         def failed(error: Exception) -> None:
             loguru.logger.error(f"导出表格失败:{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_EXPORT_FAIL)
             self.get_view().finish_state_tooltip()
             self.get_view().show_error_dialog(
                 "导出失败", f"数据没有导出到文件，请检查后重试。\n原因：{error}"

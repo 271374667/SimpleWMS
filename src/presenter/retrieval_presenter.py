@@ -61,9 +61,12 @@ class RetrievalPresenter:
 
     def _clear_all_table(self) -> None:
         ui = self.get_view()
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_CLEARED)
         if ui.show_mask_dialog(title="清空表格", content="确定要清空表格吗？"):
             self._table_handler.clear()
-            AudioService.instance().play_effect(SoundEffect.CLEAR)
+            audio.play_effect(SoundEffect.CLEAR)
+            audio.speak(SpeechText.SYS_CLEARED)
 
     def _delete_current_row(self) -> None:
         ui = self.get_view()
@@ -73,9 +76,12 @@ class RetrievalPresenter:
                 title="没有选中任何行！", content="请选中要删除的行"
             )
             return
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_ROW_DELETED)
         if ui.show_mask_dialog(title="删除当前行", content="确定要删除当前行吗？"):
             ui.get_table_widget().removeRow(current_row)
-            AudioService.instance().play_effect(SoundEffect.DROP)
+            audio.play_effect(SoundEffect.DROP)
+            audio.speak(SpeechText.SYS_ROW_DELETED)
             self._prefetch_confirm_speech()
 
     def _new_retrieval(self) -> None:
@@ -197,6 +203,8 @@ class RetrievalPresenter:
         audio = AudioService.instance()
         audio.prefetch(confirm_segments)
         audio.prefetch(success_segments)
+        audio.prefetch(SpeechText.ERR_RETRIEVAL_FAIL)
+        audio.prefetch(SpeechText.ERR_RETRIEVAL_EXPORT_FAIL)
         audio.speak(confirm_segments)
 
         mask_title = "确认出库?"
@@ -227,10 +235,13 @@ class RetrievalPresenter:
             if "已经写入数据库" in message:
                 # 数据库事务已提交，仅 Excel 生成失败：清空表格避免误重复提交
                 audio.play_effect(SoundEffect.ERROR)
+                audio.speak(SpeechText.ERR_RETRIEVAL_EXPORT_FAIL)
                 ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
                 ui.get_table_widget().clearContents()
                 self.get_view().show_error_dialog("出库已写入但导出失败", message)
                 return
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.ERR_RETRIEVAL_FAIL)
             self.get_view().show_error_dialog(
                 "出库失败", f"数据没有写入数据库，请检查后重试。\n原因：{error}"
             )

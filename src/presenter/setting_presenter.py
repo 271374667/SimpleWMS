@@ -5,6 +5,8 @@ import loguru
 from PySide6.QtWidgets import QApplication, QFileDialog
 from qthreadwithreturn import QThreadWithReturn
 
+from src.common.audio.sound_effect import SoundEffect
+from src.common.audio.speech_text import SpeechText
 from src.common.backup_manager import BackupError, BackupManager
 from src.component.email_setting_component import EmailSettingComponent
 from src.component.user_manager_component import UserManagerComponent
@@ -98,27 +100,41 @@ class SettingPresenter:
 
     def _backup_now_clicked(self, dialog: BackupDialog) -> None:
         """立即创建一份手动备份。"""
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_BACKUP_SUCCESS)
+        audio.prefetch(SpeechText.SYS_BACKUP_FAIL)
         dialog.set_busy(True)
         dialog.set_status("正在备份……")
         try:
             info = self._backup_manager.create_backup("manual")
         except BackupError as error:
             loguru.logger.error(f"手动备份失败：{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_BACKUP_FAIL)
             dialog.set_busy(False)
             dialog.set_status(f"备份失败：{error}")
             self.get_view().show_error_dialog("备份失败", str(error))
             return
         except Exception as error:
             loguru.logger.exception("手动备份发生未预期错误")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_BACKUP_FAIL)
             dialog.set_busy(False)
             dialog.set_status(f"备份失败：{error}")
             self.get_view().show_error_dialog("备份失败", f"备份失败：{error}")
             return
         dialog.set_busy(False)
+        audio.play_effect(SoundEffect.SUCCESS)
+        audio.speak(SpeechText.SYS_BACKUP_SUCCESS)
         self._refresh_backup_list(dialog, f"备份成功：{info.name}")
 
     def _restore_backup_clicked(self, dialog: BackupDialog, backup_path: Path) -> None:
         """恢复用户选中的备份，成功后允许立即重启应用。"""
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_RESTORE_CONFIRM)
+        audio.prefetch(SpeechText.SYS_RESTORE_SUCCESS)
+        audio.prefetch(SpeechText.SYS_RESTORE_FAIL)
+        audio.speak(SpeechText.SYS_RESTORE_CONFIRM)
         confirmed = self.get_view().show_mask_dialog(
             "确认恢复备份",
             "恢复会用所选备份覆盖当前数据库，当前数据将回到该备份的时间点。"
@@ -134,18 +150,24 @@ class SettingPresenter:
             self._backup_manager.restore_backup(backup_path)
         except BackupError as error:
             loguru.logger.error(f"恢复备份失败：{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_RESTORE_FAIL)
             dialog.set_busy(False)
             dialog.set_status(f"恢复失败：{error}")
             self.get_view().show_error_dialog("恢复失败", str(error))
             return
         except Exception as error:
             loguru.logger.exception("恢复备份发生未预期错误")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_RESTORE_FAIL)
             dialog.set_busy(False)
             dialog.set_status(f"恢复失败：{error}")
             self.get_view().show_error_dialog("恢复失败", f"恢复失败：{error}")
             return
 
         dialog.set_busy(False)
+        audio.play_effect(SoundEffect.SUCCESS)
+        audio.speak(SpeechText.SYS_RESTORE_SUCCESS)
         self._refresh_backup_list(
             dialog, f"恢复成功：{backup_path.name}。建议立即重启软件使数据生效。"
         )
@@ -271,11 +293,17 @@ class SettingPresenter:
             return
 
         self.get_view().show_state_tooltip("导出数据库中……", f"正在导出数据到{path}")
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_DB_EXPORT_SUCCESS)
+        audio.prefetch(SpeechText.SYS_DB_EXPORT_FAIL)
+        audio.speak(SpeechText.SYS_DB_EXPORT_START)
 
         def run():
             self.get_model().export_database(Path(path))
 
         def finished():
+            audio.play_effect(SoundEffect.SUCCESS)
+            audio.speak(SpeechText.SYS_DB_EXPORT_SUCCESS)
             self.get_view().finish_state_tooltip()
             self.get_view().show_success_infobar(
                 "导出成功", f"数据库已经导出到{path}", duration=5000
@@ -284,6 +312,8 @@ class SettingPresenter:
 
         def failed(error: Exception) -> None:
             loguru.logger.error(f"导出数据库失败:{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_DB_EXPORT_FAIL)
             self.get_view().finish_state_tooltip()
             self.get_view().show_error_dialog(
                 "导出失败", f"数据库没有成功导出，请检查后重试。\n原因：{error}"
@@ -305,6 +335,11 @@ class SettingPresenter:
             )
             return
 
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_DB_IMPORT_CONFIRM)
+        audio.prefetch(SpeechText.SYS_DB_IMPORT_SUCCESS)
+        audio.prefetch(SpeechText.SYS_DB_IMPORT_FAIL)
+        audio.speak(SpeechText.SYS_DB_IMPORT_CONFIRM)
         confirm = self.get_view().show_mask_dialog(
             "警告", "导入数据库会清空当前数据库,是否继续?"
         )
@@ -316,6 +351,7 @@ class SettingPresenter:
 
         self.get_view().show_state_tooltip("导入数据库中……", f"正在导入数据从{path}")
         self.get_view().get_progress_bar().setVal(0)
+        audio.speak(SpeechText.SYS_DB_IMPORT_START)
 
         def run():
             # 导入会清空当前数据库，先自动生成一份导入前快照以便回退
@@ -323,6 +359,8 @@ class SettingPresenter:
             self.get_model().import_database(Path(path), clear_existing=True)
 
         def finished():
+            audio.play_effect(SoundEffect.SUCCESS)
+            audio.speak(SpeechText.SYS_DB_IMPORT_SUCCESS)
             self.get_view().finish_state_tooltip()
             self.get_view().show_success_infobar(
                 "导入成功", f"数据库已经导入从{path}", duration=5000
@@ -332,6 +370,8 @@ class SettingPresenter:
 
         def failed(error: Exception) -> None:
             loguru.logger.error(f"导入数据库失败:{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_DB_IMPORT_FAIL)
             self.get_view().finish_state_tooltip()
             self.get_view().show_error_dialog(
                 "导入失败",

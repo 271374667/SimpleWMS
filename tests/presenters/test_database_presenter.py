@@ -8,10 +8,16 @@ from types import SimpleNamespace
 import openpyxl
 import pytest
 
+from src.common.audio.sound_effect import SoundEffect
+from src.common.audio.speech_text import SpeechText
 from src.core.wms_dataclass import BasicSearchDataclass
 from src.presenter import database_presenter as dp
 from src.presenter.database_presenter import DatabasePresenter
-from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
+from tests.presenters.helpers import (
+    AudioRecorder,
+    ImmediateQThreadWithReturn,
+    MessageRecorder,
+)
 
 
 @pytest.fixture
@@ -256,6 +262,60 @@ class TestDatabasePresenterQueryAndExport:
         assert rec.state_tooltips and rec.finish_tooltips
         assert rec.finish_tooltips[-1][0] == "成功"
         assert rec.finish_tooltips[-1][1] == f"数据已经成功导出到{target}"
+
+    def test_export_action_voice_and_effect(
+        self,
+        database_presenter,
+        seeded_search_data,
+        tmp_path: Path,
+        monkeypatch,
+    ):
+        audio = AudioRecorder()
+        monkeypatch.setattr(
+            "src.utils.audio_service.AudioService.instance",
+            classmethod(lambda cls: audio),
+        )
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        view.get_refresh_action().trigger()
+
+        class FakeDialog:
+            result = ("", "")
+
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return FakeDialog.result
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+
+        # 取消导出不播报
+        view.get_export_action().trigger()
+        assert audio.spoken == []
+        assert audio.effects == []
+
+        target = tmp_path / "voice_export.xlsx"
+        FakeDialog.result = (str(target), "Excel Files (*.xlsx)")
+        view.get_export_action().trigger()
+        assert target.exists()
+        assert audio.effects[-1] is SoundEffect.SUCCESS
+        assert audio.spoken == [
+            SpeechText.SYS_EXPORT_START,
+            SpeechText.SYS_EXPORT_SUCCESS,
+        ]
+
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        def fail_export(_path):
+            raise RuntimeError("磁盘已满")
+
+        monkeypatch.setattr(presenter._excel_handler, "export2excel", fail_export)
+        view.get_export_action().trigger()
+        assert audio.effects[-1] is SoundEffect.ERROR
+        assert audio.spoken == [
+            SpeechText.SYS_EXPORT_START,
+            SpeechText.SYS_EXPORT_FAIL,
+        ]
 
     def test_getters(self, database_presenter):
         presenter, _ = database_presenter
