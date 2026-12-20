@@ -6,6 +6,7 @@ from datetime import datetime
 
 from PySide6.QtWidgets import QHeaderView
 
+from src.component.table_behavior import TableBehavior
 from src.view.home_view import HomeView
 from src.view.retrieval_view import RetrievalView
 from src.view.storage_view import StorageView
@@ -38,6 +39,9 @@ class TestStorageView:
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is True
+        assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
+        header.resizeSection(0, 1)
+        assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
 
 
 class TestRetrievalView:
@@ -57,6 +61,9 @@ class TestRetrievalView:
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is True
+        assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
+        header.resizeSection(0, 1)
+        assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
         assert view.get_auto_wave_switch_button() is not None
 
         # 空表格 get_data 返回空

@@ -154,17 +154,22 @@ class AudioUiFilter(QObject):
         row = index.row()
         for column in range(model.columnCount(parent)):
             data_index = model.index(row, column, parent)
-            if model.data(data_index, Qt.ItemDataRole.DisplayRole) is not None:
+            if not (model.flags(data_index) & Qt.ItemFlag.ItemIsEnabled):
+                continue
+            data = model.data(data_index, Qt.ItemDataRole.DisplayRole)
+            if data is not None and str(data).strip():
                 return True
         return False
 
     def _handle_row_click_release(
         self, view: QAbstractItemView, event: QMouseEvent
     ) -> None:
-        """仅在点击到有数据且不同于按下前所在行的行时播放选中音效。"""
-        previous_row = self._table_press_row.pop(id(view), None)
-        if previous_row is None:
-            previous_row = view.currentIndex().row()
+        """仅在点击到有数据且不同于按下前所在行的行时播放选中音效。
+
+        按下前所在行若本身没有数据（如表格已清空但当前索引仍停在旧行号，
+        或当前位于占位空行），按「无有效前一行」处理，保证新数据行可以正常发声。
+        """
+        previous_row = self._table_press_row.pop(id(view), -1)
         if not view.isEnabled():
             return
         position = event.position().toPoint()
@@ -373,7 +378,13 @@ class AudioUiFilter(QObject):
                 return False
             item_view = self._find_item_view(watched)
             if item_view is not None and self._inside(watched, event):
-                self._table_press_row[id(item_view)] = item_view.currentIndex().row()
+                current_index = item_view.currentIndex()
+                if current_index.isValid() and self._row_has_data(
+                    item_view, current_index
+                ):
+                    self._table_press_row[id(item_view)] = current_index.row()
+                else:
+                    self._table_press_row[id(item_view)] = -1
             return False
         if event_type != QEvent.Type.MouseButtonRelease:
             return False

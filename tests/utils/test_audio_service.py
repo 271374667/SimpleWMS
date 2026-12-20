@@ -459,6 +459,67 @@ class TestAudioUiFilter:
         table.close()
         table.deleteLater()
 
+    def test_table_empty_text_items_do_not_play_row_select(self, qapp, monkeypatch):
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        table = TableWidget()
+        table.setRowCount(5)
+        table.setColumnCount(3)
+        table.setItem(0, 0, QTableWidgetItem("A"))
+        table.setItem(1, 0, QTableWidgetItem(""))
+        table.setItem(2, 0, QTableWidgetItem("   "))
+        table.resize(240, 300)
+        table.show()
+        qapp.processEvents()
+
+        def _click(row: int) -> None:
+            pos = table.visualRect(table.model().index(row, 0)).center()
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+            qapp.processEvents()
+
+        _click(1)
+        _click(2)
+        assert calls == []
+        _click(0)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        qapp.removeEventFilter(ui_filter)
+        table.close()
+        table.deleteLater()
+
+    def test_storage_view_table_row_click_plays_row_select(self, qapp, monkeypatch):
+        from src.view.storage_view import StorageView
+
+        ui_filter, calls = self._setup(qapp, monkeypatch)
+        view = StorageView()
+        view.resize(900, 600)
+        view.show()
+        qapp.processEvents()
+        table = view.get_table_widget()
+        for column, value in enumerate(["衣", "牌", "10", "202401001"]):
+            table.setItem(0, column, QTableWidgetItem(value))
+        qapp.processEvents()
+
+        def _click(row: int, column: int = 0) -> None:
+            pos = table.visualRect(table.model().index(row, column)).center()
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+            qapp.processEvents()
+
+        _click(0)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        # 同一行切换列不重复播放
+        _click(0, 2)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        # 点击占位空行不播放
+        _click(5)
+        assert calls.count(SoundEffect.ROW_SELECT) == 1
+        # 切到另一个有数据的新行重新播放
+        table.setItem(1, 0, QTableWidgetItem("裤"))
+        qapp.processEvents()
+        _click(1)
+        assert calls.count(SoundEffect.ROW_SELECT) == 2
+        qapp.removeEventFilter(ui_filter)
+        view.close()
+        view.deleteLater()
+
     def test_table_header_resize_plays_throttled_sound(self, qapp, monkeypatch):
         ui_filter, calls = self._setup(qapp, monkeypatch)
         clock = [100.0]

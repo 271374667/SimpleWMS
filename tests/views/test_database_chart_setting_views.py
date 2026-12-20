@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QHeaderView, QWidget
 
+from src.component.table_behavior import TableBehavior
 from src.view.component_view import card_flyout_table_view as cf
 from src.view.chart_view import ChartView
 from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
@@ -168,6 +169,7 @@ class TestCardFlyoutTableView:
         header = flyout.get_table().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is True
+        assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
         view = flyout.get_view()
         assert view is flyout.flyout_view
         assert flyout.title == "标题"

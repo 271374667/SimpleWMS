@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView
 
 from src.component.mvc_table import MVCTable, MVCTableModel, MVCTableView
+from src.component.table_behavior import TableBehavior
 
 
 @dataclass
@@ -157,6 +158,12 @@ class TestMVCTableView:
         header = view.horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is True
+        assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
+        # 任何列都不能被压缩到最小宽度以下，避免彻底隐藏后无法找回
+        header.resizeSection(0, 1)
+        header.resizeSection(1, 1)
+        assert header.sectionSize(0) == TableBehavior.MIN_SECTION_WIDTH
+        assert header.sectionSize(1) >= TableBehavior.MIN_SECTION_WIDTH
         assert (
             view.selectionBehavior() == QAbstractItemView.SelectionBehavior.SelectItems
         )

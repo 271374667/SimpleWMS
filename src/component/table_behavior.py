@@ -8,20 +8,27 @@ from PySide6.QtWidgets import QHeaderView, QTableView
 
 
 class TableBehavior:
-    """表格通用行为配置门面。"""
+    """表格通用行为配置门面。
+
+    Attributes:
+        MIN_SECTION_WIDTH: 每列允许的最小宽度（像素），防止用户拖拽把列宽压到不可见后无法找回。
+    """
+
+    MIN_SECTION_WIDTH: int = 72
 
     @staticmethod
     def enable_header_free_resize(table: QTableView) -> None:
         """开启表头自由拉伸，并让末列默认占满剩余宽度。
 
         所有列初始平均分配可用宽度；用户拖拽任意列后保留自定义列宽，
-        末列继续自动填充右侧空白区域。
+        末列继续自动填充右侧空白区域；任何列都不会被压缩到最小宽度以下。
 
         Args:
             table: 任意 ``QTableView`` 或 ``QTableWidget`` 实例。
         """
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setMinimumSectionSize(TableBehavior.MIN_SECTION_WIDTH)
         header.setStretchLastSection(True)
         _TableHeaderBalancer(table)
 
@@ -85,7 +92,10 @@ class _TableHeaderBalancer(QObject):
         self._is_balancing = True
         try:
             for column in range(count):
-                width = base_width + (1 if column < remainder else 0)
+                width = max(
+                    TableBehavior.MIN_SECTION_WIDTH,
+                    base_width + (1 if column < remainder else 0),
+                )
                 self._header.resizeSection(column, width)
         finally:
             self._is_balancing = False

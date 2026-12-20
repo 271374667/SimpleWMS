@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QHeaderView
 
+from src.component.table_behavior import TableBehavior
 from src.view.component_view.login_view import LoginView
 from src.view.component_view.user_manager_view import UserManagerView
 
@@ -55,3 +56,4 @@ class TestUserManagerView:
         header = view.get_table().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is True
+        assert header.minimumSectionSize() == TableBehavior.MIN_SECTION_WIDTH
