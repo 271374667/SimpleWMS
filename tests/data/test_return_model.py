@@ -10,6 +10,7 @@ import pytest
 
 from src.config import cfg
 from src.model.return_model import ReturnModel
+from src.model.return_validation_error import ReturnValidationError
 
 
 class TestReturnModel:
@@ -108,3 +109,53 @@ class TestReturnModel:
     def test_export_return_data_rejects_bad_row(self):
         with pytest.raises(ValueError, match="退货数据格式错误"):
             ReturnModel().export_return_data([{"name": "衣"}])  # type: ignore[list-item]
+
+    def test_export_return_data_rejects_whole_batch_without_db_write(
+        self, session, inventory_factory, wave_factory, ean13_of
+    ):
+        wave = wave_factory("20240101001")
+        sold = inventory_factory(
+            item_name="可退衣",
+            brand="牌",
+            price=10.0,
+            is_sold=1,
+            return_times=1,
+            wave=wave,
+        )
+        unsold = inventory_factory(
+            item_name="未出库衣",
+            brand="牌",
+            price=20.0,
+            is_sold=0,
+        )
+
+        def make_row(inventory) -> dict[str, object]:
+            return {
+                "name": str(inventory.item_name),
+                "brand": str(inventory.brand),
+                "price": str(inventory.price),
+                "storage_time": "2024-01-01 12:00:00",
+                "return_times": str(inventory.return_times),
+                "batch_serial_number": inventory.batch.batch_serial_number,
+                "wave_serial_number": "",
+                "ean13": ean13_of(inventory.id),
+            }
+
+        with pytest.raises(ReturnValidationError) as exc_info:
+            ReturnModel().export_return_data(
+                [make_row(sold), make_row(unsold)]  # type: ignore[list-item]
+            )
+
+        failures = exc_info.value.failures
+        assert len(failures) == 1
+        assert failures[0].ean13 == ean13_of(unsold.id)
+        assert failures[0].reason == "商品未出库，无法退货"
+        assert "已整批取消本次退货" in str(exc_info.value)
+
+        session.expire_all()
+        sold = session.get(type(sold), sold.id)
+        unsold = session.get(type(unsold), unsold.id)
+        assert sold.is_sold == 1 and sold.return_times == 1 and sold.wave_id is not None
+        assert unsold.is_sold == 0 and unsold.return_times == 0
+        storage_dir = Path(cfg.get(cfg.storage_path))
+        assert list(storage_dir.glob("退货信息*.xlsx")) == []

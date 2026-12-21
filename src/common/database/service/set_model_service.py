@@ -8,6 +8,7 @@ from src.common.database.entity import model
 from src.common.database.query_filter import IdFilter
 from src.common.database.service.get_model_service import GetModelService
 from src.common.database.utils import convert
+from src.core.value_object import ReturnFailure
 
 
 class SetModelService:
@@ -125,46 +126,91 @@ class SetModelService:
             self._session.rollback()
             raise
 
-    def set_inventories_return_and_sold(self, ean13s: list[str]) -> None:
-        """在单个事务中批量设置库存为退货状态并清空波次。
+    def set_inventories_return_and_sold(self, ean13s: list[str]) -> list[ReturnFailure]:
+        """先整批校验、通过后在单个事务中批量设置退货状态并清空波次。
 
         Args:
             ean13s: 需要退货的商品 EAN13 列表。
 
+        Returns:
+            未通过校验的记录清单；为空表示整批校验通过并已提交退货。
+
         Raises:
-            ValueError: 存在数据库中没有对应库存的 EAN13。
             Exception: 任意一行写入失败时整体回滚并重新抛出原始异常。
         """
         if not ean13s:
-            return
+            return []
         try:
-            ean_to_id = {
-                ean13: convert.EAN13Converter.convert_ean13_to_id(ean13)
-                for ean13 in ean13s
-            }
+            counts: dict[str, int] = {}
+            for ean13 in ean13s:
+                counts[ean13] = counts.get(ean13, 0) + 1
+
+            ean_to_id: dict[str, int] = {}
+            invalid_eans: set[str] = set()
+            for ean13 in ean13s:
+                if ean13 in ean_to_id or ean13 in invalid_eans:
+                    continue
+                try:
+                    ean_to_id[ean13] = convert.EAN13Converter.convert_ean13_to_id(ean13)
+                except (TypeError, ValueError):
+                    invalid_eans.add(ean13)
+
             inventories = (
                 self._session.query(model.Inventory)
                 .filter(model.Inventory.id.in_(list(set(ean_to_id.values()))))
                 .all()
             )
             inventory_map = {inventory.id: inventory for inventory in inventories}
-            missing = [
-                ean
-                for ean, item_id in ean_to_id.items()
-                if item_id not in inventory_map
-            ]
-            if missing:
-                raise ValueError(
-                    "以下商品在库存中不存在，已取消本次退货："
-                    + "、".join(missing[:5])
-                    + ("……" if len(missing) > 5 else "")
-                )
+
+            failures: list[ReturnFailure] = []
+            for ean13 in ean13s:
+                item_id = ean_to_id.get(ean13)
+                inventory = inventory_map.get(item_id) if item_id is not None else None
+                item_name = inventory.item_name if inventory is not None else ""
+                if counts[ean13] > 1:
+                    failures.append(
+                        ReturnFailure(
+                            ean13=ean13,
+                            item_name=item_name,
+                            reason=f"批内重复：同一 EAN13 出现 {counts[ean13]} 次",
+                        )
+                    )
+                elif ean13 in invalid_eans:
+                    failures.append(
+                        ReturnFailure(
+                            ean13=ean13,
+                            item_name="",
+                            reason="EAN13 格式无效",
+                        )
+                    )
+                elif inventory is None:
+                    failures.append(
+                        ReturnFailure(
+                            ean13=ean13,
+                            item_name="",
+                            reason="商品不存在",
+                        )
+                    )
+                elif inventory.is_sold == 0:
+                    failures.append(
+                        ReturnFailure(
+                            ean13=ean13,
+                            item_name=item_name,
+                            reason="商品未出库，无法退货",
+                        )
+                    )
+
+            if failures:
+                self._session.rollback()
+                return failures
+
             for inventory in inventory_map.values():
                 inventory.is_sold = 0
                 inventory.return_times += 1
                 inventory.wave = None
                 inventory.wave_id = None
             self._session.commit()
+            return []
         except Exception:
             self._session.rollback()
             raise

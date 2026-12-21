@@ -304,6 +304,88 @@ class TestSetModelService:
         # 找不到时只警告，不抛异常
         SetModelService().set_inventory_return_and_sold("0000000000999")
 
+    def test_set_inventories_return_and_sold_commits_valid_batch(
+        self, session, inventory_factory, wave_factory, ean13_of
+    ):
+        wave = wave_factory("20240101001")
+        inv1 = inventory_factory(is_sold=1, return_times=1, wave=wave)
+        inv2 = inventory_factory(is_sold=1, return_times=0, wave=wave)
+        failures = SetModelService().set_inventories_return_and_sold(
+            [ean13_of(inv1.id), ean13_of(inv2.id)]
+        )
+        assert failures == []
+        session.refresh(inv1)
+        session.refresh(inv2)
+        assert inv1.is_sold == 0 and inv1.return_times == 2 and inv1.wave is None
+        assert inv2.is_sold == 0 and inv2.return_times == 1 and inv2.wave is None
+
+    def test_set_inventories_return_and_sold_rejects_whole_batch(
+        self, session, inventory_factory, wave_factory, ean13_of
+    ):
+        wave = wave_factory("20240101001")
+        valid = inventory_factory(
+            item_name="可退衣", is_sold=1, return_times=1, wave=wave
+        )
+        valid2 = inventory_factory(
+            item_name="可退裤", is_sold=1, return_times=0, wave=wave
+        )
+        unsold = inventory_factory(item_name="未出库鞋", is_sold=0, wave=None)
+        duplicate = inventory_factory(item_name="重复帽", is_sold=1, wave=wave)
+        missing_ean = ean13_of(9999)
+        duplicate_ean = ean13_of(duplicate.id)
+        failures = SetModelService().set_inventories_return_and_sold(
+            [
+                ean13_of(valid.id),
+                ean13_of(valid2.id),
+                ean13_of(unsold.id),
+                missing_ean,
+                duplicate_ean,
+                duplicate_ean,
+            ]
+        )
+
+        assert len(failures) == 4
+        reasons = {failure.ean13: failure.reason for failure in failures}
+        assert reasons[ean13_of(unsold.id)] == "商品未出库，无法退货"
+        assert reasons[missing_ean] == "商品不存在"
+        assert "重复" in reasons[duplicate_ean]
+        unsold_failure = next(
+            failure for failure in failures if failure.ean13 == ean13_of(unsold.id)
+        )
+        assert unsold_failure.item_name == "未出库鞋"
+
+        # 任意一行失败时整批拒绝，所有商品都保持原状态
+        session.expire_all()
+        valid = session.get(model.Inventory, valid.id)
+        valid2 = session.get(model.Inventory, valid2.id)
+        unsold = session.get(model.Inventory, unsold.id)
+        duplicate = session.get(model.Inventory, duplicate.id)
+        assert (
+            valid.is_sold == 1 and valid.return_times == 1 and valid.wave_id is not None
+        )
+        assert (
+            valid2.is_sold == 1
+            and valid2.return_times == 0
+            and valid2.wave_id is not None
+        )
+        assert unsold.is_sold == 0 and unsold.wave_id is None
+        assert duplicate.is_sold == 1 and duplicate.return_times == 0
+
+    def test_set_inventories_return_and_sold_handles_invalid_and_empty(
+        self, session, inventory_factory
+    ):
+        assert SetModelService().set_inventories_return_and_sold([]) == []
+        inv = inventory_factory(is_sold=1)
+        failures = SetModelService().set_inventories_return_and_sold(
+            ["bad-ean", "00000000001X7"]
+        )
+        assert [failure.reason for failure in failures] == [
+            "EAN13 格式无效",
+            "EAN13 格式无效",
+        ]
+        session.refresh(inv)
+        assert inv.is_sold == 1
+
 
 class TestClearService:
     def test_clear_methods_and_clear_all(

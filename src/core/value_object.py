@@ -27,6 +27,21 @@ class BackupInfo:
         return self.path.name
 
 
+@dataclass(frozen=True)
+class ReturnFailure:
+    """一条未通过退货整批校验的记录。
+
+    Attributes:
+        ean13: 未通过校验商品的 EAN13 条码。
+        item_name: 商品名称；商品不存在或条码无效时为空字符串。
+        reason: 未通过校验的中文原因。
+    """
+
+    ean13: str
+    item_name: str
+    reason: str
+
+
 class StorageVO(BaseModel):
     """
     Value Object for Storage

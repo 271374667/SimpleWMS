@@ -88,10 +88,11 @@ class TestReturnBatchTransaction:
     ):
         wave = wave_factory("20240101001")
         inv = inventory_factory(is_sold=1, return_times=1, wave=wave)
-        with pytest.raises(ValueError, match="不存在"):
-            SetModelService().set_inventories_return_and_sold(
-                [ean13_of(inv.id), ean13_of(999999)]
-            )
+        failures = SetModelService().set_inventories_return_and_sold(
+            [ean13_of(inv.id), ean13_of(999999)]
+        )
+        assert len(failures) == 1
+        assert failures[0].reason == "商品不存在"
         session.refresh(inv)
         assert inv.is_sold == 1
         assert inv.return_times == 1

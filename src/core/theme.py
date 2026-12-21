@@ -159,6 +159,7 @@ class Theme:
         SUCCESS: str = "#107c10"
         WARNING: str = "#f7630c"
         ERROR: str = "#c50f1f"
+        ERROR_BACKGROUND: str = "#fde7e9"
         INFO: str = "#0f6cbd"
 
         SPLASH_TEXT: str = "#add8ff"

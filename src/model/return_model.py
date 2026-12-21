@@ -9,6 +9,7 @@ from src.common.database.utils import convert
 from src.config import cfg
 from src.core.dict_typing import ReStorageDict
 from src.model.excel_export_error import ExcelExportError
+from src.model.return_validation_error import ReturnValidationError
 
 
 class ReturnModel:
@@ -50,6 +51,8 @@ class ReturnModel:
 
         Raises:
             ValueError: 数据行字段与 ``ReStorageDict`` 不一致。
+            ReturnValidationError: 整批校验未通过（不存在、未出库或批内重复），
+                此时数据库不会发生任何修改。
             ExcelExportError: 数据库已写入但生成退货 Excel 失败。
         """
         required_keys = set(ReStorageDict.__annotations__.keys())
@@ -60,9 +63,11 @@ class ReturnModel:
                     "退货次数、批次号、波次号、EAN13"
                 )
 
-        self._db_controller.set_inventories_return_times_and_is_sold(
+        failures = self._db_controller.set_inventories_return_times_and_is_sold(
             [each["ean13"] for each in data]
         )
+        if failures:
+            raise ReturnValidationError(failures)
 
         try:
             # 使用 polars 导出 xlsx，统一转换价格、时间与次数的类型

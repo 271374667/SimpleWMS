@@ -11,6 +11,7 @@ from src.config import cfg
 from src.core.dict_typing import ReStorageDict
 from src.model.excel_export_error import ExcelExportError
 from src.model.return_model import ReturnModel
+from src.model.return_validation_error import ReturnValidationError
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
 from src.utils.background_task_control import BackgroundTaskControl
@@ -119,6 +120,7 @@ class ReturnPresenter:
 
     def _clear_table(self) -> None:
         """清空待退货表格并刷新汇总。"""
+        self.get_view().clear_failure_highlight()
         self._with_table_signals_blocked(self._table_handler.clear)
 
     def _add_row(self, row: ReStorageDict) -> None:
@@ -127,6 +129,7 @@ class ReturnPresenter:
         Args:
             row: 退货数据行。
         """
+        self.get_view().clear_failure_highlight()
         self._with_table_signals_blocked(lambda: self._table_handler.add_row(row))
 
     def _append_output_textedit(self, ean13: str, text: str | None = None) -> None:
@@ -231,6 +234,7 @@ class ReturnPresenter:
                 table.removeRow(current_row)
             finally:
                 table.blockSignals(False)
+            self.get_view().clear_failure_highlight()
             self._update_summary()
             audio.play_effect(SoundEffect.DROP)
             audio.speak(SpeechText.SYS_ROW_DELETED)
@@ -288,6 +292,15 @@ class ReturnPresenter:
             loguru.logger.error(f"退货数据写入失败:{error}")
             message = str(error)
             self.get_view().finish_state_tooltip()
+            if isinstance(error, ReturnValidationError):
+                audio.play_effect(SoundEffect.ERROR)
+                audio.speak(SpeechText.ERR_RETURN_FAIL)
+                failures = error.failures
+                self.get_view().highlight_failed_rows(
+                    [failure.ean13 for failure in failures]
+                )
+                self.get_view().show_return_failure_dialog(failures)
+                return
             if isinstance(error, ExcelExportError) or "已经写入数据库" in message:
                 audio.play_effect(SoundEffect.ERROR)
                 audio.speak(SpeechText.ERR_RETURN_EXPORT_FAIL)

@@ -9,6 +9,7 @@ import pytest
 
 from src.config import cfg
 from src.core.dict_typing import ReStorageDict
+from src.core.theme import Theme
 from src.presenter import return_presenter as rp
 from src.presenter.return_presenter import ReturnPresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
@@ -374,6 +375,75 @@ class TestReturnPresenterSubmit:
         assert rec.error_dialogs[-1][1].startswith("数据已经写入数据库")
         assert "请勿重复提交" in rec.error_dialogs[-1][1]
         assert _table_rows(presenter) == []
+
+    def test_return_validation_failure_shows_dialog_keeps_table_and_highlights(
+        self,
+        return_presenter,
+        inventory_factory,
+        wave_factory,
+        ean13_of,
+        session,
+        monkeypatch,
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        wave = wave_factory("20240101001")
+        sold1 = inventory_factory(
+            item_name="可退衣",
+            brand="牌",
+            price=10.0,
+            is_sold=1,
+            return_times=1,
+            wave=wave,
+        )
+        sold2 = inventory_factory(
+            item_name="将撤销出库衣",
+            brand="牌",
+            price=20.0,
+            is_sold=1,
+            return_times=0,
+            wave=wave,
+        )
+        for inv in (sold1, sold2):
+            view.get_input_lineedit().setText(ean13_of(inv.id))
+            view.get_input_lineedit().returnPressed.emit()
+        assert len(_table_rows(presenter)) == 2
+
+        # 添加后、提交前另一件商品不再是已出库状态
+        sold2.is_sold = 0
+        session.commit()
+        shown_failures = []
+        monkeypatch.setattr(
+            view,
+            "show_return_failure_dialog",
+            lambda failures: shown_failures.append(list(failures)),
+        )
+        rec.dialog_result = True
+        view.get_submit_table_button().click()
+
+        assert len(shown_failures) == 1
+        failures = shown_failures[0]
+        assert len(failures) == 1
+        assert failures[0].ean13 == ean13_of(sold2.id)
+        assert failures[0].reason == "商品未出库，无法退货"
+        assert not rec.has_infobar("success", "退货成功")
+        assert not rec.error_dialogs
+        assert len(_table_rows(presenter)) == 2
+
+        # 整批拒绝：两件商品都保持原状态，且不生成 Excel
+        session.refresh(sold1)
+        session.refresh(sold2)
+        assert (
+            sold1.is_sold == 1 and sold1.return_times == 1 and sold1.wave_id is not None
+        )
+        assert sold2.is_sold == 0 and sold2.return_times == 0
+        assert list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx")) == []
+
+        # 只有失败行高亮
+        table = view.get_table_widget()
+        error_color = Theme.Colors.ERROR_BACKGROUND.lower()
+        assert table.item(1, 0).background().color().name() == error_color
+        assert table.item(0, 0).background().color().name() != error_color
 
     def test_return_export_opens_folder_when_enabled(
         self,

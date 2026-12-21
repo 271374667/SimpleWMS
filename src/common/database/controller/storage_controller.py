@@ -9,6 +9,7 @@ from src.common.database.service.get_attribute_service import GetAttributeServic
 from src.common.database.service.get_model_service import GetModelService
 from src.common.database.service.set_model_service import SetModelService
 from src.common.database.utils import convert
+from src.core.value_object import ReturnFailure
 
 
 @dataclass(order=True)
@@ -109,9 +110,18 @@ class StorageController:
         """设置库存的退货次数和是否出库"""
         self._set_model_service.set_inventory_return_and_sold(ean13)
 
-    def set_inventories_return_times_and_is_sold(self, ean13s: list[str]) -> None:
-        """在单个事务中批量设置库存的退货次数和是否出库。"""
-        self._set_model_service.set_inventories_return_and_sold(ean13s)
+    def set_inventories_return_times_and_is_sold(
+        self, ean13s: list[str]
+    ) -> list[ReturnFailure]:
+        """整批校验并在单个事务中批量设置库存的退货次数和是否出库。
+
+        Args:
+            ean13s: 需要退货的商品 EAN13 列表。
+
+        Returns:
+            未通过校验的记录清单；为空表示已全部通过并提交。
+        """
+        return self._set_model_service.set_inventories_return_and_sold(ean13s)
 
     def _is_batch_today(self, serial_number: str) -> bool:
         """判断这个批次是否是今天的"""
