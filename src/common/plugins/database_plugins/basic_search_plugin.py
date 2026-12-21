@@ -84,6 +84,7 @@ class BasicSearchPlugin(DatabasePluginBase):
         sort_by = self.custom_widget.get_sort_column_cb().currentText()
         sort_order = self.custom_widget.get_sort_order_cb().currentText()
         sort_enable = self.custom_widget.get_sort_enable_sb().isChecked()
+        preset_view = self.custom_widget.get_preset_view()
 
         return BasicSearchParameterDataclass(
             ean13=ean13,
@@ -102,6 +103,7 @@ class BasicSearchPlugin(DatabasePluginBase):
             sort_by=sort_by,
             sort_order=sort_order,
             has_sort=sort_enable,
+            preset_view=preset_view,
         )
 
     def _query_data(
@@ -126,8 +128,14 @@ class BasicSearchPlugin(DatabasePluginBase):
             "所有的条件都是与的关系,如果你不希望某些选项被筛选请留空即可"
         )
 
+    def _create_custom_widget(self) -> BasicSearchPluginComponentView:
+        """创建筛选控件并连接筛选变化信号。"""
+        widget = BasicSearchPluginComponentView()
+        widget.query_changed.connect(self._notify_query_action)
+        return widget
+
     def get_custom_widget(self) -> QWidget:
-        self.custom_widget = BasicSearchPluginComponentView()
+        self.custom_widget = self._create_custom_widget()
         return self.custom_widget
 
     @classmethod
@@ -136,7 +144,7 @@ class BasicSearchPlugin(DatabasePluginBase):
         cls.current_page = current_page
 
     def _initialize(self) -> None:
-        self.custom_widget = BasicSearchPluginComponentView()
+        self.custom_widget = self._create_custom_widget()
         self._database_plugin_controller = DatabasePluginController()
 
     def _connect_signals(self) -> None: ...

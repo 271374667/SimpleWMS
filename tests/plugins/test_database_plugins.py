@@ -19,6 +19,7 @@ from src.common.plugins.database_plugins.unsalable_plugin import (
     UnsalablePlugin,
     UnsalableWidget,
 )
+from src.core.enums import DatabasePresetViewEnum
 from src.core.wms_dataclass import (
     OutOfStockDataclass,
     UnsalableDataclass,
@@ -86,6 +87,49 @@ class TestBasicSearchPlugin:
         assert BasicSearchPlugin.current_page == 2
         # 初始化时已创建 custom_widget 与 controller
         assert plugin._database_plugin_controller is not None
+
+    def test_preset_view_controls_and_reset(self, qapp):
+        from src.view.component_view.basic_search_plugin_component_view import (
+            BasicSearchPluginComponentView,
+        )
+
+        view = BasicSearchPluginComponentView()
+        events: list[bool] = []
+        view.query_changed.connect(lambda: events.append(True))
+        assert view.get_preset_view() == DatabasePresetViewEnum.Custom
+
+        view.get_preset_combo().setCurrentIndex(1)
+        assert view.get_preset_view() == DatabasePresetViewEnum.InStock
+        assert view.get_hide_sold_item_cb().isChecked()
+        assert len(events) == 1
+
+        view.get_preset_combo().setCurrentIndex(2)
+        assert view.get_preset_view() == DatabasePresetViewEnum.MonthlyInbound
+        assert not view.get_hide_sold_item_cb().isChecked()
+
+        view.get_preset_combo().setCurrentIndex(4)
+        assert view.get_preset_view() == DatabasePresetViewEnum.BatchDetail
+        assert view.get_sort_enable_sb().isChecked()
+        assert view.get_sort_column_cb().currentText() == "批次编号"
+        assert view.get_sort_order_cb().currentIndex() == 0
+
+        view.set_preset_view(DatabasePresetViewEnum.MonthlyOutbound)
+        assert view.get_preset_view() == DatabasePresetViewEnum.MonthlyOutbound
+        before_reset = len(events)
+        view.get_retype_btn().click()
+        assert view.get_preset_view() == DatabasePresetViewEnum.Custom
+        assert not view.get_sort_enable_sb().isChecked()
+        assert len(events) == before_reset + 1
+
+    def test_bind_query_action_notified_by_preset_and_reset(self, qapp):
+        plugin = BasicSearchPlugin()
+        widget = plugin.get_custom_widget()
+        calls: list[bool] = []
+        plugin.bind_query_action(lambda: calls.append(True))
+        widget.get_preset_combo().setCurrentIndex(1)
+        assert len(calls) == 1
+        widget.get_retype_btn().click()
+        assert len(calls) == 2
 
     def test_create_query_task_captures_widget_condition_on_main_thread(
         self, qapp, inventory_factory

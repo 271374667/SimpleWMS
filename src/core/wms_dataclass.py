@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from PySide6.QtCore import Qt
-from sqlalchemy.sql import sqltypes
-
-from src.core.enums import AccountPermissionEnum, BasicSearchCombboxOperationEnum
+from src.core.enums import (
+    AccountPermissionEnum,
+    BasicSearchCombboxOperationEnum,
+    DatabasePresetViewEnum,
+)
 
 
 class DataclassBase(ABC):
@@ -55,6 +56,7 @@ class BasicSearchParameterDataclass(DataclassBase):
     sort_by: Optional[str] = None
     sort_order: Optional[str] = None
     has_sort: Optional[bool] = None
+    preset_view: Optional[DatabasePresetViewEnum] = None
 
 
 @dataclass(slots=True, frozen=True)

@@ -9,7 +9,7 @@ import pytest
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
 )
-from src.core.enums import BasicSearchCombboxOperationEnum
+from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
 from src.core.wms_dataclass import BasicSearchParameterDataclass
 
 
@@ -324,3 +324,74 @@ class TestBasicSearch:
         )
         desc_ids = [int(row.Ean13码[:12]) for row in desc]
         assert desc_ids == sorted(desc_ids, reverse=True)
+
+
+class TestPresetViews:
+    def test_in_stock_preset(self, search_data):
+        rows = DatabasePluginController().get_basic_search_data(
+            BasicSearchParameterDataclass(preset_view=DatabasePresetViewEnum.InStock)
+        )
+        assert {row.商品名称 for row in rows} == {"T恤", "裤子", "帽子"}
+        assert all(row.是否售出 is False for row in rows)
+
+    def test_monthly_inbound_preset_uses_natural_month(
+        self, search_data, batch_factory, inventory_factory
+    ):
+        july_batch = batch_factory(
+            "202407001", created_time=datetime(2024, 7, 1, 0, 0, 0)
+        )
+        inventory_factory(item_name="七月衣", brand="NIKE", batch=july_batch)
+        rows = DatabasePluginController().get_basic_search_data(
+            BasicSearchParameterDataclass(
+                preset_view=DatabasePresetViewEnum.MonthlyInbound
+            )
+        )
+        # 6 月批次 2 个共 3 件；7 月批次不计入
+        assert [row.批次编号 for row in rows] == ["202401001", "202401001", "202401002"]
+
+    def test_monthly_outbound_preset_uses_wave_time(
+        self, search_data, wave_factory, inventory_factory
+    ):
+        old_wave = wave_factory(
+            "20240501001", created_time=datetime(2024, 5, 1, 10, 0, 0)
+        )
+        old_batch = search_data["b1"]
+        inventory_factory(
+            item_name="五月出库衣",
+            brand="NIKE",
+            batch=old_batch,
+            is_sold=1,
+            wave=old_wave,
+        )
+        rows = DatabasePluginController().get_basic_search_data(
+            BasicSearchParameterDataclass(
+                preset_view=DatabasePresetViewEnum.MonthlyOutbound
+            )
+        )
+        assert {row.商品名称 for row in rows} == {"T恤", "外套"}
+        assert all(row.是否售出 is True for row in rows)
+
+    def test_batch_detail_preset_sorts_by_batch(self, search_data):
+        rows = DatabasePluginController().get_basic_search_data(
+            BasicSearchParameterDataclass(
+                preset_view=DatabasePresetViewEnum.BatchDetail
+            )
+        )
+        assert len(rows) == 5
+        assert [row.批次编号 for row in rows] == [
+            "202401001",
+            "202401001",
+            "202401002",
+            "202401003",
+            "202401003",
+        ]
+        # 显式排序仍可覆盖预置默认排序
+        sorted_rows = DatabasePluginController().get_basic_search_data(
+            BasicSearchParameterDataclass(
+                preset_view=DatabasePresetViewEnum.BatchDetail,
+                has_sort=True,
+                sort_by="价格",
+                sort_order="降序",
+            )
+        )
+        assert [row.价格 for row in sorted_rows] == [300.0, 200.0, 150.0, 100.0, 50.0]

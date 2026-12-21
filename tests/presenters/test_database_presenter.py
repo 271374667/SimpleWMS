@@ -258,6 +258,32 @@ class TestDatabasePresenterQueryAndExport:
         pagination._on_line_edit_return_pressed()
         assert rec.has_infobar("warning", "页码输入错误", "输入的页码不是数字")
 
+    def test_preset_view_selection_resets_page_and_queries(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin.per_page_count = 2
+        view.get_submit_button().click()
+        view.get_table().get_pagination_current_page_signal().emit(2)
+        assert type(plugin).current_page == 2
+
+        widget = plugin.custom_widget
+        widget.get_preset_combo().setCurrentIndex(1)  # 当前在库
+        assert type(plugin).current_page == 1
+        assert view.get_table()._pagination.get_current_page() == 1
+        rows = view.get_table().get_data()
+        assert {row.商品名称 for row in rows} == {"衣", "帽"}
+        assert all(row.是否售出 is False for row in rows)
+        assert view.get_page_info_label().text() == "共 2 条，第 1/1 页"
+
+        # 重置筛选项回到自定义视图，同样回到第一页并自动查询
+        widget.get_retype_btn().click()
+        assert type(plugin).current_page == 1
+        assert len(view.get_table().get_data()) == 2
+        assert view.get_page_info_label().text() == "共 3 条，第 1/2 页"
+
     def test_plugin_switch_and_refresh_reset_sort_state(
         self, database_presenter, seeded_search_data
     ):

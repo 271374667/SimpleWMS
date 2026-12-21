@@ -77,6 +77,7 @@ class DatabasePresenter:
             )
             return
         current_plugin.set_current_page(1)
+        current_plugin.bind_query_action(self._on_plugin_query_action)
 
         # 设置描述
         ui.get_description_label().setText(current_plugin.get_description())
@@ -100,6 +101,8 @@ class DatabasePresenter:
                 "插件初始化失败", f"插件{combox_box.currentText()}初始化失败", 10
             )
             return
+
+        current_plugin.bind_query_action(self._on_plugin_query_action)
 
         # 设置描述
         ui.get_description_label().setText(current_plugin.get_description())
@@ -146,6 +149,20 @@ class DatabasePresenter:
         table.clear()
         table.set_dataclass(current_plugin.table_dataclass)
         self._excel_handler.set_dataclass(current_plugin.table_dataclass)
+
+    def _on_plugin_query_action(self) -> None:
+        """重置筛选项或切换预置视图后回到第一页并自动查询。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if not current_plugin:
+            return
+        self._invalidate_running_query()
+        current_plugin.set_current_page(1)
+        table = ui.get_table()
+        table.reset_current_page()
+        table.reset_sort()
+        ui.set_page_info(0, 1, 1)
+        self._submit()
 
     def _on_pagination_changed(self, page: int) -> None:
         """分页器页码变化时更新当前插件页码并重新查询。"""

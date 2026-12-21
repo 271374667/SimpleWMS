@@ -11,7 +11,7 @@ from src.common.database.service.get_attribute_service import (
     GetModelService,
 )
 from src.common.database.utils import convert
-from src.core.enums import BasicSearchCombboxOperationEnum
+from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
 from src.core.wms_dataclass import (
     BasicSearchDataclass,
     BasicSearchParameterDataclass,
@@ -257,6 +257,32 @@ class DatabasePluginController:
                 ).filter(
                     model.Batch.created_time > today - timedelta(days=storage_days)
                 )
+        # 预置视图筛选
+        preset_view = parameter.preset_view
+        if preset_view == DatabasePresetViewEnum.InStock:
+            all_data = all_data.filter(model.Inventory.is_sold == 0)
+        elif preset_view in (
+            DatabasePresetViewEnum.MonthlyInbound,
+            DatabasePresetViewEnum.MonthlyOutbound,
+        ):
+            month_start, next_month_start = self._current_month_bounds()
+            if preset_view == DatabasePresetViewEnum.MonthlyInbound:
+                all_data = all_data.filter(
+                    model.Batch.created_time >= month_start,
+                    model.Batch.created_time < next_month_start,
+                )
+            else:
+                all_data = all_data.filter(
+                    model.Inventory.is_sold == 1,
+                    model.Wave.created_time >= month_start,
+                    model.Wave.created_time < next_month_start,
+                )
+        elif (
+            preset_view == DatabasePresetViewEnum.BatchDetail and not parameter.has_sort
+        ):
+            all_data = all_data.order_by(
+                model.Batch.batch_serial_number, model.Inventory.id
+            )
         # 是否排序
         if parameter.has_sort:
             # 默认情况下传递的是字符串,需要转换成sqlalchemy的列类型
@@ -294,6 +320,21 @@ class DatabasePluginController:
             "是否售出": model.Inventory.is_sold,
         }
         return str2model_dict.get(sort_by)
+
+    @staticmethod
+    def _current_month_bounds() -> tuple[datetime, datetime]:
+        """返回当前自然月的起止时间（左闭右开）。
+
+        Returns:
+            本月 1 日 00:00 与下月 1 日 00:00 组成的元组。
+        """
+        today = datetime.now()
+        month_start = datetime(today.year, today.month, 1)
+        if today.month == 12:
+            next_month_start = datetime(today.year + 1, 1, 1)
+        else:
+            next_month_start = datetime(today.year, today.month + 1, 1)
+        return month_start, next_month_start
 
     def _get_sort_order(self, sort_order: str) -> Qt.SortOrder:
         """将字符串转换成sqlalchemy的列类型"""
