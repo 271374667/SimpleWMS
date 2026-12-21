@@ -44,6 +44,7 @@ class MainPresenter(QObject):
                 self._storage_presenter = storage_presenter.StoragePresenter()
                 self._splash_view.show_message("正在加载退货模块...(3/9)")
                 self._return_presenter = return_presenter.ReturnPresenter()
+                self._unify_operation_panel_width()
                 self._splash_view.show_message("正在加载主页模块...(4/9)")
                 self._home_presenter = home_presenter.HomePresenter()
                 self._splash_view.show_message("正在加载设置模块...(5/9)")
@@ -84,6 +85,7 @@ class MainPresenter(QObject):
                 self._storage_presenter = storage_presenter.StoragePresenter()
                 self._splash_view.show_message("正在加载退货模块...")
                 self._return_presenter = return_presenter.ReturnPresenter()
+                self._unify_operation_panel_width()
 
                 self._splash_view.show_message("正在加载主窗口...")
                 self._view = ModifyView(
@@ -99,6 +101,30 @@ class MainPresenter(QObject):
         self._splash_view.show_message("正在初始化主模型...(9/9)")
         self._model = MainModel()
         self._splash_view.show_message("加载完毕,准备启动页面...")
+
+    def _unify_operation_panel_width(self) -> None:
+        """以出库页面操作面板的自然宽度为基准，统一入库/出库/退货左侧面板宽度。
+
+        Note:
+            出库面板宽度依赖当前系统字体与样式，必须在界面构建后动态读取，
+            不能写成固定像素常量，否则不同系统下会把出库面板也撑宽或压窄。
+        """
+        if self._retrieval_presenter is None:
+            return
+        panel_width = (
+            self._retrieval_presenter.get_view().get_operation_panel().sizeHint().width()
+        )
+        if self._storage_presenter is not None:
+            self._storage_presenter.get_view().get_operation_panel().setFixedWidth(
+                panel_width
+            )
+        self._retrieval_presenter.get_view().get_operation_panel().setFixedWidth(
+            panel_width
+        )
+        if self._return_presenter is not None:
+            self._return_presenter.get_view().get_operation_panel().setFixedWidth(
+                panel_width
+            )
 
     def get_view(self) -> MainView:
         return self._view

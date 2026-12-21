@@ -9,7 +9,6 @@ from qfluentwidgets.components import (
 )
 
 from src.component.table_behavior import TableBehavior
-from src.core.theme import Theme
 from src.interface.Ui_return_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -29,7 +28,10 @@ class ReturnView(MessageBaseView):
         # 放在右侧工具条与表格之间，便于提交前核对件数与金额
         self.ui.verticalLayout_4.insertWidget(1, self.summary_label)
         self.initialize()
-        self.ui.CardWidget.setFixedWidth(Theme.Layout.OPERATION_PANEL_WIDTH)
+
+    def get_operation_panel(self) -> QWidget:
+        """获取左侧操作面板卡片。"""
+        return self.ui.CardWidget
 
     def get_input_lineedit(self) -> LineEdit:
         """获取退货 EAN13 输入框。"""

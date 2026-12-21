@@ -15,7 +15,6 @@ from qfluentwidgets.components import (
 
 from src.component.auto_switch_input_guard import AutoSwitchInputGuard
 from src.component.table_behavior import TableBehavior
-from src.core.theme import Theme
 from src.interface.Ui_retrieval_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -33,7 +32,6 @@ class RetrievalView(MessageBaseView):
         self.setWindowTitle("出库")
         self.setObjectName("retrieval_view")
         self.initialize()
-        self.ui.SimpleCardWidget_3.setFixedWidth(Theme.Layout.OPERATION_PANEL_WIDTH)
         self._wave_input_guard = AutoSwitchInputGuard(
             self.get_auto_wave_switch_button(),
             self.get_wave_spinbox(),
@@ -42,6 +40,10 @@ class RetrievalView(MessageBaseView):
             self.AUTO_WAVE_DISABLED_TOOLTIP,
             self,
         )
+
+    def get_operation_panel(self) -> QWidget:
+        """获取左侧操作面板卡片。"""
+        return self.ui.SimpleCardWidget_3
 
     def get_is_repeat_switch_button(self) -> SwitchButton:
         return self.ui.SwitchButton

@@ -100,12 +100,6 @@ class Theme:
         CARD: int = 16
         LAYOUT: int = 16
 
-    class Layout:
-        """页面主要布局尺寸令牌（单位 px）。"""
-
-        # 入库/出库/退货左侧操作面板统一宽度，与出库页面原宽度保持一致
-        OPERATION_PANEL_WIDTH: int = 394
-
     class Icon:
         """Fluent 2 图标尺寸规范。
 

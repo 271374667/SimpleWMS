@@ -7,7 +7,6 @@ from datetime import datetime
 from PySide6.QtWidgets import QGridLayout, QHeaderView, QLabel
 
 from src.component.table_behavior import TableBehavior
-from src.core.theme import Theme
 from src.view.home_view import HomeView
 from src.view.retrieval_view import RetrievalView
 from src.view.storage_view import StorageView
@@ -24,12 +23,7 @@ class TestStorageView:
 
     def test_getters_and_initial_visibility(self, qapp):
         view = StorageView()
-        assert (
-            view.ui.CardWidget.width()
-            == Theme.Layout.OPERATION_PANEL_WIDTH
-            == view.ui.CardWidget.minimumWidth()
-            == view.ui.CardWidget.maximumWidth()
-        )
+        assert view.get_operation_panel() is view.ui.CardWidget
         assert view.get_clothes_name_lineedit().isClearButtonEnabled()
         assert view.get_brand_lineedit().isClearButtonEnabled()
         assert view.get_price_doublespinbox() is not None
@@ -74,12 +68,7 @@ class TestStorageView:
 class TestRetrievalView:
     def test_getters_and_legacy_table_methods(self, qapp):
         view = RetrievalView()
-        assert (
-            view.ui.SimpleCardWidget_3.width()
-            == Theme.Layout.OPERATION_PANEL_WIDTH
-            == view.ui.SimpleCardWidget_3.minimumWidth()
-            == view.ui.SimpleCardWidget_3.maximumWidth()
-        )
+        assert view.get_operation_panel() is view.ui.SimpleCardWidget_3
         assert view.get_is_repeat_switch_button() is not None
         wave_spinbox = view.get_wave_spinbox()
         assert wave_spinbox is not None

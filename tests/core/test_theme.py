@@ -29,9 +29,6 @@ class TestThemeTokens:
         assert Theme.Colors.BACKGROUND_CANVAS == "#fcfcfc"
         assert Theme.background_style() == "background-color: #fcfcfc"
 
-    def test_layout_tokens(self):
-        assert Theme.Layout.OPERATION_PANEL_WIDTH == 394
-
     def test_chart_tokens(self):
         assert Theme.Chart.WIDTH == "100%"
         assert Theme.Chart.HEIGHT == "440px"

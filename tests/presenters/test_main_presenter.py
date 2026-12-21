@@ -35,6 +35,14 @@ class TestMainPresenter:
         assert hasattr(view, "retrievalInterface")
         assert hasattr(view, "returnInterface")
         assert presenter._return_presenter is not None
+        assert presenter._storage_presenter is not None
+        assert presenter._retrieval_presenter is not None
+        panel_widths = {
+            presenter._storage_presenter.get_view().get_operation_panel().width(),
+            presenter._retrieval_presenter.get_view().get_operation_panel().width(),
+            presenter._return_presenter.get_view().get_operation_panel().width(),
+        }
+        assert len(panel_widths) == 1
         assert hasattr(view, "databaseInterface")
         assert hasattr(view, "chartInterface")
         assert hasattr(view, "settingInterface")
@@ -69,6 +77,11 @@ class TestMainPresenter:
         assert presenter._storage_presenter is not None
         assert presenter._retrieval_presenter is not None
         assert presenter._return_presenter is not None
+        assert (
+            presenter._storage_presenter.get_view().get_operation_panel().width()
+            == presenter._retrieval_presenter.get_view().get_operation_panel().width()
+            == presenter._return_presenter.get_view().get_operation_panel().width()
+        )
         assert presenter._home_presenter is None
         assert presenter._database_presenter is None
         assert presenter._chart_presenter is None

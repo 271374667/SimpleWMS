@@ -5,19 +5,13 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHeaderView
 
 from src.component.table_behavior import TableBehavior
-from src.core.theme import Theme
 from src.view.return_view import ReturnView
 
 
 class TestReturnView:
     def test_getters_and_table_settings(self, qapp):
         view = ReturnView()
-        assert (
-            view.ui.CardWidget.width()
-            == Theme.Layout.OPERATION_PANEL_WIDTH
-            == view.ui.CardWidget.minimumWidth()
-            == view.ui.CardWidget.maximumWidth()
-        )
+        assert view.get_operation_panel() is view.ui.CardWidget
         assert view.get_input_lineedit().isClearButtonEnabled()
         assert view.get_confirm_return_button() is not None
         assert view.get_delete_current_row_button() is not None
