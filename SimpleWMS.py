@@ -1,6 +1,8 @@
 import loguru
 import velopack
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
+from qfluentwidgets import InfoBar, InfoBarPosition
 
 from src.common.backup_manager import BackupManager
 from src.component.pyinstaller_splashwindow import SplashWindow
@@ -36,6 +38,16 @@ def main():
 
         # 将主窗口放到最前面
         main_window.raise_()
+        if audio_service.is_audio_device_missing:
+            InfoBar.warning(
+                title="未检测到音频设备",
+                content="当前没有可用的音频输出设备，已在设置中禁用音效和语音播报。",
+                orient=Qt.Orientation.Vertical,
+                isClosable=True,
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=8000,
+                parent=main_window,
+            ).show()
         loguru.logger.success("SimpleWMS 启动!")
 
     # 这里是使用了一个双重启动的方式，第一次启动是pyinstaller启动的，第二次启动是我们自己启动的

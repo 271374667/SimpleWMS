@@ -1,6 +1,7 @@
 import os
 
 import loguru
+from PySide6.QtMultimedia import QMediaDevices
 
 from src.common.audio.audio_settings import AudioSettings
 from src.common.audio.sound_effect import SoundEffect
@@ -41,12 +42,38 @@ class AudioService:
         self._tts: SystemTts | None = None
         self._player: SoundPlayer | None = None
         self._backend_ready = False
+        self._audio_device_missing = False
         self._initialize_backend()
         self.reload_settings()
+
+    @staticmethod
+    def has_audio_output_device() -> bool:
+        """检测系统是否存在可用的音频输出设备。
+
+        Returns:
+            默认音频输出设备有效时返回 True。
+        """
+        try:
+            device = QMediaDevices.defaultAudioOutput()
+        except Exception as error:  # 设备探测失败按无设备处理
+            loguru.logger.warning(f"检测音频输出设备失败: {error}")
+            return False
+        return not device.isNull()
+
+    @staticmethod
+    def _disable_audio_settings() -> None:
+        """在配置中关闭音效与语音播报并持久化。"""
+        cfg.set(cfg.sound_enabled, False)
+        cfg.set(cfg.voice_enabled, False)
 
     def _initialize_backend(self) -> None:
         if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
             loguru.logger.debug("离屏环境，音频功能已禁用")
+            return
+        if not self.has_audio_output_device():
+            self._audio_device_missing = True
+            self._disable_audio_settings()
+            loguru.logger.warning("未检测到可用的音频输出设备，已禁用音效与语音播报")
             return
         try:
             self._player = SoundPlayer(SOUND_DIR)
@@ -66,6 +93,11 @@ class AudioService:
     def is_ready(self) -> bool:
         """音频后端是否可用。"""
         return self._backend_ready
+
+    @property
+    def is_audio_device_missing(self) -> bool:
+        """是否因缺少可用音频输出设备而禁用了音效与语音播报。"""
+        return self._audio_device_missing
 
     @property
     def settings(self) -> AudioSettings:

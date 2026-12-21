@@ -200,6 +200,51 @@ class TestAudioService:
         svc.speak(SpeechText.SYS_NO_DATA)
         AudioService.reset_instance()
 
+    def test_has_audio_output_device_reflects_default_device(self, monkeypatch):
+        class FakeDevice:
+            def __init__(self, is_null: bool) -> None:
+                self._is_null = is_null
+
+            def isNull(self) -> bool:
+                return self._is_null
+
+        class FakeMediaDevices:
+            device_is_null = False
+
+            @staticmethod
+            def defaultAudioOutput() -> FakeDevice:
+                return FakeDevice(FakeMediaDevices.device_is_null)
+
+        monkeypatch.setattr(
+            "src.utils.audio_service.QMediaDevices", FakeMediaDevices
+        )
+        assert AudioService.has_audio_output_device() is True
+        FakeMediaDevices.device_is_null = True
+        assert AudioService.has_audio_output_device() is False
+
+    def test_no_audio_output_device_disables_settings(self, monkeypatch):
+        AudioService.reset_instance()
+        monkeypatch.setenv("QT_QPA_PLATFORM", "")
+        monkeypatch.setattr(
+            AudioService,
+            "has_audio_output_device",
+            staticmethod(lambda: False),
+        )
+        cfg.set(cfg.sound_enabled, True)
+        cfg.set(cfg.voice_enabled, True)
+        try:
+            svc = AudioService()
+            assert svc.is_audio_device_missing is True
+            assert svc.is_ready is False
+            assert svc._player is None
+            assert svc._tts is None
+            assert cfg.get(cfg.sound_enabled) is False
+            assert cfg.get(cfg.voice_enabled) is False
+            assert svc.settings.sound_enabled is False
+            assert svc.settings.voice_enabled is False
+        finally:
+            AudioService.reset_instance()
+
 
 class TestAudioUiFilter:
     @staticmethod
