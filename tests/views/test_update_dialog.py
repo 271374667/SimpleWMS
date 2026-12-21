@@ -10,7 +10,7 @@ from src.view.update_dialog import UpdateDialog
 
 def _metadata(is_delta: bool = True) -> UpdateMetadata:
     return UpdateMetadata(
-        current_version="0.0.9",
+        current_version="1.0.0",
         latest_version="0.1.0",
         release_date="2026-12-19",
         notes_markdown="## 更新内容\n\n- 新增自动更新",
@@ -18,7 +18,7 @@ def _metadata(is_delta: bool = True) -> UpdateMetadata:
         download_size=12_345 if is_delta else 500_000,
         delta_size=12_345 if is_delta else None,
         full_size=500_000,
-        base_version="0.0.9" if is_delta else None,
+        base_version="1.0.0" if is_delta else None,
         package_id="Bemake.SimpleWMS",
         file_names=(
             (
@@ -42,10 +42,10 @@ class TestUpdateDialog:
         assert dialog.yesButton.isEnabled() is False
         assert dialog.progress_bar.isHidden()
 
-        dialog.show_latest("0.0.9")
+        dialog.show_latest("1.0.0")
         assert "最新版本" in dialog.status_label.text()
-        assert "0.0.9" in dialog.status_label.text()
-        assert dialog.current_version_label.text() == "v0.0.9"
+        assert "1.0.0" in dialog.status_label.text()
+        assert dialog.current_version_label.text() == "v1.0.0"
         assert dialog.yesButton.isEnabled() is False
 
         dialog.show_error("检查更新失败：网络不可用")

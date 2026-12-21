@@ -72,7 +72,7 @@ def bump_patch_version(version: str) -> str:
     """把版本号补丁位加一（用于本地更新模拟生成新版本号）。
 
     Args:
-        version: 形如 ``0.0.9`` 的版本号。
+        version: 形如 ``1.0.0`` 的版本号。
 
     Returns:
         补丁位加一后的版本号。

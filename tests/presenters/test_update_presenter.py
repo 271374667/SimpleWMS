@@ -13,7 +13,7 @@ from src.presenter.update_presenter import UpdatePresenter
 
 def _metadata() -> UpdateMetadata:
     return UpdateMetadata(
-        current_version="0.0.9",
+        current_version="1.0.0",
         latest_version="0.1.0",
         release_date="2026-12-19",
         notes_markdown="## 更新内容\n\n- 新增自动更新",
@@ -21,7 +21,7 @@ def _metadata() -> UpdateMetadata:
         download_size=12_345,
         delta_size=12_345,
         full_size=500_000,
-        base_version="0.0.9",
+        base_version="1.0.0",
         package_id="Bemake.SimpleWMS",
         file_names=("Bemake.SimpleWMS-0.1.0-delta.nupkg",),
         sha256="SHA256",
@@ -104,7 +104,7 @@ def sync_threads(monkeypatch: pytest.MonkeyPatch):
 class TestUpdatePresenter:
     def test_update_found_auto_downloads_then_applies_on_click(self, qapp):
         metadata = _metadata()
-        model = FakeModel(result=UpdateCheckResult("0.0.9", metadata))
+        model = FakeModel(result=UpdateCheckResult("1.0.0", metadata))
         presenter = UpdatePresenter(model)  # type: ignore[arg-type]
         parent = QWidget()
         dialog = presenter.open(parent)
@@ -123,7 +123,7 @@ class TestUpdatePresenter:
         parent.close()
 
     def test_no_update_shows_latest_state(self, qapp):
-        model = FakeModel(result=UpdateCheckResult("0.0.9", None))
+        model = FakeModel(result=UpdateCheckResult("1.0.0", None))
         presenter = UpdatePresenter(model)  # type: ignore[arg-type]
         parent = QWidget()
         dialog = presenter.open(parent)
@@ -147,7 +147,7 @@ class TestUpdatePresenter:
 
     def test_download_error_is_displayed(self, qapp):
         model = FakeModel(
-            result=UpdateCheckResult("0.0.9", _metadata()),
+            result=UpdateCheckResult("1.0.0", _metadata()),
             download_error=UpdateError("下载更新失败：网络中断"),
         )
         presenter = UpdatePresenter(model)  # type: ignore[arg-type]
@@ -161,7 +161,7 @@ class TestUpdatePresenter:
 
     def test_apply_error_is_displayed(self, qapp):
         model = FakeModel(
-            result=UpdateCheckResult("0.0.9", _metadata()),
+            result=UpdateCheckResult("1.0.0", _metadata()),
             apply_error=UpdateError("应用更新失败：文件占用"),
         )
         presenter = UpdatePresenter(model)  # type: ignore[arg-type]
@@ -175,7 +175,7 @@ class TestUpdatePresenter:
         parent.close()
 
     def test_reopen_while_dialog_exists_does_not_recheck(self, qapp):
-        model = FakeModel(result=UpdateCheckResult("0.0.9", None))
+        model = FakeModel(result=UpdateCheckResult("1.0.0", None))
         presenter = UpdatePresenter(model)  # type: ignore[arg-type]
         parent = QWidget()
         first = presenter.open(parent)

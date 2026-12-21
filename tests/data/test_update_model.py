@@ -63,7 +63,7 @@ class FakeUpdateManager:
         self,
         update_info: FakeUpdateInfo | None,
         *,
-        current_version: str = "0.0.9",
+        current_version: str = "1.0.0",
         init_error: Exception | None = None,
         check_error: Exception | None = None,
         download_error: Exception | None = None,
@@ -131,10 +131,10 @@ class TestUpdateModel:
     def test_no_update_returns_current_version_without_metadata(
         self, monkeypatch: pytest.MonkeyPatch
     ):
-        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="0.0.9"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="1.0.0"))
         _install_fake(monkeypatch, fake)
         result = UpdateModel().check_for_updates()
-        assert result.current_version == "0.0.9"
+        assert result.current_version == "1.0.0"
         assert result.metadata is None
         assert fake.github_calls == [(GITHUB_REPO_URL, None, False)]
 
@@ -151,9 +151,9 @@ class TestUpdateModel:
             sha256="DELTASHA256",
             asset_type="Delta",
         )
-        base = _asset(version="0.0.9", file_name="old-full.nupkg")
+        base = _asset(version="1.0.0", file_name="old-full.nupkg")
         info = FakeUpdateInfo(target, [delta], False, base)
-        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="0.0.9"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.0.0"))
         _install_fake(monkeypatch, fake)
         source_dir = tmp_path / "releases"
         monkeypatch.setenv(UPDATE_SOURCE_ENV, str(source_dir))
@@ -161,7 +161,7 @@ class TestUpdateModel:
         result = UpdateModel().check_for_updates()
         metadata = result.metadata
         assert metadata is not None
-        assert metadata.current_version == "0.0.9"
+        assert metadata.current_version == "1.0.0"
         assert metadata.latest_version == "0.1.0"
         assert metadata.release_date == "2026-12-19"
         assert metadata.notes_markdown == "## 更新内容\n\n- 优化性能"
@@ -169,7 +169,7 @@ class TestUpdateModel:
         assert metadata.delta_size == 12_345
         assert metadata.download_size == 12_345
         assert metadata.full_size == 500_000
-        assert metadata.base_version == "0.0.9"
+        assert metadata.base_version == "1.0.0"
         assert metadata.package_id == "Bemake.SimpleWMS"
         assert metadata.file_names == ("Bemake.SimpleWMS-0.1.0-delta.nupkg",)
         assert metadata.sha256 == "DELTASHA256"
