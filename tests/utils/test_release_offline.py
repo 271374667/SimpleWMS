@@ -96,6 +96,21 @@ def test_build_offline_packages_creates_full_and_delta_zips(
         ]
 
 
+def test_has_previous_release_package_checks_other_versions(
+    tmp_path: Path,
+):
+    release = _load_release_module()
+    release_dir = tmp_path / "release"
+    assert release.has_previous_release_package(release_dir, "1.0.1") is False
+    release_dir.mkdir()
+    current_full = release_dir / "PythonImporter.SimpleWMS-1.0.1-full.nupkg"
+    current_full.write_bytes(b"current")
+    assert release.has_previous_release_package(release_dir, "1.0.1") is False
+    previous_full = release_dir / "PythonImporter.SimpleWMS-1.0.0-full.nupkg"
+    previous_full.write_bytes(b"previous")
+    assert release.has_previous_release_package(release_dir, "1.0.1") is True
+
+
 def test_build_offline_packages_without_delta_only_creates_full(
     tmp_path: Path,
 ):

@@ -1,7 +1,7 @@
 """SimpleWMS 发布脚本：构建应用并生成 Velopack 发布包与增量包。
 
 运行示例：
-    uv run python scripts/release.py                 # 构建 + 打包（含增量包）
+    uv run python scripts/release.py                 # 构建 + 打包（含增量包与离线更新包）
     uv run python scripts/release.py --skip-build    # 复用 outputs/01_dist/SimpleWMS
     uv run python scripts/release.py --upload        # 打包后上传 GitHub Release
     uv run python scripts/release.py --notes-file release_notes.md
@@ -10,7 +10,9 @@
     1. 版本号唯一来源为 src/core/__init__.py 的 __version__；
     2. vpk CLI 优先使用 PATH 中的 vpk，其次使用系统 dotnet 运行时运行
        bin/vpk/<velopack版本>/vpk.dll（缺失时自动从官方 GitHub Release 下载缓存）；
-    3. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成。
+    3. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成；
+       若输出目录没有上一版本完整包，脚本会自动尝试从 GitHub 下载上一版以生成增量包；
+    4. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip。
 """
 
 from __future__ import annotations
@@ -513,6 +515,25 @@ def build_offline_packages(release_dir: Path, version: str) -> list[Path]:
     return outputs
 
 
+def has_previous_release_package(release_dir: Path, version: str) -> bool:
+    """判断发布目录中是否已有非当前版本的完整包（用于生成增量包）。
+
+    Args:
+        release_dir: 发布产物目录。
+        version: 当前待发布版本号。
+
+    Returns:
+        存在至少一个其他版本的完整包时返回 True。
+    """
+    if not release_dir.exists():
+        return False
+    current_full_name = f"{PACK_ID}-{version}-full.nupkg"
+    return any(
+        path.is_file() and path.name != current_full_name
+        for path in release_dir.glob(f"{PACK_ID}-*-full.nupkg")
+    )
+
+
 def upload_to_github(
     root: Path,
     *,
@@ -617,11 +638,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help="打包前先从 GitHub 下载上一版发布包，以便生成增量包",
     )
     parser.add_argument(
-        "--offline",
-        action="store_true",
-        help="额外生成离线更新包 zip（含完整包与增量包两个版本）",
-    )
-    parser.add_argument(
         "--upload",
         action="store_true",
         help="打包后上传到 GitHub Releases（读取 GITHUB_TOKEN/VPK_TOKEN）",
@@ -663,8 +679,12 @@ def main() -> None:
             f"未找到打包产物 {DIST_DIR / MAIN_EXE}，请先运行 scripts/build.py 或去掉 --skip-build"
         )
 
-    if args.download_previous:
+    if args.download_previous or not has_previous_release_package(
+        release_dir, version
+    ):
         release_dir.mkdir(parents=True, exist_ok=True)
+        if not args.download_previous:
+            print("发布目录中没有上一版本完整包，自动从 GitHub 下载以生成增量包……")
         download_previous_release(
             ROOT_DIR,
             release_dir=release_dir,
@@ -690,9 +710,7 @@ def main() -> None:
         output_dir=release_dir,
         no_portable=args.no_portable,
     )
-    offline_files: list[Path] = []
-    if args.offline:
-        offline_files = build_offline_packages(release_dir, version)
+    offline_files = build_offline_packages(release_dir, version)
 
     if args.upload:
         if token is None:
@@ -723,6 +741,10 @@ def main() -> None:
         for offline_file in offline_files:
             size_mb = offline_file.stat().st_size / 1024 / 1024
             print(f"  {offline_file.name} ({size_mb:.2f} MB)")
+        if not (release_dir / f"{PACK_TITLE}-v{version}-offline-delta.zip").exists():
+            print(
+                "  提示：未生成离线增量包（缺少当前版本增量包，请检查上一版本下载或打包结果）"
+            )
 
 
 if __name__ == "__main__":
