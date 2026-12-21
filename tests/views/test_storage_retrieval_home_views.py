@@ -36,6 +36,24 @@ def test_operation_pages_layout_alignment(qapp):
     assert len({view.get_operation_panel().geometry().getRect() for view in views}) == 1
     assert len({view.get_summary_label().geometry().getRect() for view in views}) == 1
     assert len({view.get_table_widget().geometry().getRect() for view in views}) == 1
+
+    # 操作面板内部边距与控件间距统一后，主按钮与输入框右边缘应完全对齐
+    buttons = (
+        storage.get_confirm_button(),
+        retrieval.get_confirm_input_button(),
+        return_page.get_confirm_return_button(),
+    )
+    inputs = (
+        storage.get_clothes_name_lineedit(),
+        retrieval.get_input_lineedit(),
+        return_page.get_input_lineedit(),
+    )
+    panel_width = retrieval.get_operation_panel().width()
+    assert len({(button.x(), button.width()) for button in buttons}) == 1
+    for view, button, input_widget in zip(views, buttons, inputs):
+        assert button.x() == 16
+        assert button.x() + button.width() == panel_width - 16
+        assert input_widget.x() + input_widget.width() == panel_width - 16
     for view in views:
         view.close()
 

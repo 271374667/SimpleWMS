@@ -149,6 +149,7 @@ class Ui_Form(object):
         self.verticalLayout_3.addWidget(self.HorizontalSeparator_2)
 
         self.horizontalLayout_7 = QHBoxLayout()
+        self.horizontalLayout_7.setSpacing(16)
         self.horizontalLayout_7.setObjectName(u"horizontalLayout_7")
         self.BodyLabel = BodyLabel(self.SimpleCardWidget_3)
         self.BodyLabel.setObjectName(u"BodyLabel")
@@ -164,6 +165,7 @@ class Ui_Form(object):
         self.verticalLayout_3.addLayout(self.horizontalLayout_7)
 
         self.horizontalLayout_8 = QHBoxLayout()
+        self.horizontalLayout_8.setSpacing(16)
         self.horizontalLayout_8.setObjectName(u"horizontalLayout_8")
         self.BodyLabel_3 = BodyLabel(self.SimpleCardWidget_3)
         self.BodyLabel_3.setObjectName(u"BodyLabel_3")
@@ -180,6 +182,7 @@ class Ui_Form(object):
         self.verticalLayout_3.addLayout(self.horizontalLayout_8)
 
         self.horizontalLayout_4 = QHBoxLayout()
+        self.horizontalLayout_4.setSpacing(16)
         self.horizontalLayout_4.setObjectName(u"horizontalLayout_4")
         self.BodyLabel_5 = BodyLabel(self.SimpleCardWidget_3)
         self.BodyLabel_5.setObjectName(u"BodyLabel_5")
@@ -197,6 +200,7 @@ class Ui_Form(object):
         self.verticalLayout_3.addLayout(self.horizontalLayout_4)
 
         self.horizontalLayout_3 = QHBoxLayout()
+        self.horizontalLayout_3.setSpacing(16)
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
         self.BodyLabel_6 = BodyLabel(self.SimpleCardWidget_3)
         self.BodyLabel_6.setObjectName(u"BodyLabel_6")

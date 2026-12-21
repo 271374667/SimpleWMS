@@ -154,7 +154,7 @@ class Ui_Form(object):
         self.gridLayout = QGridLayout()
         self.gridLayout.setSpacing(16)
         self.gridLayout.setObjectName(u"gridLayout")
-        self.gridLayout.setContentsMargins(16, 16, 16, 16)
+        self.gridLayout.setContentsMargins(0, 0, 0, 0)
         self.BodyLabel_3 = BodyLabel(self.CardWidget)
         self.BodyLabel_3.setObjectName(u"BodyLabel_3")
 

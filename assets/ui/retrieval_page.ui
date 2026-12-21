@@ -225,6 +225,9 @@
             </item>
             <item>
              <layout class="QHBoxLayout" name="horizontalLayout_7">
+              <property name="spacing">
+               <number>16</number>
+              </property>
               <item>
                <widget class="BodyLabel" name="BodyLabel">
                 <property name="toolTip">
@@ -252,6 +255,9 @@
             </item>
             <item>
              <layout class="QHBoxLayout" name="horizontalLayout_8">
+              <property name="spacing">
+               <number>16</number>
+              </property>
               <item>
                <widget class="BodyLabel" name="BodyLabel_3">
                 <property name="toolTip">
@@ -282,6 +288,9 @@
             </item>
             <item>
              <layout class="QHBoxLayout" name="horizontalLayout_4">
+              <property name="spacing">
+               <number>16</number>
+              </property>
               <item>
                <widget class="BodyLabel" name="BodyLabel_5">
                 <property name="text">
@@ -315,6 +324,9 @@
             </item>
             <item>
              <layout class="QHBoxLayout" name="horizontalLayout_3">
+              <property name="spacing">
+               <number>16</number>
+              </property>
               <item>
                <widget class="BodyLabel" name="BodyLabel_6">
                 <property name="text">
