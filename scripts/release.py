@@ -721,7 +721,7 @@ class MsiInstallDirPatcher:
             196611,
             None,
             "选择安装位置",
-            "DirEdit",
+            None,
         )
         self._insert_control(
             "Description",
@@ -733,7 +733,7 @@ class MsiInstallDirPatcher:
             196611,
             None,
             "选择 SimpleWMS 的安装位置，可直接输入路径，或单击“更改”选择文件夹。",
-            "DirEdit",
+            None,
         )
         self._insert_control(
             "DirLabel",
@@ -745,7 +745,7 @@ class MsiInstallDirPatcher:
             196611,
             None,
             "安装位置：",
-            "DirEdit",
+            None,
         )
         self._insert_control(
             "DirEdit",
