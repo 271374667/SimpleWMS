@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets.components import (
     BodyLabel,
     LineEdit,
-    PushButton,
+    PrimaryPushButton,
     TableWidget,
     ToolTipFilter,
     TransparentPushButton,
@@ -37,7 +37,7 @@ class ReturnView(MessageBaseView):
         """获取退货 EAN13 输入框。"""
         return self.ui.LineEdit
 
-    def get_confirm_return_button(self) -> PushButton:
+    def get_confirm_return_button(self) -> PrimaryPushButton:
         """获取确认退货按钮。"""
         return self.ui.PushButton
 
@@ -68,6 +68,9 @@ class ReturnView(MessageBaseView):
     def initialize(self) -> None:
         """初始化输入框清空按钮、表格列宽策略与控件提示。"""
         self.get_input_lineedit().setClearButtonEnabled(True)
+        # 标签列按内容宽度固定，剩余宽度全部分配给输入框，保证 13 位条码完整显示
+        self.ui.gridLayout.setColumnStretch(0, 0)
+        self.ui.gridLayout.setColumnStretch(1, 1)
         TableBehavior.enable_header_free_resize(self.get_table_widget())
         for each in self.findChildren(QWidget):
             each.installEventFilter(ToolTipFilter(each, 200))

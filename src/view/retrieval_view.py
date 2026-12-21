@@ -6,7 +6,7 @@ from qfluentwidgets.components import (
     BodyLabel,
     LineEdit,
     PlainTextEdit,
-    PushButton,
+    PrimaryPushButton,
     SpinBox,
     SwitchButton,
     TableWidget,
@@ -60,7 +60,7 @@ class RetrievalView(MessageBaseView):
     def get_input_lineedit(self) -> LineEdit:
         return self.ui.LineEdit
 
-    def get_confirm_input_button(self) -> PushButton:
+    def get_confirm_input_button(self) -> PrimaryPushButton:
         return self.ui.PushButton_2
 
     def get_output_textedit(self) -> PlainTextEdit:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtWidgets import QGridLayout, QHeaderView, QLabel
+from qfluentwidgets.components import PrimaryPushButton
 
 from src.component.table_behavior import TableBehavior
 from src.view.home_view import HomeView
@@ -112,7 +113,8 @@ class TestRetrievalView:
         assert wave_spinbox.isEnabled() is False
         assert wave_spinbox.toolTip() == RetrievalView.AUTO_WAVE_DISABLED_TOOLTIP
         assert view.get_input_lineedit().isClearButtonEnabled()
-        assert view.get_confirm_input_button() is not None
+        assert view.ui.BodyLabel_6.text() == "EAN13"
+        assert isinstance(view.get_confirm_input_button(), PrimaryPushButton)
         assert view.get_output_textedit() is not None
         assert view.get_summary_label().text() == "当前待出库：0 件 · 合计 ¥0.00"
         view.set_summary_text("测试汇总")

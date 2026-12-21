@@ -240,7 +240,7 @@
                  </widget>
                 </item>
                 <item row="2" column="0" colspan="2">
-                 <widget class="PushButton" name="PushButton">
+                 <widget class="PrimaryPushButton" name="PushButton">
                   <property name="toolTip">
                    <string>点击此处进行退货,您也可以在上方回车或者使用扫码枪</string>
                   </property>
@@ -425,6 +425,11 @@
   <customwidget>
    <class>PushButton</class>
    <extends>QPushButton</extends>
+   <header>qfluentwidgets</header>
+  </customwidget>
+  <customwidget>
+   <class>PrimaryPushButton</class>
+   <extends>PushButton</extends>
    <header>qfluentwidgets</header>
   </customwidget>
   <customwidget>

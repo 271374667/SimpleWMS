@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
     QVBoxLayout, QWidget)
 
 from qfluentwidgets import (BodyLabel, CardWidget, HorizontalSeparator, IconWidget,
-    LargeTitleLabel, LineEdit, PlainTextEdit, PushButton,
-    SimpleCardWidget, SmoothScrollArea, SpinBox, SubtitleLabel,
-    SwitchButton, TableWidget, TransparentPushButton, VerticalSeparator)
+    LargeTitleLabel, LineEdit, PlainTextEdit, PrimaryPushButton,
+    PushButton, SimpleCardWidget, SmoothScrollArea, SpinBox,
+    SubtitleLabel, SwitchButton, TableWidget, TransparentPushButton,
+    VerticalSeparator)
 import resource_rc
 
 class Ui_Form(object):
@@ -197,26 +198,31 @@ class Ui_Form(object):
 
         self.horizontalLayout_3 = QHBoxLayout()
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
+        self.BodyLabel_6 = BodyLabel(self.SimpleCardWidget_3)
+        self.BodyLabel_6.setObjectName(u"BodyLabel_6")
+
+        self.horizontalLayout_3.addWidget(self.BodyLabel_6)
+
         self.LineEdit = LineEdit(self.SimpleCardWidget_3)
         self.LineEdit.setObjectName(u"LineEdit")
-        sizePolicy1.setHeightForWidth(self.LineEdit.sizePolicy().hasHeightForWidth())
-        self.LineEdit.setSizePolicy(sizePolicy1)
+        sizePolicy4 = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        sizePolicy4.setHorizontalStretch(0)
+        sizePolicy4.setVerticalStretch(0)
+        sizePolicy4.setHeightForWidth(self.LineEdit.sizePolicy().hasHeightForWidth())
+        self.LineEdit.setSizePolicy(sizePolicy4)
         self.LineEdit.setMinimumSize(QSize(15, 33))
 
         self.horizontalLayout_3.addWidget(self.LineEdit)
 
-        self.PushButton_2 = PushButton(self.SimpleCardWidget_3)
-        self.PushButton_2.setObjectName(u"PushButton_2")
-        sizePolicy4 = QSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        sizePolicy4.setHorizontalStretch(0)
-        sizePolicy4.setVerticalStretch(0)
-        sizePolicy4.setHeightForWidth(self.PushButton_2.sizePolicy().hasHeightForWidth())
-        self.PushButton_2.setSizePolicy(sizePolicy4)
-
-        self.horizontalLayout_3.addWidget(self.PushButton_2)
-
 
         self.verticalLayout_3.addLayout(self.horizontalLayout_3)
+
+        self.PushButton_2 = PrimaryPushButton(self.SimpleCardWidget_3)
+        self.PushButton_2.setObjectName(u"PushButton_2")
+        sizePolicy1.setHeightForWidth(self.PushButton_2.sizePolicy().hasHeightForWidth())
+        self.PushButton_2.setSizePolicy(sizePolicy1)
+
+        self.verticalLayout_3.addWidget(self.PushButton_2)
 
         self.PlainTextEdit = PlainTextEdit(self.SimpleCardWidget_3)
         self.PlainTextEdit.setObjectName(u"PlainTextEdit")
@@ -354,6 +360,7 @@ class Ui_Form(object):
 #endif // QT_CONFIG(tooltip)
         self.SpinBox_2.setSuffix(QCoreApplication.translate("Form", u"\u6ce2", None))
         self.SpinBox_2.setPrefix(QCoreApplication.translate("Form", u"\u7b2c", None))
+        self.BodyLabel_6.setText(QCoreApplication.translate("Form", u"EAN13", None))
         self.LineEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u5728\u8fd9\u91cc\u8f93\u5165EAN13\u7801", None))
         self.PushButton_2.setText(QCoreApplication.translate("Form", u"\u786e\u8ba4", None))
         self.PlainTextEdit.setPlainText("")

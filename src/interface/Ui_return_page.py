@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLay
     QTableWidgetItem, QVBoxLayout, QWidget)
 
 from qfluentwidgets import (BodyLabel, CardWidget, HorizontalSeparator, IconWidget,
-    LargeTitleLabel, LineEdit, PushButton, SimpleCardWidget,
-    SmoothScrollArea, SubtitleLabel, TableWidget, TransparentPushButton,
-    VerticalSeparator)
+    LargeTitleLabel, LineEdit, PrimaryPushButton, PushButton,
+    SimpleCardWidget, SmoothScrollArea, SubtitleLabel, TableWidget,
+    TransparentPushButton, VerticalSeparator)
 import resource_rc
 
 class Ui_Form(object):
@@ -145,7 +145,7 @@ class Ui_Form(object):
 
         self.gridLayout.addWidget(self.BodyLabel_3, 1, 0, 1, 2)
 
-        self.PushButton = PushButton(self.CardWidget)
+        self.PushButton = PrimaryPushButton(self.CardWidget)
         self.PushButton.setObjectName(u"PushButton")
 
         self.gridLayout.addWidget(self.PushButton, 2, 0, 1, 2)

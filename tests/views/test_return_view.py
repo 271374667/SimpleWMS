@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import QHeaderView
+from qfluentwidgets.components import PrimaryPushButton
 
 from src.component.table_behavior import TableBehavior
 from src.view.return_view import ReturnView
@@ -16,7 +17,9 @@ class TestReturnView:
         assert view.ui.BodyLabel_3.wordWrap() is True
         assert view.get_input_lineedit().placeholderText() == "输入EAN13码"
         assert view.get_input_lineedit().isClearButtonEnabled()
-        assert view.get_confirm_return_button() is not None
+        assert isinstance(view.get_confirm_return_button(), PrimaryPushButton)
+        assert view.ui.gridLayout.columnStretch(0) == 0
+        assert view.ui.gridLayout.columnStretch(1) == 1
         assert view.get_delete_current_row_button() is not None
         assert view.get_clear_table_button() is not None
         assert view.get_submit_table_button() is not None
