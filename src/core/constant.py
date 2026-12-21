@@ -27,13 +27,15 @@ else:
 
 SRC_DIR = RESOURCE_DIR / "src"
 BACKUP_DIR = DATA_ROOT / "backup"
-LOG_DIR = DATA_ROOT / "log"
+# 软件中途产生的不可见数据（日志、缓存、数据库等）统一放在 data/ 下
+DATA_DIR = DATA_ROOT / "data"
+LOG_DIR = DATA_DIR / "log"
 ASSETS_DIR = RESOURCE_DIR / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"
 UI_DIR = ASSETS_DIR / "ui"
 SOUND_DIR = ASSETS_DIR / "sounds"
-DATA_DIR = DATA_ROOT / "data"
-OUTPUT_DIR = DATA_DIR / "output"
+# 给人看的正式输出（导出 Excel、构建产物等）统一放在 output/ 下
+OUTPUT_DIR = DATA_ROOT / "output"
 RETRIEVE_DIR = OUTPUT_DIR / "retrieval"
 STORAGE_DIR = OUTPUT_DIR / "storage"
 UPDATE_CACHE_DIR = DATA_DIR / "cache" / "update"

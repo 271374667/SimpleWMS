@@ -14,6 +14,7 @@ from qfluentwidgets import (
 from src.core.constant import (
     BACKUP_DIR,
     CONFIG_FILE,
+    DATA_DIR,
     RETRIEVE_DIR,
     STORAGE_DIR,
 )
@@ -81,6 +82,30 @@ class Config(QConfig):
         )
 
     @staticmethod
+    def migrate_legacy_export_paths(target: "Config") -> bool:
+        """把仍指向旧默认目录 data/output 的导出路径迁移到 output 目录。
+
+        Args:
+            target: 待检查的配置对象。
+
+        Returns:
+            是否发生了路径迁移。
+        """
+        legacy_output_dir = DATA_DIR / "output"
+        migrated = False
+        for item, subdir, default_dir in (
+            (target.storage_path, "storage", STORAGE_DIR),
+            (target.retrieval_path, "retrieval", RETRIEVE_DIR),
+        ):
+            current_path = Path(str(target.get(item))).resolve()
+            if current_path == (legacy_output_dir / subdir).resolve():
+                target.set(item, str(default_dir))
+                migrated = True
+        if migrated:
+            target.save()
+        return migrated
+
+    @staticmethod
     def ensure_export_paths_isolated(target: "Config") -> bool:
         """确保导出目录与备份目录互不重叠，冲突时回退到默认导出目录。
 
@@ -110,4 +135,5 @@ cfg.file = CONFIG_FILE
 if not CONFIG_FILE.exists():
     cfg.save()
 qconfig.load(CONFIG_FILE, cfg)
+Config.migrate_legacy_export_paths(cfg)
 Config.ensure_export_paths_isolated(cfg)

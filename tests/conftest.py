@@ -19,7 +19,7 @@ import pytest
 from loguru import logger
 from sqlalchemy import create_engine
 
-# 触发 src 包初始化（日志与资源），随后移除真实日志文件 sink，避免写入项目根 log/log.log
+# 触发 src 包初始化（日志与资源），随后移除真实日志文件 sink，避免写入项目根 data/log/log.log
 import src.config as _config_module  # noqa: F401
 
 logger.remove()

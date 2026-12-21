@@ -2,7 +2,7 @@
 
 运行示例：
     uv run python scripts/release.py                 # 构建 + 打包（含增量包与离线更新包）
-    uv run python scripts/release.py --skip-build    # 复用 outputs/01_dist/SimpleWMS
+    uv run python scripts/release.py --skip-build    # 复用 output/01_dist/SimpleWMS
     uv run python scripts/release.py --upload        # 打包后上传 GitHub Release
     uv run python scripts/release.py --notes-file release_notes.md
 
@@ -31,10 +31,10 @@ import zipfile
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
-OUTPUTS_DIR = ROOT_DIR / "outputs"
-DIST_DIR = OUTPUTS_DIR / "01_dist" / "SimpleWMS"
-BUILD_DIR = OUTPUTS_DIR / "02_build"
-RELEASE_DIR = OUTPUTS_DIR / "03_发布包"
+OUTPUT_DIR = ROOT_DIR / "output"
+DIST_DIR = OUTPUT_DIR / "01_dist" / "SimpleWMS"
+BUILD_DIR = OUTPUT_DIR / "02_build"
+RELEASE_DIR = OUTPUT_DIR / "03_发布包"
 VPK_CACHE_ROOT = ROOT_DIR / "bin" / "vpk"
 
 GITHUB_REPO_URL = "https://github.com/271374667/SimpleWMS"
@@ -608,7 +608,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--skip-build",
         action="store_true",
-        help="跳过 PyInstaller 构建，直接使用 outputs/01_dist/SimpleWMS",
+        help="跳过 PyInstaller 构建，直接使用 output/01_dist/SimpleWMS",
     )
     parser.add_argument(
         "--no-portable",

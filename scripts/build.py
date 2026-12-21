@@ -5,7 +5,7 @@ SimpleWMS 打包脚本
 打包流程：
   1. 动态生成 SimpleWMS.spec（含 Splash 配置）
   2. 调用 PyInstaller 进行打包
-  3. 输出到 outputs/01_dist/ 目录（中间产物在 outputs/02_build/）
+  3. 输出到 output/01_dist/ 目录（中间产物在 output/02_build/）
 
 PyInstaller 的 Splash 功能会在解压阶段展示启动图，解压完成后
 由 SplashWindow.close_splash() 关闭，再交接给程序自身的 SplashView。
@@ -17,9 +17,9 @@ import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
-OUTPUTS_DIR = ROOT_DIR / "outputs"
-DIST_DIR = OUTPUTS_DIR / "01_dist"
-BUILD_DIR = OUTPUTS_DIR / "02_build"
+OUTPUT_DIR = ROOT_DIR / "output"
+DIST_DIR = OUTPUT_DIR / "01_dist"
+BUILD_DIR = OUTPUT_DIR / "02_build"
 SPEC_FILE = BUILD_DIR / "SimpleWMS.spec"
 VERSION_INFO_FILE = BUILD_DIR / "version_info.txt"
 
@@ -261,7 +261,7 @@ def main() -> None:
     spec_file.write_text(_generate_spec(ROOT_DIR, VERSION_INFO_FILE), encoding="utf-8")
     print(f"[1/2] 已生成 spec 文件: {spec_file}")
 
-    # 调用 PyInstaller（按规则统一输出到 outputs/01_dist 与 outputs/02_build）
+    # 调用 PyInstaller（按规则统一输出到 output/01_dist 与 output/02_build）
     cmd = [
         sys.executable,
         "-m",

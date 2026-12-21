@@ -60,6 +60,19 @@ class TestConfig:
         assert Path(cfg.get(cfg.storage_path)) == STORAGE_DIR
         assert Path(cfg.get(cfg.retrieval_path)) == RETRIEVE_DIR
 
+    def test_migrate_legacy_export_paths_to_output_root(self):
+        from src.core.constant import DATA_DIR, RETRIEVE_DIR, STORAGE_DIR
+
+        legacy_output_dir = DATA_DIR / "output"
+        cfg.set(cfg.storage_path, str(legacy_output_dir / "storage"))
+        cfg.set(cfg.retrieval_path, str(legacy_output_dir / "retrieval"))
+
+        migrated = Config.migrate_legacy_export_paths(cfg)
+
+        assert migrated is True
+        assert Path(cfg.get(cfg.storage_path)) == STORAGE_DIR
+        assert Path(cfg.get(cfg.retrieval_path)) == RETRIEVE_DIR
+
 
 class TestLogInitialize:
     def test_initialize_adds_sink(

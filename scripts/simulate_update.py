@@ -1,7 +1,7 @@
 """本地更新模拟脚本：无需上传 GitHub 即可验证 Velopack 增量更新完整链路。
 
 流程：
-    1. 复用（或构建）PyInstaller 输出目录 outputs/01_dist/SimpleWMS；
+    1. 复用（或构建）PyInstaller 输出目录 output/01_dist/SimpleWMS；
     2. 生成旧版本与补丁号 +1 的新版本两个 Velopack 便携包与更新包（自动生成增量包）；
     3. 把旧版本便携包解压到本地沙盒，并放入旧版本 full.nupkg 以启用增量更新；
     4. 以环境变量 SIMPLEWMS_UPDATE_SOURCE 指向本地发布目录启动旧版本；
@@ -86,15 +86,15 @@ def _ensure_build(rebuild: bool) -> None:
 
 def _prepare_workspace(workspace: Path) -> tuple[Path, Path]:
     """创建模拟工作区目录并清理上次的模拟输出。"""
-    outputs_dir = workspace / "outputs"
+    output_dir = workspace / "output"
     docs_dir = workspace / "docs"
-    releases_dir = outputs_dir / "releases"
-    portable_dir = outputs_dir / "portable"
-    new_app_dir = outputs_dir / "app_new"
+    releases_dir = output_dir / "releases"
+    portable_dir = output_dir / "portable"
+    new_app_dir = output_dir / "app_new"
     for directory in (releases_dir, portable_dir, new_app_dir):
         if directory.exists():
             shutil.rmtree(directory)
-    outputs_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     docs_dir.mkdir(parents=True, exist_ok=True)
     return releases_dir, new_app_dir
 
@@ -157,9 +157,9 @@ def main() -> None:
     """模拟脚本入口。"""
     args = _build_parser().parse_args()
     workspace = args.workspace.resolve()
-    outputs_dir = workspace / "outputs"
-    releases_dir = outputs_dir / "releases"
-    portable_dir = outputs_dir / "portable"
+    output_dir = workspace / "output"
+    releases_dir = output_dir / "releases"
+    portable_dir = output_dir / "portable"
 
     old_version = release_tool.read_version(ROOT_DIR)
     new_version = release_tool.bump_patch_version(old_version)
@@ -177,8 +177,8 @@ def main() -> None:
     print(f"旧版本: v{old_version}    新版本: v{new_version}")
     print(f"工作区: {workspace}")
 
-    notes_old = outputs_dir / "release_notes_old.md"
-    notes_new = outputs_dir / "release_notes_new.md"
+    notes_old = output_dir / "release_notes_old.md"
+    notes_new = output_dir / "release_notes_new.md"
     _write_notes(
         notes_old,
         [f"- 本地模拟旧版本 v{old_version}"],
@@ -221,7 +221,7 @@ def main() -> None:
         raise SystemExit(f"未找到旧版本完整包：{old_full_package}")
     shutil.copy2(old_full_package, packages_dir / old_full_package.name)
 
-    new_app_dir = outputs_dir / "app_new"
+    new_app_dir = output_dir / "app_new"
     print(f"[2/3] 准备新版本应用目录（硬链接克隆）: {new_app_dir}")
     _clone_tree(DIST_DIR, new_app_dir)
     (new_app_dir / MARKER_FILE_NAME).write_text(
@@ -257,13 +257,13 @@ def main() -> None:
     if args.no_launch:
         print("已跳过启动应用（--no-launch）。可手动设置环境变量后启动：")
         print(f'  set {UPDATE_SOURCE_ENV}={releases_dir}')
-        print(f'  set {DATA_DIR_ENV}={outputs_dir / "app_data"}')
+        print(f'  set {DATA_DIR_ENV}={output_dir / "app_data"}')
         print(f'  "{launcher}"')
         return
 
     environment = os.environ.copy()
     environment[UPDATE_SOURCE_ENV] = str(releases_dir)
-    environment[DATA_DIR_ENV] = str(outputs_dir / "app_data")
+    environment[DATA_DIR_ENV] = str(output_dir / "app_data")
     print("正在启动旧版本应用……")
     print("请在应用「设置 → 检查更新」中体验增量更新，完成后重启即可切换到新版本。")
     subprocess.Popen([str(launcher)], cwd=str(portable_dir), env=environment)
