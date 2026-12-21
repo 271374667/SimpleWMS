@@ -1,4 +1,3 @@
-import os
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
@@ -12,6 +11,7 @@ from src.common.database.controller.retrieval_controller import (
 )
 from src.config import cfg
 from src.core.dict_typing import RetrievalDict
+from src.model.excel_export_error import ExcelExportError
 
 
 class RetrievalModel:
@@ -42,7 +42,18 @@ class RetrievalModel:
         self.lastest_wave = self._db_controller.get_lastest_wave_serial_number()
         return self._db_controller.get_lastest_wave_serial_number()
 
-    def export_data(self, data: List[RetrievalDict]) -> None:
+    def export_data(self, data: List[RetrievalDict]) -> Path:
+        """把出库数据写入数据库并导出 Excel。
+
+        Args:
+            data: 待出库的商品行列表。
+
+        Returns:
+            生成的出库 Excel 文件路径。
+
+        Raises:
+            ExcelExportError: 数据库已写入，但后续 Excel 导出失败。
+        """
         # 在单个事务中把 inventory 的 is_sold 设置为 1 并绑定波次
         self._db_controller.set_inventories_sold(
             [(each["ean13"], each["wave_serial_number"]) for each in data]
@@ -76,9 +87,9 @@ class RetrievalModel:
             df.write_excel(EXCEL_FILE)
             loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
             loguru.logger.debug(f"本次导出了{df.height}条数据到Excel文件")
-            os.startfile(save_dir)
+            return EXCEL_FILE
         except Exception as error:
-            raise RuntimeError(
+            raise ExcelExportError(
                 f"出库数据已经写入数据库，但生成出库 Excel 失败，请勿重复提交。原因：{error}"
             ) from error
 

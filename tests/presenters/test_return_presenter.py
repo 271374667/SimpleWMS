@@ -280,13 +280,14 @@ class TestReturnPresenterSubmit:
         assert sold.is_sold == 0
         assert sold.return_times == 2
         assert sold.wave is None
-        assert rec.has_infobar(
-            "success", "修改成功！", "1条数据已经成功同步至数据库中!"
-        )
+        assert rec.has_infobar("success", "退货成功")
+        success_content = rec.last_kind("success")[1]
+        assert "数据库写入成功" in success_content
+        assert "Excel 导出成功" in success_content
         assert _table_rows(presenter) == []
         files = list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx"))
         assert len(files) == 1
-        assert opened_paths
+        assert opened_paths == []
         assert rec.state_tooltips and rec.finish_tooltips
 
     def test_return_export_empty_and_cancel(self, return_presenter):
@@ -318,9 +319,7 @@ class TestReturnPresenterSubmit:
         assert "合计金额 ¥1.00" in content
         assert list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx")) == []
 
-    def test_return_export_failure_keeps_table(
-        self, return_presenter, monkeypatch
-    ):
+    def test_return_export_failure_keeps_table(self, return_presenter, monkeypatch):
         presenter, rec = return_presenter
         view = presenter.get_view()
         presenter._table_handler.add_row(
@@ -345,7 +344,7 @@ class TestReturnPresenterSubmit:
         assert rec.error_dialogs
         assert rec.error_dialogs[-1][0] == "退货失败"
         assert len(_table_rows(presenter)) == 1
-        assert not rec.has_infobar("success", "修改成功！")
+        assert not rec.has_infobar("success", "退货成功")
 
     def test_return_export_failure_after_db_write_clears_table(
         self, return_presenter, monkeypatch
@@ -371,5 +370,33 @@ class TestReturnPresenterSubmit:
         monkeypatch.setattr(presenter.get_model(), "export_return_data", fail_export)
         rec.dialog_result = True
         view.get_submit_table_button().click()
-        assert rec.error_dialogs[-1][0] == "退货已写入但导出失败"
+        assert rec.error_dialogs[-1][0] == "数据库写入成功，Excel 导出失败"
+        assert rec.error_dialogs[-1][1].startswith("数据已经写入数据库")
+        assert "请勿重复提交" in rec.error_dialogs[-1][1]
         assert _table_rows(presenter) == []
+
+    def test_return_export_opens_folder_when_enabled(
+        self,
+        return_presenter,
+        inventory_factory,
+        wave_factory,
+        ean13_of,
+        opened_paths,
+    ):
+        cfg.set(cfg.auto_open_export_folder, True)
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        wave = wave_factory("20240101001")
+        sold = inventory_factory(
+            item_name="自动打开退货衣",
+            brand="牌",
+            price=10.0,
+            is_sold=1,
+            wave=wave,
+        )
+        view.get_input_lineedit().setText(ean13_of(sold.id))
+        view.get_input_lineedit().returnPressed.emit()
+        rec.dialog_result = True
+        view.get_submit_table_button().click()
+        assert rec.has_infobar("success", "退货成功")
+        assert opened_paths == [str(Path(cfg.get(cfg.storage_path)))]

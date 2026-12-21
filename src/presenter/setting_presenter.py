@@ -15,6 +15,8 @@ from src.model.setting_model import SettingModel
 from src.presenter.update_presenter import UpdatePresenter
 from src.utils.app_restarter import AppRestarter
 from src.utils.audio_service import AudioService
+from src.utils.background_task_control import BackgroundTaskControl
+from src.utils.export_folder_opener import ExportFolderOpener
 from src.view.backup_dialog import BackupDialog
 from src.view.setting_view import SettingView
 
@@ -30,9 +32,7 @@ class SettingPresenter:
         self._run_in_thread: QThreadWithReturn | None = None
         self._connect_singal()
         self._view.set_audio_output_devices(AudioService.list_audio_output_devices())
-        self._view.set_audio_output_device(
-            str(cfg.get(cfg.audio_output_device) or "")
-        )
+        self._view.set_audio_output_device(str(cfg.get(cfg.audio_output_device) or ""))
         if AudioService.instance().is_audio_device_missing:
             self._view.set_audio_settings_enabled(False)
 
@@ -41,6 +41,18 @@ class SettingPresenter:
 
     def get_model(self) -> SettingModel:
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断数据库导入导出或更新检查后台任务是否仍在运行。"""
+        return (
+            BackgroundTaskControl.is_running(self._run_in_thread)
+            or self._update_presenter.has_running_background_tasks()
+        )
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止设置页与更新检查后台任务。"""
+        BackgroundTaskControl.stop(self._run_in_thread)
+        self._update_presenter.shutdown_background_tasks()
 
     def _backup_path_card_clicked(self) -> None:
         """打开备份与恢复管理弹窗。"""
@@ -246,6 +258,10 @@ class SettingPresenter:
                 "设置成功", f"入库文件保存路径已经设置为{path}", duration=5000
             )
 
+    def _auto_open_export_folder_changed(self, enabled: bool) -> None:
+        """保存导出成功后是否自动打开所在文件夹的配置。"""
+        self.get_model().set_auto_open_export_folder(enabled)
+
     def _log_rotation_days_card_value_changed(self, value: int) -> None:
         self.get_model().set_log_rotation_days(value)
 
@@ -317,6 +333,9 @@ class SettingPresenter:
             audio.play_effect(SoundEffect.SUCCESS)
             audio.speak(SpeechText.SYS_DB_EXPORT_SUCCESS)
             self.get_view().finish_state_tooltip()
+            ExportFolderOpener.open_if_enabled(
+                Path(path), bool(cfg.get(cfg.auto_open_export_folder))
+            )
             self.get_view().show_success_infobar(
                 "导出成功", f"数据库已经导出到{path}", duration=5000
             )
@@ -401,6 +420,9 @@ class SettingPresenter:
         ui.backup_path_card.clicked.connect(self._backup_path_card_clicked)
         ui.retrieval_path_card.clicked.connect(self._retrieval_path_card_clicked)
         ui.storage_path_card.clicked.connect(self._storage_path_card_clicked)
+        ui.auto_open_export_folder_card.checkedChanged.connect(
+            self._auto_open_export_folder_changed
+        )
         ui.log_rotation_days_card.valueChanged.connect(
             self._log_rotation_days_card_value_changed
         )

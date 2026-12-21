@@ -15,6 +15,7 @@ from src.presenter import database_presenter as dp
 from src.presenter.database_presenter import DatabasePresenter
 from tests.presenters.helpers import (
     AudioRecorder,
+    FakeRunningThread,
     ImmediateQThreadWithReturn,
     MessageRecorder,
 )
@@ -248,6 +249,9 @@ class TestDatabasePresenterQueryAndExport:
                 return FakeDialog.result
 
         monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+        # 清空查询阶段的加载提示记录，再验证取消导出不新增状态提示
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
         # 取消导出
         view.get_export_action().trigger()
         assert rec.state_tooltips == []
@@ -321,3 +325,59 @@ class TestDatabasePresenterQueryAndExport:
         presenter, _ = database_presenter
         assert presenter.get_view() is not None
         assert presenter.get_model() is not None
+
+    def test_submit_shows_loading_state_and_finishes(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        presenter._submit()
+        assert rec.state_tooltips[-1] == ("正在查询数据...", "请稍候...")
+        assert rec.finish_tooltips
+        assert len(presenter.get_view().get_table().get_data()) == 3
+
+    def test_submit_failure_shows_error_dialog_and_finishes_state(
+        self, database_presenter, monkeypatch
+    ):
+        presenter, rec = database_presenter
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+
+        def failing_task():
+            def run():
+                raise RuntimeError("数据库已锁定")
+
+            return run
+
+        monkeypatch.setattr(
+            plugin, "create_query_task", lambda **kwargs: failing_task()
+        )
+        presenter._submit()
+        assert rec.state_tooltips[-1] == ("正在查询数据...", "请稍候...")
+        assert rec.finish_tooltips
+        assert rec.error_dialogs
+        assert rec.error_dialogs[-1][0] == "查询失败"
+        assert "数据库已锁定" in rec.error_dialogs[-1][1]
+        assert not rec.has_infobar("success", "刷新成功")
+
+    def test_submit_ignored_while_background_task_running(
+        self, database_presenter, monkeypatch
+    ):
+        presenter, _ = database_presenter
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        called: list[bool] = []
+        monkeypatch.setattr(
+            plugin,
+            "create_query_task",
+            lambda **kwargs: called.append(True) or (lambda: None),
+        )
+        monkeypatch.setattr(presenter, "has_running_background_tasks", lambda: True)
+        presenter._submit()
+        assert called == []
+
+    def test_background_thread_status_and_shutdown(self, database_presenter):
+        presenter, _ = database_presenter
+        fake_thread = FakeRunningThread()
+        presenter._query_thread = fake_thread  # type: ignore[assignment]
+        assert presenter.has_running_background_tasks() is True
+        presenter.shutdown_background_tasks()
+        assert fake_thread.cancelled is True
+        assert fake_thread.force_stop is True

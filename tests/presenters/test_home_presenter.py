@@ -9,7 +9,11 @@ import pytest
 from src.config import cfg
 from src.presenter import home_presenter as hp_module
 from src.presenter.home_presenter import HomePresenter
-from tests.presenters.helpers import MessageRecorder
+from tests.presenters.helpers import (
+    FakeRunningThread,
+    ImmediateQThreadWithReturn,
+    MessageRecorder,
+)
 
 
 @pytest.fixture
@@ -20,6 +24,7 @@ def home_presenter(qapp, inventory_factory, wave_factory, batch_factory, monkeyp
         self.flyout_view = self.get_view()
 
     monkeypatch.setattr(hp_module.CardFlyoutTableView, "show_flyout", fake_show)
+    monkeypatch.setattr(hp_module, "QThreadWithReturn", ImmediateQThreadWithReturn)
     now = datetime.now()
     batch = batch_factory("202612001", created_time=now)
     wave = wave_factory("20261215001", created_time=now)
@@ -141,3 +146,54 @@ class TestHomePresenter:
         presenter, _ = home_presenter
         assert presenter.get_view() is not None
         assert presenter.get_model() is not None
+
+    def test_refresh_shows_loading_then_success_state(self, home_presenter):
+        presenter, rec = home_presenter
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
+        rec.infobars.clear()
+        presenter.get_view().get_flush_tool_button().click()
+        assert rec.state_tooltips[-1] == ("正在查询主页数据...", "请稍候...")
+        assert rec.finish_tooltips
+        assert rec.has_infobar("success", "刷新成功", "所有的数据都已经刷新成功了哦~")
+
+    def test_query_failure_shows_error_dialog_and_finishes_state(
+        self, home_presenter, monkeypatch
+    ):
+        presenter, rec = home_presenter
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
+        rec.infobars.clear()
+
+        def fail_query():
+            raise RuntimeError("主页统计查询超时")
+
+        monkeypatch.setattr(presenter.get_model(), "get_all_storage", fail_query)
+        presenter._flush_all_label(notify_success=True)
+        assert rec.state_tooltips[-1] == ("正在查询主页数据...", "请稍候...")
+        assert rec.finish_tooltips
+        assert rec.error_dialogs
+        assert rec.error_dialogs[-1][0] == "主页数据加载失败"
+        assert "主页统计查询超时" in rec.error_dialogs[-1][1]
+        assert not rec.has_infobar("success", "刷新成功")
+        assert presenter.has_running_background_tasks() is False
+
+    def test_refresh_while_running_marks_pending(self, home_presenter):
+        presenter, _ = home_presenter
+        presenter._is_query_running = True
+        presenter._flush_all_label(notify_success=True)
+        assert presenter._pending_refresh is True
+        assert presenter._pending_notify is True
+
+    def test_background_thread_status_and_shutdown(self, home_presenter):
+        presenter, _ = home_presenter
+        fake_thread = FakeRunningThread()
+        presenter._query_thread = fake_thread  # type: ignore[assignment]
+        presenter._is_query_running = True
+        presenter._pending_refresh = True
+        presenter._pending_notify = True
+        assert presenter.has_running_background_tasks() is True
+        presenter.shutdown_background_tasks()
+        assert fake_thread.cancelled is True
+        assert presenter._is_query_running is False
+        assert presenter._pending_refresh is False

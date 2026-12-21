@@ -12,6 +12,7 @@ from qthreadwithreturn import QThreadWithReturn
 
 from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
 from src.model.update_model import UpdateError, UpdateModel
+from src.utils.background_task_control import BackgroundTaskControl
 from src.view.update_dialog import UpdateDialog
 
 
@@ -54,6 +55,27 @@ class UpdatePresenter(QObject):
             self._on_download_progress,
             Qt.ConnectionType.QueuedConnection,
         )
+
+    def has_running_background_tasks(self) -> bool:
+        """判断检查更新、离线包导入或下载是否有后台任务在运行。"""
+        return any(
+            BackgroundTaskControl.is_running(thread)
+            for thread in (
+                self._check_thread,
+                self._offline_thread,
+                self._download_thread,
+            )
+        )
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止更新相关后台任务。"""
+        self._operation_id += 1
+        for thread in (
+            self._check_thread,
+            self._offline_thread,
+            self._download_thread,
+        ):
+            BackgroundTaskControl.stop(thread)
 
     def open(self, parent: QWidget | None = None) -> UpdateDialog:
         """打开检查更新弹窗并立即开始后台检查。
@@ -118,9 +140,7 @@ class UpdatePresenter(QObject):
         loguru.logger.error(f"检查更新线程异常：{error}")
         self._show_error(f"检查更新失败：{error}")
 
-    def _on_check_finished(
-        self, generation: int, outcome: _CheckOutcome
-    ) -> None:
+    def _on_check_finished(self, generation: int, outcome: _CheckOutcome) -> None:
         """处理检查更新结果。"""
         if generation != self._operation_id:
             loguru.logger.info("忽略已过期的检查更新结果")
@@ -194,9 +214,7 @@ class UpdatePresenter(QObject):
         self._offline_thread = thread
         thread.start()
 
-    def _on_offline_prepare_failed(
-        self, generation: int, error: Exception
-    ) -> None:
+    def _on_offline_prepare_failed(self, generation: int, error: Exception) -> None:
         """处理离线更新包解析线程的未预期异常。"""
         if generation != self._operation_id:
             loguru.logger.info("忽略已过期的离线更新包异常")
@@ -277,9 +295,7 @@ class UpdatePresenter(QObject):
         if dialog is not None:
             dialog.show_download_progress(percent)
 
-    def _on_download_finished(
-        self, generation: int, outcome: _DownloadOutcome
-    ) -> None:
+    def _on_download_finished(self, generation: int, outcome: _DownloadOutcome) -> None:
         """处理下载更新结果。"""
         if generation != self._operation_id:
             loguru.logger.info("忽略已过期的下载更新结果")

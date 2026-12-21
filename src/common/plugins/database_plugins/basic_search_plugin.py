@@ -1,18 +1,19 @@
 import math
+from collections.abc import Callable
 from typing import Optional
 
 from PySide6.QtWidgets import QWidget
 
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
-    )
-from src.common.plugins.plugin_base import DatabasePluginBase
+)
+from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
 from src.config import cfg
 from src.core.enums import BasicSearchCombboxOperationEnum
 from src.core.wms_dataclass import BasicSearchDataclass, BasicSearchParameterDataclass
 from src.view.component_view.basic_search_plugin_component_view import (
     BasicSearchPluginComponentView,
-    )
+)
 
 
 class BasicSearchPlugin(DatabasePluginBase):
@@ -38,6 +39,23 @@ class BasicSearchPlugin(DatabasePluginBase):
             list[BasicSearchDataclass]: 返回数据
 
         """
+        parameter = self._capture_parameter()
+        return self._query_data(parameter, limit=limit, offset=offset)
+
+    def create_query_task(
+        self, limit: Optional[int] = None, offset: Optional[int] = None
+    ) -> Callable[[], DataQueryOutcome]:
+        """在主线程读取界面条件后生成后台查询任务。"""
+        parameter = self._capture_parameter()
+
+        def run() -> DataQueryOutcome:
+            rows = self._query_data(parameter, limit=limit, offset=offset)
+            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+
+        return run
+
+    def _capture_parameter(self) -> BasicSearchParameterDataclass:
+        """在主线程采集搜索界面上的全部查询条件。"""
         ean13 = self.custom_widget.get_ean13_le().text()
         name = self.custom_widget.get_name_le().text()
         brand = self.custom_widget.get_brand_le().text()
@@ -63,7 +81,7 @@ class BasicSearchPlugin(DatabasePluginBase):
         sort_order = self.custom_widget.get_sort_order_cb().currentText()
         sort_enable = self.custom_widget.get_sort_enable_sb().isChecked()
 
-        para: BasicSearchParameterDataclass = BasicSearchParameterDataclass(
+        return BasicSearchParameterDataclass(
             ean13=ean13,
             name=name,
             brand=brand,
@@ -82,12 +100,19 @@ class BasicSearchPlugin(DatabasePluginBase):
             has_sort=sort_enable,
         )
 
-        # 一共获取多少条数据
-        record_count = self._database_plugin_controller.get_basic_search_total(para)
+    def _query_data(
+        self,
+        parameter: BasicSearchParameterDataclass,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> list[BasicSearchDataclass]:
+        """根据已采集的查询条件读取数据库并更新总页数。"""
+        record_count = self._database_plugin_controller.get_basic_search_total(
+            parameter
+        )
         self.total_pages = math.ceil(record_count / self.per_page_count)
-
         return self._database_plugin_controller.get_basic_search_data(
-            para, limit=limit, offset=offset
+            parameter, limit=limit, offset=offset
         )
 
     def get_description(self) -> str:

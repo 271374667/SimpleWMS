@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Optional
 
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QVBoxLayout, QWidget
@@ -5,8 +6,8 @@ from qfluentwidgets import BodyLabel, SpinBox, ToolTipFilter
 
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
-    )
-from src.common.plugins.plugin_base import DatabasePluginBase
+)
+from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
 from src.config import cfg
 from src.core.theme import Theme
 from src.core.wms_dataclass import UnsalableDataclass
@@ -176,12 +177,37 @@ class UnsalablePlugin(DatabasePluginBase):
     def get_data(
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> list[UnsalableDataclass]:
+        settings = self._capture_thresholds()
+        return self._query_data(settings)
+
+    def create_query_task(
+        self, limit: Optional[int] = None, offset: Optional[int] = None
+    ) -> Callable[[], DataQueryOutcome]:
+        """在主线程读取阈值后生成后台查询任务。"""
+        settings = self._capture_thresholds()
+
+        def run() -> DataQueryOutcome:
+            rows = self._query_data(settings)
+            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+
+        return run
+
+    def _capture_thresholds(self) -> tuple[int, int, int, int, int]:
+        """采集滞销四个阶段阈值与严重滞销天数。"""
+        return (
+            self._custom_widget.first_stage_day_spin_box.value(),
+            self._custom_widget.first_state_value_spin_box.value(),
+            self._custom_widget.second_stage_day_spin_box.value(),
+            self._custom_widget.second_state_value_spin_box.value(),
+            self._custom_widget.third_stage_day_spin_box.value(),
+        )
+
+    def _query_data(
+        self, settings: tuple[int, int, int, int, int]
+    ) -> list[UnsalableDataclass]:
+        """按采集到的阈值执行数据库查询与滞销筛选。"""
         unsalable_data = self._database_plugin_controller.get_unsalable_data()
-        level_1_day = self._custom_widget.first_stage_day_spin_box.value()
-        level_1_value = self._custom_widget.first_state_value_spin_box.value()
-        level_2_day = self._custom_widget.second_stage_day_spin_box.value()
-        level_2_value = self._custom_widget.second_state_value_spin_box.value()
-        level_3_day = self._custom_widget.third_stage_day_spin_box.value()
+        level_1_day, level_1_value, level_2_day, level_2_value, level_3_day = settings
 
         # 这里是对数据进行筛选
         result: list[UnsalableDataclass] = []

@@ -239,9 +239,7 @@ class TestSettingPresenterCards:
         presenter, _ = setting_presenter
         view = presenter.get_view()
         calls: list[str] = []
-        fake_audio = SimpleNamespace(
-            reload_settings=lambda: calls.append("reload")
-        )
+        fake_audio = SimpleNamespace(reload_settings=lambda: calls.append("reload"))
         monkeypatch.setattr(
             sp.AudioService,
             "instance",
@@ -532,7 +530,32 @@ class TestSettingPresenterImportExport:
         view.export_database_card.clicked.emit()
         assert target.exists()
         assert rec.has_infobar("success", "导出成功", f"数据库已经导出到{target}")
+        # 默认关闭自动打开文件夹
+        assert opened_paths == []
+
+    def test_auto_open_export_folder_setting_and_export(
+        self,
+        setting_presenter,
+        tmp_path: Path,
+        inventory_factory,
+        opened_paths,
+    ):
+        presenter, rec = setting_presenter
+        view = presenter.get_view()
+        assert cfg.get(cfg.auto_open_export_folder) is False
+        view.auto_open_export_folder_card.setChecked(True)
+        assert cfg.get(cfg.auto_open_export_folder) is True
+
+        inventory_factory()
+        target = tmp_path / "export_auto" / "db.xlsx"
+        target.parent.mkdir()
+        FakeFileDialog.save_result = (str(target), "Excel Files (*.xlsx)")
+        view.export_database_card.clicked.emit()
+        assert rec.has_infobar("success", "导出成功", f"数据库已经导出到{target}")
         assert opened_paths == [str(target.parent)]
+
+        view.auto_open_export_folder_card.setChecked(False)
+        assert cfg.get(cfg.auto_open_export_folder) is False
 
     def test_import_database_cancel_confirm_and_success(
         self, setting_presenter, tmp_path: Path, inventory_factory, session

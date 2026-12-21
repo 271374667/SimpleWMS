@@ -1,4 +1,5 @@
-from datetime import datetime
+from collections.abc import Callable
+from datetime import date, datetime
 from typing import Optional
 
 from PySide6.QtCore import QDate
@@ -9,7 +10,7 @@ from qfluentwidgets.components import BodyLabel, CalendarPicker, PushButton
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
 )
-from src.common.plugins.plugin_base import DatabasePluginBase
+from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
 from src.config import cfg
 from src.core.theme import Theme
 from src.core.wms_dataclass import ReturnTimesDataclass
@@ -85,22 +86,42 @@ class ReturnTimesPlugin(DatabasePluginBase):
     def get_data(
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> list[ReturnTimesDataclass]:
-        data = self._database_plugin_controller.get_return_data()
-        # 根据时间进行筛选
+        start_date, end_date = self._capture_date_range()
+        return self._query_data(start_date, end_date)
+
+    def create_query_task(
+        self, limit: Optional[int] = None, offset: Optional[int] = None
+    ) -> Callable[[], DataQueryOutcome]:
+        """在主线程读取日期区间后生成后台查询任务。"""
+        start_date, end_date = self._capture_date_range()
+
+        def run() -> DataQueryOutcome:
+            rows = self._query_data(start_date, end_date)
+            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+
+        return run
+
+    def _capture_date_range(self) -> tuple[date | None, date | None]:
+        """在主线程采集起止日期，任意一端无效时返回空区间表示不过滤。"""
         start_time = self._custom_widget.start_calendar_picker.getDate()
         end_time = self._custom_widget.end_calendar_picker.getDate()
-
         if not start_time.isValid() or not end_time.isValid():
+            return None, None
+        return (
+            self._custom_widget.start_calendar_picker.date.toPython(),
+            self._custom_widget.end_calendar_picker.date.toPython(),
+        )
+
+    def _query_data(
+        self, start_date: date | None, end_date: date | None
+    ) -> list[ReturnTimesDataclass]:
+        """按采集到的日期区间执行数据库查询并过滤。"""
+        data = self._database_plugin_controller.get_return_data()
+        if start_date is None or end_date is None:
             return data
-
-        start_time = self._custom_widget.start_calendar_picker.date.toPython()
-        end_time = self._custom_widget.end_calendar_picker.date.toPython()
-
-        if start_time >= end_time:
-            start_time, end_time = end_time, start_time
-
-        data = [i for i in data if start_time <= i.入库时间.date() <= end_time]
-        return data
+        if start_date >= end_date:
+            start_date, end_date = end_date, start_date
+        return [i for i in data if start_date <= i.入库时间.date() <= end_date]
 
     def get_description(self) -> str:
         return (

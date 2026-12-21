@@ -87,6 +87,22 @@ class TestBasicSearchPlugin:
         # 初始化时已创建 custom_widget 与 controller
         assert plugin._database_plugin_controller is not None
 
+    def test_create_query_task_captures_widget_condition_on_main_thread(
+        self, qapp, inventory_factory
+    ):
+        inventory_factory(item_name="甲衣", brand="牌", price=10.0)
+        inventory_factory(item_name="乙衣", brand="牌", price=20.0)
+        plugin = BasicSearchPlugin()
+        widget = plugin.get_custom_widget()
+        plugin.custom_widget = widget
+        widget.get_name_le().setText("甲衣")
+        task = plugin.create_query_task(limit=10, offset=0)
+        # 任务创建后在主线程修改界面条件，不影响已采集的后台任务
+        widget.get_name_le().setText("乙衣")
+        outcome = task()
+        assert [row.商品名称 for row in outcome.rows] == ["甲衣"]
+        assert outcome.total_pages == 1
+
 
 class TestUnsalablePlugin:
     def test_widget_defaults_and_validation_rules(self, qapp):

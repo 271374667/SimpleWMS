@@ -9,6 +9,7 @@ import openpyxl
 import pytest
 
 from src.config import cfg
+from src.model.excel_export_error import ExcelExportError
 from src.presenter import storage_presenter as sp
 from src.presenter.storage_presenter import StoragePresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
@@ -213,7 +214,10 @@ class TestStoragePresenterTableActionsAndExport:
         from src.common.database.entity import model
 
         assert session.query(model.Inventory).count() == 2
-        assert rec.has_infobar("success", "导出成功！")
+        assert rec.has_infobar("success", "入库成功")
+        success_content = rec.last_kind("success")[1]
+        assert "数据库写入成功" in success_content
+        assert "Excel 导出成功" in success_content
         assert _table_rows(presenter) == []
         files = list(Path(cfg.get(cfg.storage_path)).glob("入库信息*.xlsx"))
         assert len(files) == 1
@@ -228,7 +232,8 @@ class TestStoragePresenterTableActionsAndExport:
             "批次创建时间",
         )
         assert rows[1][1] == "导出衣"
-        assert opened_paths
+        # 默认关闭“导出后自动打开文件夹”，不再自动弹出资源管理器
+        assert opened_paths == []
         assert rec.state_tooltips and rec.finish_tooltips
 
 
@@ -350,4 +355,43 @@ class TestStoragePresenterProductionEnhancements:
         assert rec.error_dialogs[-1][0] == "入库失败"
         assert "磁盘已满" in rec.error_dialogs[-1][1]
         assert len(_table_rows(presenter)) == 1
-        assert not rec.has_infobar("success", "导出成功！")
+        assert not rec.has_infobar("success", "入库成功")
+
+    def test_normal_export_opens_folder_only_when_enabled(
+        self, storage_presenter, opened_paths
+    ):
+        cfg.set(cfg.auto_open_export_folder, True)
+        presenter, rec = storage_presenter
+        view = presenter.get_view()
+        view.get_clothes_name_lineedit().setText("自动打开衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(10.0)
+        view.get_print_number_spinbox().setValue(1)
+        view.get_confirm_button().click()
+        rec.dialog_result = True
+        view.get_save_table_button().click()
+        assert rec.has_infobar("success", "入库成功")
+        assert opened_paths == [str(Path(cfg.get(cfg.storage_path)))]
+
+    def test_excel_failure_after_db_write_clears_table_and_warns(
+        self, storage_presenter, monkeypatch
+    ):
+        presenter, rec = storage_presenter
+        view = presenter.get_view()
+        view.get_clothes_name_lineedit().setText("已写入衣")
+        view.get_brand_lineedit().setText("牌")
+        view.get_price_doublespinbox().setValue(10.0)
+        view.get_confirm_button().click()
+
+        def fail_after_db_write(_data):
+            raise ExcelExportError(
+                "数据已经写入数据库，但生成入库 Excel 失败，请勿重复提交。"
+            )
+
+        monkeypatch.setattr(presenter.get_model(), "export_data", fail_after_db_write)
+        rec.dialog_result = True
+        view.get_save_table_button().click()
+        assert rec.error_dialogs[-1][0] == "数据库写入成功，Excel 导出失败"
+        assert "数据已经写入数据库，请勿重复提交" in rec.error_dialogs[-1][1]
+        assert _table_rows(presenter) == []
+        assert not rec.has_infobar("success", "入库成功")

@@ -1,4 +1,3 @@
-import os
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +9,7 @@ from src.common.database.controller.storage_controller import StorageController
 from src.common.database.utils import convert
 from src.config import cfg
 from src.core.dict_typing import StorageDict
+from src.model.excel_export_error import ExcelExportError
 
 
 class StorageModel:
@@ -44,8 +44,19 @@ class StorageModel:
         today = datetime.now()
         return f"{today.year}{today.month:02d}{number:03d}"
 
-    def export_data(self, data: list[StorageDict]) -> None:
-        """导出数据到Excel和数据库"""
+    def export_data(self, data: list[StorageDict]) -> Path:
+        """把入库数据写入数据库并导出 Excel。
+
+        Args:
+            data: 待入库的商品行列表。
+
+        Returns:
+            生成的入库 Excel 文件路径。
+
+        Raises:
+            ValueError: 数据行字段不符合 ``StorageDict``。
+            ExcelExportError: 数据库已写入，但后续 Excel 导出失败。
+        """
         required_keys = set(StorageDict.__annotations__.keys())
         for each in data:
             if set(each.keys()) != required_keys:
@@ -125,9 +136,8 @@ class StorageModel:
             df.write_excel(EXCEL_FILE)
             loguru.logger.debug(f"导出数据到Excel文件:{EXCEL_FILE}")
             loguru.logger.debug(f"本次导出了{len(dict_list)}条数据到Excel文件")
-            os.startfile(save_dir)
+            return EXCEL_FILE
         except Exception as error:
-            raise RuntimeError(
+            raise ExcelExportError(
                 f"数据已经写入数据库，但生成入库 Excel 失败，请勿重复提交。原因：{error}"
             ) from error
-

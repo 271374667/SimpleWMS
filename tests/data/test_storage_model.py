@@ -26,7 +26,7 @@ class TestStorageModel:
         existing_batch = batch_factory("202401001")
         inventory_factory(item_name="旧商品", batch=existing_batch)
         model = StorageModel()
-        model.export_data(
+        exported_path = model.export_data(
             [
                 {
                     "name": "新衣",
@@ -74,4 +74,5 @@ class TestStorageModel:
         assert float(rows[1][3]) == 12.5
         assert rows[2][0] == rows[2][0]  # EAN13 为字符串
         assert len(rows[2][0]) == 13
-        assert opened_paths == [str(storage_dir)]
+        assert exported_path == files[0]
+        assert opened_paths == []

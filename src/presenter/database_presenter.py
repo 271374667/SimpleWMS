@@ -7,10 +7,11 @@ from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
-from src.common.plugins.plugin_base import DatabasePluginBase
+from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
 from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.model.database_model import DatabaseModel
 from src.utils.audio_service import AudioService
+from src.utils.background_task_control import BackgroundTaskControl
 from src.utils.excel_handler import ExcelHandler
 from src.view.database_view import DatabaseView
 from src.core.theme import Theme
@@ -23,6 +24,8 @@ class DatabasePresenter:
         self._database_plugin_manager = DatabasePluginManager()
         self._excel_handler = ExcelHandler()
         self._run_in_thread: QThreadWithReturn | None = None
+        self._query_thread: QThreadWithReturn | None = None
+        self._query_generation: int = 0
         loguru.logger.debug(
             f"当前启用插件:{self._database_plugin_manager.get_all_plugins()}"
         )
@@ -36,6 +39,18 @@ class DatabasePresenter:
 
     def get_model(self):
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断数据库查询或导出后台任务是否仍在运行。"""
+        return BackgroundTaskControl.is_running(
+            self._query_thread
+        ) or BackgroundTaskControl.is_running(self._run_in_thread)
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止数据库页后台任务。"""
+        self._query_generation += 1
+        BackgroundTaskControl.stop(self._query_thread)
+        BackgroundTaskControl.stop(self._run_in_thread)
 
     def _init_plugins(self):
         # 初始化插件
@@ -74,6 +89,7 @@ class DatabasePresenter:
         self._init_table(current_plugin)
 
     def _plugin_changed(self) -> None:
+        self._invalidate_running_query()
         ui = self.get_view()
         combox_box = ui.get_plugin_select_comboBox()
         current_plugin = self._get_current_plugin(combox_box)
@@ -102,6 +118,13 @@ class DatabasePresenter:
         current_plugin.set_current_page(1)
         self.get_view().get_table().reset_current_page()
         self.get_view().get_table().set_total_pages(1)
+
+    def _invalidate_running_query(self) -> None:
+        """切换插件时让旧查询结果失效并停止未完成查询。"""
+        self._query_generation += 1
+        if BackgroundTaskControl.is_running(self._query_thread):
+            BackgroundTaskControl.stop(self._query_thread)
+            self.get_view().finish_state_tooltip()
 
     def _get_current_plugin(self, combox_box: ComboBox):
         """根据下拉框的值获取当前的插件"""
@@ -132,33 +155,67 @@ class DatabasePresenter:
         current_plugin.set_current_page(page)
         self._submit()
 
-    def _submit(self):
-        current_plugin = self._get_current_plugin(
-            self._view.get_plugin_select_comboBox()
-        )
+    def _submit(self) -> None:
+        """在后台线程执行当前插件的数据库查询。"""
+        self._start_query(refresh_notice=False)
+
+    def _reflesh(self) -> None:
+        """刷新当前插件数据并在查询完成后提示成功。"""
+        self._start_query(refresh_notice=True)
+
+    def _start_query(self, refresh_notice: bool) -> None:
+        """采集界面条件后启动后台查询并维护加载与失败状态。"""
+        view = self.get_view()
+        current_plugin = self._get_current_plugin(view.get_plugin_select_comboBox())
         if not current_plugin:
-            self.get_view().show_error_infobar(
+            view.show_error_infobar(
                 "插件初始化失败",
-                f"插件{self._view.get_plugin_select_comboBox().currentText()}初始化失败",
+                f"插件{view.get_plugin_select_comboBox().currentText()}初始化失败",
                 10,
             )
+            return
+        if self.has_running_background_tasks():
+            loguru.logger.info("已有数据库后台任务在运行，忽略本次查询请求")
             return
 
         limit = current_plugin.per_page_count
         offset = (current_plugin.current_page - 1) * limit
+        # 在主线程采集控件条件，只把纯数据库查询放进后台线程
+        query_task = current_plugin.create_query_task(limit=limit, offset=offset)
+        self._query_generation += 1
+        generation = self._query_generation
+        view.show_state_tooltip("正在查询数据...", "请稍候...")
 
-        data = current_plugin.get_data(limit=limit, offset=offset)
+        def run() -> DataQueryOutcome:
+            return query_task()
 
-        # 设置分页器分页
-        self.get_view().get_table().set_total_pages(current_plugin.total_pages)
-        self.get_view().get_table().set_data(data)
-        self.get_view().get_table().get_table().scrollToTop()
+        def finish(outcome: DataQueryOutcome) -> None:
+            if generation != self._query_generation:
+                return
+            view.finish_state_tooltip()
+            table = view.get_table()
+            table.set_total_pages(outcome.total_pages)
+            table.set_data(list(outcome.rows))
+            table.get_table().scrollToTop()
+            if refresh_notice:
+                view.show_success_infobar(
+                    "刷新成功", "所有的数据已经重新从数据库获取", 3000
+                )
 
-    def _reflesh(self) -> None:
-        self.get_view().show_success_infobar(
-            "刷新成功", "所有的数据已经重新从数据库获取", 3000
-        )
-        self._submit()
+        def failed(error: Exception) -> None:
+            if generation != self._query_generation:
+                return
+            loguru.logger.error(f"数据库查询失败:{error}")
+            view.finish_state_tooltip()
+            view.show_error_dialog(
+                "查询失败", f"数据库查询没有完成，请稍后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finish)
+        thread.add_failure_callback(failed)
+        self._query_thread = thread
+        thread.start()
 
     def _export_table(self) -> None:
         file_path, _ = QFileDialog.getSaveFileName(

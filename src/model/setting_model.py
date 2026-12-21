@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from typing import List
 
@@ -35,6 +34,10 @@ class SettingModel:
 
     def set_storage_path(self, path: str) -> None:
         self._cfg.set(cfg.storage_path, path)
+
+    def set_auto_open_export_folder(self, enabled: bool) -> None:
+        """设置导出成功后是否自动打开所在文件夹。"""
+        self._cfg.set(cfg.auto_open_export_folder, enabled)
 
     def set_log_rotation_days(self, days: int) -> None:
         self._cfg.set(cfg.log_rotation_days, days)
@@ -77,9 +80,6 @@ class SettingModel:
 
         df.write_excel(file_path)
         loguru.logger.debug(f"导出数据库到{file_path}完成")
-
-        # 打开保存的文件夹
-        os.startfile(file_path.parent)
 
     def import_database(self, file_path: Path, clear_existing: bool = False) -> None:
         """导入数据库。

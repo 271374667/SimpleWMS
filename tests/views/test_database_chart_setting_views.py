@@ -127,6 +127,7 @@ class TestSettingView:
             "backup_path_card",
             "storage_path_card",
             "retrieval_path_card",
+            "auto_open_export_folder_card",
             "email_account_card",
             "export_database_card",
             "import_database_card",
@@ -181,9 +182,7 @@ class TestSettingView:
         assert view.audio_device_combo.count() == 1
         assert view.audio_device_combo.currentData() == ""
         assert view.get_audio_output_device() == ""
-        view.set_audio_output_devices(
-            [("dev-1", "扬声器 (USB)"), ("dev-2", "耳机")]
-        )
+        view.set_audio_output_devices([("dev-1", "扬声器 (USB)"), ("dev-2", "耳机")])
         assert view.audio_device_combo.count() == 3
         assert view.audio_device_combo.currentData() == ""
         view.set_audio_output_device("dev-2")

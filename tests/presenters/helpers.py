@@ -147,3 +147,36 @@ class ImmediateQThreadWithReturn:
                 callback(*result)
             else:
                 callback(result)
+
+    def running(self) -> bool:
+        """同步替身在 start 返回后即视为已经结束。"""
+        return False
+
+    def wait(self, timeout_ms: int = -1, force_stop: bool = False) -> bool:
+        """同步替身已完成，等待总是立即成功。"""
+        return True
+
+    def cancel(self, force_stop: bool = False) -> bool:
+        """同步替身已完成，无任务可取消。"""
+        return False
+
+
+class FakeRunningThread:
+    """模拟仍在运行的后台线程，用于关闭拦截与线程收尾测试。"""
+
+    def __init__(self) -> None:
+        self.cancelled: bool = False
+        self.force_stop: bool = False
+        self.wait_calls: list[int] = []
+
+    def running(self) -> bool:
+        return True
+
+    def wait(self, timeout_ms: int = -1, force_stop: bool = False) -> bool:
+        self.wait_calls.append(timeout_ms)
+        return False
+
+    def cancel(self, force_stop: bool = False) -> bool:
+        self.cancelled = True
+        self.force_stop = force_stop
+        return True

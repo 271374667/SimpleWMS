@@ -1,13 +1,19 @@
+from pathlib import Path
+
 import loguru
 from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import WaveConverter
+from src.config import cfg
 from src.core.dict_typing import CustomBaseDict, RetrievalDict
+from src.model.excel_export_error import ExcelExportError
 from src.model.retrieval_model import RetrievalModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
+from src.utils.background_task_control import BackgroundTaskControl
+from src.utils.export_folder_opener import ExportFolderOpener
 from src.view.retrieval_view import RetrievalView
 
 
@@ -34,6 +40,14 @@ class RetrievalPresenter:
 
     def get_model(self) -> RetrievalModel:
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断出库导出后台任务是否仍在运行。"""
+        return BackgroundTaskControl.is_running(self.run_in_thread)
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止出库后台任务。"""
+        BackgroundTaskControl.stop(self.run_in_thread)
 
     def _table_summary(self, data: list[CustomBaseDict]) -> tuple[int, float]:
         """汇总表格中的数据件数与金额。"""
@@ -232,15 +246,19 @@ class RetrievalPresenter:
         if not self.get_view().show_mask_dialog(title=mask_title, content=mask_content):
             return
 
-        def start_func():
-            self.get_model().export_data(data)
+        def start_func() -> Path:
+            return self.get_model().export_data(data)
 
-        def finish_func():
+        def finish_func(export_path: Path | None) -> None:
             audio.play_effect(SoundEffect.SUCCESS)
             audio.speak(success_segments)
+            ExportFolderOpener.open_if_enabled(
+                export_path, bool(cfg.get(cfg.auto_open_export_folder))
+            )
+            location = f"：{export_path}" if export_path else "。"
             ui.show_success_infobar(
-                title="导出成功",
-                content="文件被成功导出,您可以在指定文件夹下查看对应文件",
+                title="出库成功",
+                content=f"数据库写入成功，Excel 导出成功{location}",
                 duration=-1,
             )
             ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
@@ -253,14 +271,17 @@ class RetrievalPresenter:
             loguru.logger.error(f"出库写入失败:{error}")
             message = str(error)
             self.get_view().finish_state_tooltip()
-            if "已经写入数据库" in message:
+            if isinstance(error, ExcelExportError) or "已经写入数据库" in message:
                 # 数据库事务已提交，仅 Excel 生成失败：清空表格避免误重复提交
                 audio.play_effect(SoundEffect.ERROR)
                 audio.speak(SpeechText.ERR_RETRIEVAL_EXPORT_FAIL)
                 ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
                 ui.get_table_widget().clearContents()
                 self._update_summary()
-                self.get_view().show_error_dialog("出库已写入但导出失败", message)
+                self.get_view().show_error_dialog(
+                    "数据库写入成功，Excel 导出失败",
+                    f"数据已经写入数据库，请勿重复提交。\n原因：{message}",
+                )
                 return
             audio.play_effect(SoundEffect.ERROR)
             audio.speak(SpeechText.ERR_RETRIEVAL_FAIL)

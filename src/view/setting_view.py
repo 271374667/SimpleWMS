@@ -163,6 +163,14 @@ class SettingView(MessageBaseView):
             self.storage_group,
         )
 
+        self.auto_open_export_folder_card = SwitchSettingCard(
+            Icon(FluentIcon.FOLDER),
+            "导出后自动打开文件夹",
+            "开启后入库、出库、退货与数据库导出成功时自动打开所在文件夹（默认关闭）",
+            cfg.auto_open_export_folder,
+            self.storage_group,
+        )
+
         self.email_account_card = PrimaryPushSettingCard(
             "邮箱设置",
             QIcon(":/icons/images/icons/email.svg"),
@@ -283,6 +291,9 @@ class SettingView(MessageBaseView):
         self.retrieval_path_card.setToolTip(
             "出库excel文件保存路径,默认为output/retrieval文件夹,不能与备份路径重叠"
         )
+        self.auto_open_export_folder_card.setToolTip(
+            "开启后导出成功会自动打开所在文件夹，关闭时只提示导出路径不弹出资源管理器"
+        )
         self.email_account_card.setToolTip(
             "您需要设置您邮箱的账号和密钥(注意这里密钥不等于密码)"
         )
@@ -351,6 +362,7 @@ class SettingView(MessageBaseView):
         self.storage_group.addSettingCard(self.backup_path_card)
         self.storage_group.addSettingCard(self.storage_path_card)
         self.storage_group.addSettingCard(self.retrieval_path_card)
+        self.storage_group.addSettingCard(self.auto_open_export_folder_card)
         self.storage_group.addSettingCard(self.export_database_card)
         self.storage_group.addSettingCard(self.progress_bar)
         self.storage_group.addSettingCard(self.import_database_card)
@@ -365,6 +377,7 @@ class SettingView(MessageBaseView):
             self.backup_path_card,
             self.storage_path_card,
             self.retrieval_path_card,
+            self.auto_open_export_folder_card,
             self.email_account_card,
             self.export_database_card,
             self.import_database_card,

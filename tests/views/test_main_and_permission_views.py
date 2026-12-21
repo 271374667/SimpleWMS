@@ -24,9 +24,13 @@ def _page(name: str) -> QWidget:
 class FakeEvent:
     def __init__(self):
         self.accepted = False
+        self.ignored = False
 
     def accept(self):
         self.accepted = True
+
+    def ignore(self):
+        self.ignored = True
 
 
 class TestMainView:
@@ -42,9 +46,7 @@ class TestMainView:
         database = _page("database")
         chart = _page("chart")
         setting = _page("setting")
-        view = MainView(
-            home, storage, retrieval, return_page, database, chart, setting
-        )
+        view = MainView(home, storage, retrieval, return_page, database, chart, setting)
         assert view.homeInterface is home
         assert view.storageInterface is storage
         assert view.retrievalInterface is retrieval
@@ -57,6 +59,38 @@ class TestMainView:
         event = FakeEvent()
         view.closeEvent(event)
         assert event.accepted and stops == [True]
+
+    def test_close_guard_can_block_or_allow_close(self, qapp, monkeypatch):
+        stops = []
+        monkeypatch.setattr(
+            main_view_module, "server", SimpleNamespace(stop=lambda: stops.append(True))
+        )
+        pages = [
+            _page(name)
+            for name in (
+                "home",
+                "storage",
+                "retrieval",
+                "return",
+                "database",
+                "chart",
+                "setting",
+            )
+        ]
+        view = MainView(*pages)
+        guard_calls = []
+        view.set_close_guard(lambda: guard_calls.append("called") or False)
+        blocked = FakeEvent()
+        view.closeEvent(blocked)
+        assert blocked.ignored and not blocked.accepted
+        assert stops == []
+        assert guard_calls == ["called"]
+
+        view.set_close_guard(lambda: True)
+        allowed = FakeEvent()
+        view.closeEvent(allowed)
+        assert allowed.accepted and not allowed.ignored
+        assert stops == [True]
 
 
 class TestViewerView:
@@ -76,6 +110,20 @@ class TestViewerView:
         view.closeEvent(event)
         assert event.accepted and stops == [True]
 
+    def test_close_guard_blocks_close(self, qapp, monkeypatch):
+        stops = []
+        monkeypatch.setattr(
+            viewer_view_module,
+            "server",
+            SimpleNamespace(stop=lambda: stops.append(True)),
+        )
+        view = ViewerView(_page("home"), _page("database"), _page("chart"))
+        view.set_close_guard(lambda: False)
+        event = FakeEvent()
+        view.closeEvent(event)
+        assert event.ignored and not event.accepted
+        assert stops == []
+
 
 class TestModifyView:
     def test_navigation_and_close(self, qapp, monkeypatch):
@@ -93,3 +141,17 @@ class TestModifyView:
         event = FakeEvent()
         view.closeEvent(event)
         assert event.accepted and stops == [True]
+
+    def test_close_guard_blocks_close(self, qapp, monkeypatch):
+        stops = []
+        monkeypatch.setattr(
+            modify_view_module,
+            "server",
+            SimpleNamespace(stop=lambda: stops.append(True)),
+        )
+        view = ModifyView(_page("storage"), _page("retrieval"), _page("return"))
+        view.set_close_guard(lambda: False)
+        event = FakeEvent()
+        view.closeEvent(event)
+        assert event.ignored and not event.accepted
+        assert stops == []

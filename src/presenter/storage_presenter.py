@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 import loguru
 from PySide6.QtCore import Qt
@@ -10,10 +11,14 @@ from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import BatchConverter
 from src.common.database.utils.serial_number import BatchSerialNumberLimitError
+from src.config import cfg
 from src.core.dict_typing import CustomBaseDict, StorageDict
+from src.model.excel_export_error import ExcelExportError
 from src.model.storage_model import StorageModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
+from src.utils.background_task_control import BackgroundTaskControl
+from src.utils.export_folder_opener import ExportFolderOpener
 from src.view.storage_view import StorageView
 
 
@@ -47,6 +52,14 @@ class StoragePresenter:
 
     def get_model(self) -> StorageModel:
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断入库导出后台任务是否仍在运行。"""
+        return BackgroundTaskControl.is_running(self._run_in_thread)
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止入库后台任务。"""
+        BackgroundTaskControl.stop(self._run_in_thread)
 
     def _play_failure(self, text: str) -> None:
         """播放通用失败音效与失败短词。"""
@@ -448,17 +461,21 @@ class StoragePresenter:
         if not self.get_view().show_mask_dialog(title=mask_title, content=mask_content):
             return
 
-        def run_func():
-            self.get_model().export_data(data)
+        def run_func() -> Path:
+            return self.get_model().export_data(data)
 
-        def finish_func():
+        def finish_func(export_path: Path | None) -> None:
             audio.play_effect(SoundEffect.SUCCESS)
             audio.speak(success_segments)
             self.get_view().finish_state_tooltip()
             loguru.logger.debug("状态提示框已经关闭")
+            ExportFolderOpener.open_if_enabled(
+                export_path, bool(cfg.get(cfg.auto_open_export_folder))
+            )
+            location = f"：{export_path}" if export_path else "。"
             self.get_view().show_success_infobar(
-                title="导出成功！",
-                content="数据已经成功导出到Excel和数据库中!",
+                title="入库成功",
+                content=f"数据库写入成功，Excel 导出成功{location}",
                 duration=-1,
             )
             self._clear_table()
@@ -469,13 +486,16 @@ class StoragePresenter:
             loguru.logger.error(f"普通入库写入失败:{error}")
             message = str(error)
             self.get_view().finish_state_tooltip()
-            if "已经写入数据库" in message:
+            if isinstance(error, ExcelExportError) or "已经写入数据库" in message:
                 # 数据库事务已提交，仅 Excel 生成失败：清空表格避免误重复提交
                 audio.play_effect(SoundEffect.ERROR)
                 audio.speak(SpeechText.ERR_STORAGE_EXPORT_FAIL)
                 self._clear_table()
                 self._load_product_history()
-                self.get_view().show_error_dialog("入库已写入但导出失败", message)
+                self.get_view().show_error_dialog(
+                    "数据库写入成功，Excel 导出失败",
+                    f"数据已经写入数据库，请勿重复提交。\n原因：{message}",
+                )
                 return
             audio.play_effect(SoundEffect.ERROR)
             audio.speak(SpeechText.ERR_STORAGE_FAIL)

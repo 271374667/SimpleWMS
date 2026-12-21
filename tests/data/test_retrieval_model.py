@@ -85,7 +85,7 @@ class TestRetrievalModel:
             },
         ]
         model = RetrievalModel()
-        model.export_data(data)  # type: ignore[arg-type]
+        exported_path = model.export_data(data)  # type: ignore[arg-type]
         session.refresh(inv)
         session.refresh(inv2)
         assert inv.is_sold == 1
@@ -111,4 +111,5 @@ class TestRetrievalModel:
         assert isinstance(rows[1][2], (int, float)) and rows[1][2] == 10.0
         assert isinstance(rows[1][4], datetime)
         assert rows[1][4] == datetime(2024, 1, 1, 12, 0, 0)
-        assert opened_paths == [str(retrieval_dir)]
+        assert exported_path == files[0]
+        assert opened_paths == []

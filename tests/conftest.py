@@ -40,6 +40,7 @@ _CONFIG_ITEM_NAMES = (
     "backup_retention_count",
     "storage_path",
     "retrieval_path",
+    "auto_open_export_folder",
     "sound_enabled",
     "voice_enabled",
     "sound_volume",
@@ -72,6 +73,7 @@ def isolated_runtime(
     original_file = getattr(cfg, "file", None)
     cfg.set(cfg.backup_auto_enabled, True)
     cfg.set(cfg.backup_retention_count, 30)
+    cfg.set(cfg.auto_open_export_folder, False)
 
     output_dir = tmp_path / "output"
     storage_dir = output_dir / "storage"

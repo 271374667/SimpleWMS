@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 from typing import cast
 
 import loguru
@@ -6,10 +7,14 @@ from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
+from src.config import cfg
 from src.core.dict_typing import ReStorageDict
+from src.model.excel_export_error import ExcelExportError
 from src.model.return_model import ReturnModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
+from src.utils.background_task_control import BackgroundTaskControl
+from src.utils.export_folder_opener import ExportFolderOpener
 from src.view.return_view import ReturnView
 
 
@@ -46,6 +51,14 @@ class ReturnPresenter:
     def get_model(self) -> ReturnModel:
         """获取退货业务模型。"""
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断退货提交后台任务是否仍在运行。"""
+        return BackgroundTaskControl.is_running(self._run_in_thread)
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止退货后台任务。"""
+        BackgroundTaskControl.stop(self._run_in_thread)
 
     def _play_scan_error(self, text: str) -> None:
         """播放逐件退货扫码失败音效与失败短词。
@@ -146,9 +159,7 @@ class ReturnPresenter:
 
         if not current_text.isdigit():
             self._play_scan_error(SpeechText.ERR_BARCODE)
-            ui.show_warning_infobar(
-                title="输入类型错误", content="输入必须为数字"
-            )
+            ui.show_warning_infobar(title="输入类型错误", content="输入必须为数字")
             self._append_output_textedit(current_text, "失败")
             return
 
@@ -253,17 +264,21 @@ class ReturnPresenter:
         if not self.get_view().show_mask_dialog(title=mask_title, content=mask_content):
             return
 
-        def run_func() -> None:
-            self.get_model().export_return_data(data)
+        def run_func() -> Path:
+            return self.get_model().export_return_data(data)
 
-        def finish_func() -> None:
+        def finish_func(export_path: Path | None) -> None:
             audio.play_effect(SoundEffect.SUCCESS)
             audio.speak(success_segments)
             self.get_view().finish_state_tooltip()
             loguru.logger.debug("状态提示框已经关闭")
+            ExportFolderOpener.open_if_enabled(
+                export_path, bool(cfg.get(cfg.auto_open_export_folder))
+            )
+            location = f"：{export_path}" if export_path else "。"
             self.get_view().show_success_infobar(
-                title="修改成功！",
-                content=f"{len(data)}条数据已经成功同步至数据库中!",
+                title="退货成功",
+                content=f"数据库写入成功，Excel 导出成功{location}",
                 duration=-1,
             )
             self._clear_table()
@@ -273,11 +288,14 @@ class ReturnPresenter:
             loguru.logger.error(f"退货数据写入失败:{error}")
             message = str(error)
             self.get_view().finish_state_tooltip()
-            if "已经写入数据库" in message:
+            if isinstance(error, ExcelExportError) or "已经写入数据库" in message:
                 audio.play_effect(SoundEffect.ERROR)
                 audio.speak(SpeechText.ERR_RETURN_EXPORT_FAIL)
                 self._clear_table()
-                self.get_view().show_error_dialog("退货已写入但导出失败", message)
+                self.get_view().show_error_dialog(
+                    "数据库写入成功，Excel 导出失败",
+                    f"数据已经写入数据库，请勿重复提交。\n原因：{message}",
+                )
                 return
             audio.play_effect(SoundEffect.ERROR)
             audio.speak(SpeechText.ERR_RETURN_FAIL)

@@ -30,6 +30,7 @@ def main():
         splash_view.show_message("正在加载程序...")
 
         _main_presenter = MainPresenter(permission)
+        app.aboutToQuit.connect(_main_presenter.shutdown)
         main_window = _main_presenter.get_view()
         main_window.show()
 

@@ -67,7 +67,7 @@ class TestReturnModel:
             "wave_serial_number": "20240101001",
             "ean13": ean13_of(inv.id),
         }
-        ReturnModel().export_return_data([row])  # type: ignore[list-item]
+        exported_path = ReturnModel().export_return_data([row])  # type: ignore[list-item]
         session.refresh(inv)
         assert inv.is_sold == 0
         assert inv.return_times == 2
@@ -93,7 +93,8 @@ class TestReturnModel:
         assert isinstance(rows[1][3], datetime)
         assert rows[1][3] == datetime(2024, 1, 1, 12, 0, 0)
         assert rows[1][4] == 1
-        assert opened_paths == [str(storage_dir)]
+        assert exported_path == files[0]
+        assert opened_paths == []
 
     def test_helper_delegates(self, inventory_factory, ean13_of):
         inv = inventory_factory(is_sold=1)

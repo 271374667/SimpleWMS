@@ -12,9 +12,13 @@ import pytest
 
 from src.common.database.entity import model
 from src.common.database.service.set_model_service import SetModelService
+from src.presenter import home_presenter as hp_module
 from src.presenter.home_presenter import HomePresenter
 from src.view.home_view import HomeView
-from tests.presenters.helpers import MessageRecorder
+from tests.presenters.helpers import (
+    ImmediateQThreadWithReturn,
+    MessageRecorder,
+)
 
 FIXED_DATE = date(2026, 12, 15)
 FIXED_NOW = datetime(2026, 12, 15, 10, 0, 0)
@@ -48,7 +52,8 @@ def frozen_home_time(monkeypatch):
 
 
 @pytest.fixture
-def home_env(qapp, frozen_home_time):
+def home_env(qapp, frozen_home_time, monkeypatch):
+    monkeypatch.setattr(hp_module, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = HomePresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())

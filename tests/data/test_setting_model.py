@@ -19,6 +19,7 @@ class TestSettingModel:
         model.set_backup_retention_count(15)
         model.set_retrieval_path(str(tmp_path / "retrieval"))
         model.set_storage_path(str(tmp_path / "storage"))
+        model.set_auto_open_export_folder(True)
         model.set_log_rotation_days(5)
         model.set_log_retention_days(20)
         model.set_email_account("a@qq.com")
@@ -32,6 +33,7 @@ class TestSettingModel:
         assert cfg.get(cfg.backup_retention_count) == 15
         assert Path(cfg.get(cfg.retrieval_path)) == tmp_path / "retrieval"
         assert Path(cfg.get(cfg.storage_path)) == tmp_path / "storage"
+        assert cfg.get(cfg.auto_open_export_folder) is True
         assert cfg.get(cfg.log_rotation_days) == 5
         assert cfg.get(cfg.log_retention_days) == 20
         assert cfg.get(cfg.email_account) == "a@qq.com"
@@ -45,7 +47,7 @@ class TestSettingModel:
         model = SettingModel()
         assert model.get_progress_signal() is not None
 
-    def test_export_database_file_and_startfile(
+    def test_export_database_file_without_auto_open(
         self, inventory_factory, wave_factory, tmp_path: Path, opened_paths
     ):
         wave = wave_factory("20240101001")
@@ -54,7 +56,8 @@ class TestSettingModel:
         target.parent.mkdir()
         SettingModel().export_database(target)
         assert target.exists()
-        assert opened_paths == [str(target.parent)]
+        # 模型层不再自动弹出资源管理器，是否打开目录由设置项与 Presenter 控制
+        assert opened_paths == []
         headers = [
             cell.value
             for cell in next(openpyxl.load_workbook(target).active.iter_rows(max_row=1))

@@ -55,6 +55,7 @@ class Config(QConfig):
     retrieval_path = ConfigItem(
         "Storage", "出库文件保存路径", str(RETRIEVE_DIR), FolderValidator()
     )
+    auto_open_export_folder = ConfigItem("Storage", "导出后自动打开文件夹", False, None)
 
     # 声音
     sound_enabled = ConfigItem("Audio", "按键音效", True, None)

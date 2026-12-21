@@ -1,7 +1,12 @@
+from dataclasses import dataclass
+
+import loguru
 from PySide6.QtWidgets import QWidget
+from qthreadwithreturn import QThreadWithReturn
 
 from src.core.dict_typing import (
     BatchCardDict,
+    BrandRetrievalChartDict,
     ItemQuantityCardDict,
     MoneyCardDict,
     StorageCardDict,
@@ -14,8 +19,31 @@ from src.common.plugins.chart_plugins.chart.monthly_brand_retrieval_chart import
 from src.config import cfg
 from src.model.home_model import HomeModel
 from src.table_handler import TableHandler
+from src.utils.background_task_control import BackgroundTaskControl
 from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
 from src.view.home_view import HomeView
+
+
+@dataclass(frozen=True)
+class _HomeOverviewData:
+    """主页后台查询返回的概览数据快照。"""
+
+    total_inbound: int
+    current_inventory: int
+    monthly_inbound: int
+    monthly_outbound: int
+    current_batch_name: str
+    current_wave_name: str
+    current_item_quantity: int
+    current_money: float | int
+    all_batch_number: int
+    all_wave_number: int
+    all_item_quantity: int
+    all_money: float | int
+    all_storage: int
+    all_retrieval: int
+    brand_chart_data: list[BrandRetrievalChartDict]
+    display_count: int
 
 
 class HomePresenter:
@@ -23,6 +51,11 @@ class HomePresenter:
         self._view = HomeView()
         self._model = HomeModel()
         self._active_flyouts: list[CardFlyoutTableView] = []
+        self._query_thread: QThreadWithReturn | None = None
+        self._query_generation: int = 0
+        self._is_query_running: bool = False
+        self._pending_refresh: bool = False
+        self._pending_notify: bool = False
         self._flush_all_label()
         self._connect_signal()
 
@@ -31,6 +64,20 @@ class HomePresenter:
 
     def get_model(self) -> HomeModel:
         return self._model
+
+    def has_running_background_tasks(self) -> bool:
+        """判断主页概览后台查询是否仍在运行。"""
+        return self._is_query_running or BackgroundTaskControl.is_running(
+            self._query_thread
+        )
+
+    def shutdown_background_tasks(self) -> None:
+        """关闭窗口或退出时有序停止主页后台查询。"""
+        self._is_query_running = False
+        self._pending_refresh = False
+        self._pending_notify = False
+        self._query_generation += 1
+        BackgroundTaskControl.stop(self._query_thread)
 
     def _make_flyout(self, parent_widget: QWidget) -> CardFlyoutTableView:
         """创建 flyout 并追踪引用，关闭时自动从列表中移除。"""
@@ -231,49 +278,117 @@ class HomePresenter:
         handler.set_data(self.get_model().get_all_retrieval_card_data())
         flyout.show_flyout()
 
-    def _flush_all_label(self) -> None:
-        ui = self.get_view()
-        total_storage = self.get_model().get_all_storage()
-        current_inventory = self.get_model().get_current_inventory_count()
-        current_storage = self.get_model().get_current_storage()
-        current_retrieval = self.get_model().get_current_retrieval()
-        ui.set_overview_values(
-            total_inbound=total_storage,
-            current_inventory=current_inventory,
-            monthly_inbound=current_storage,
-            monthly_outbound=current_retrieval,
+    def _collect_overview_data(self, display_count: int) -> _HomeOverviewData:
+        """在后台线程收集主页概览的全部查询结果。"""
+        model = self.get_model()
+        return _HomeOverviewData(
+            total_inbound=model.get_all_storage(),
+            current_inventory=model.get_current_inventory_count(),
+            monthly_inbound=model.get_current_storage(),
+            monthly_outbound=model.get_current_retrieval(),
+            current_batch_name=model.get_current_batch_name(),
+            current_wave_name=model.get_current_wave_name(),
+            current_item_quantity=model.get_current_item_quantity(),
+            current_money=model.get_current_money(),
+            all_batch_number=model.get_all_batch_number(),
+            all_wave_number=model.get_all_wave_number(),
+            all_item_quantity=model.get_all_item_quantity(),
+            all_money=model.get_all_money(),
+            all_storage=model.get_all_storage(),
+            all_retrieval=model.get_all_retrieval(),
+            brand_chart_data=model.get_current_retrieval_brand_chart_data(
+                display_count
+            ),
+            display_count=display_count,
         )
-        ui.get_current_batch_label().setText(self.get_model().get_current_batch_name())
-        ui.get_current_wave_label().setText(self.get_model().get_current_wave_name())
-        ui.get_current_item_quantity_label().setText(
-            str(self.get_model().get_current_item_quantity())
-        )
-        ui.get_current_money_label().setText(str(self.get_model().get_current_money()))
-        ui.get_current_storage_label().setText(str(current_storage))
-        ui.get_current_retrieval_label().setText(str(current_retrieval))
-        ui.get_all_batch_label().setText(str(self.get_model().get_all_batch_number()))
-        ui.get_all_wave_label().setText(str(self.get_model().get_all_wave_number()))
-        ui.get_all_item_quantity_label().setText(
-            str(self.get_model().get_all_item_quantity())
-        )
-        ui.get_all_money_label().setText(str(self.get_model().get_all_money()))
-        ui.get_all_storage_label().setText(str(total_storage))
-        ui.get_all_retrieval_label().setText(str(self.get_model().get_all_retrieval()))
-        self._render_brand_retrieval_chart()
 
-    def _render_brand_retrieval_chart(self) -> None:
-        display_count: int = cfg.get(cfg.home_retrieval_brand_count)
-        chart_data = self.get_model().get_current_retrieval_brand_chart_data(
-            display_count
+    def _flush_all_label(self, notify_success: bool = False) -> None:
+        """在后台线程刷新主页概览标签与品牌排行图表。"""
+        if self._is_query_running:
+            self._pending_refresh = True
+            self._pending_notify = self._pending_notify or notify_success
+            return
+        self._start_overview_query(notify_success)
+
+    def _start_overview_query(self, notify_success: bool) -> None:
+        """启动一次主页概览后台查询并在主线程回填结果。"""
+        display_count: int = int(cfg.get(cfg.home_retrieval_brand_count))
+        self._query_generation += 1
+        generation = self._query_generation
+        self._is_query_running = True
+        view = self.get_view()
+        view.show_state_tooltip("正在查询主页数据...", "请稍候...")
+
+        def run() -> _HomeOverviewData:
+            return self._collect_overview_data(display_count)
+
+        def finish(data: _HomeOverviewData) -> None:
+            if generation != self._query_generation:
+                return
+            self._is_query_running = False
+            view.finish_state_tooltip()
+            self._apply_overview_data(data)
+            if notify_success:
+                view.show_success_infobar(
+                    "刷新成功", "所有的数据都已经刷新成功了哦~", 5000
+                )
+            if self._pending_refresh:
+                pending_notify = self._pending_notify
+                self._pending_refresh = False
+                self._pending_notify = False
+                self._start_overview_query(pending_notify)
+
+        def failed(error: Exception) -> None:
+            if generation != self._query_generation:
+                return
+            self._is_query_running = False
+            self._pending_refresh = False
+            self._pending_notify = False
+            loguru.logger.error(f"主页数据查询失败:{error}")
+            view.finish_state_tooltip()
+            view.show_error_dialog(
+                "主页数据加载失败", f"无法刷新主页数据，请稍后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finish)
+        thread.add_failure_callback(failed)
+        self._query_thread = thread
+        thread.start()
+
+    def _apply_overview_data(self, data: _HomeOverviewData) -> None:
+        """把后台查询结果写入主页界面控件。"""
+        ui = self.get_view()
+        ui.set_overview_values(
+            total_inbound=data.total_inbound,
+            current_inventory=data.current_inventory,
+            monthly_inbound=data.monthly_inbound,
+            monthly_outbound=data.monthly_outbound,
         )
+        ui.get_current_batch_label().setText(data.current_batch_name)
+        ui.get_current_wave_label().setText(data.current_wave_name)
+        ui.get_current_item_quantity_label().setText(str(data.current_item_quantity))
+        ui.get_current_money_label().setText(str(data.current_money))
+        ui.get_current_storage_label().setText(str(data.monthly_inbound))
+        ui.get_current_retrieval_label().setText(str(data.monthly_outbound))
+        ui.get_all_batch_label().setText(str(data.all_batch_number))
+        ui.get_all_wave_label().setText(str(data.all_wave_number))
+        ui.get_all_item_quantity_label().setText(str(data.all_item_quantity))
+        ui.get_all_money_label().setText(str(data.all_money))
+        ui.get_all_storage_label().setText(str(data.all_storage))
+        ui.get_all_retrieval_label().setText(str(data.all_retrieval))
+        self._render_brand_retrieval_chart(data.brand_chart_data, data.display_count)
+
+    def _render_brand_retrieval_chart(
+        self,
+        chart_data: list[BrandRetrievalChartDict],
+        display_count: int,
+    ) -> None:
         chart = MonthlyBrandRetrievalChart(chart_data)
         self.get_view().set_brand_retrieval_chart(chart.render_html(), display_count)
 
     def _flush_button_clicked(self) -> None:
-        self._flush_all_label()
-        self.get_view().show_success_infobar(
-            "刷新成功", "所有的数据都已经刷新成功了哦~", 5000
-        )
+        self._flush_all_label(notify_success=True)
 
     def _connect_signal(self) -> None:
         ui = self.get_view()

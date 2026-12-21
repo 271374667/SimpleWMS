@@ -1,4 +1,3 @@
-import os
 from datetime import datetime
 from pathlib import Path
 
@@ -9,6 +8,7 @@ from src.common.database.controller.storage_controller import StorageController
 from src.common.database.utils import convert
 from src.config import cfg
 from src.core.dict_typing import ReStorageDict
+from src.model.excel_export_error import ExcelExportError
 
 
 class ReturnModel:
@@ -39,15 +39,18 @@ class ReturnModel:
         }
         return row
 
-    def export_return_data(self, data: list[ReStorageDict]) -> None:
+    def export_return_data(self, data: list[ReStorageDict]) -> Path:
         """将退货数据写回数据库并把对应商品导出为 Excel 文件。
 
         Args:
             data: 待退货商品行列表，字段必须与 ``ReStorageDict`` 完全一致。
 
+        Returns:
+            生成的退货 Excel 文件路径。
+
         Raises:
             ValueError: 数据行字段与 ``ReStorageDict`` 不一致。
-            RuntimeError: 数据库已写入但生成退货 Excel 失败。
+            ExcelExportError: 数据库已写入但生成退货 Excel 失败。
         """
         required_keys = set(ReStorageDict.__annotations__.keys())
         for each in data:
@@ -87,9 +90,9 @@ class ReturnModel:
             df.write_excel(excel_file)
             loguru.logger.debug(f"导出退货数据到Excel文件:{excel_file}")
             loguru.logger.debug(f"本次导出了{len(data)}条数据到Excel文件")
-            os.startfile(save_dir)
+            return excel_file
         except Exception as error:
-            raise RuntimeError(
+            raise ExcelExportError(
                 f"退货数据已经写入数据库，但生成退货 Excel 失败，请勿重复提交。原因：{error}"
             ) from error
 

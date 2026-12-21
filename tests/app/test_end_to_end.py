@@ -55,7 +55,7 @@ class TestEndToEnd:
         view.get_confirm_button().click()
         storage_rec.dialog_result = True
         view.get_save_table_button().click()
-        assert storage_rec.has_infobar("success", "导出成功！")
+        assert storage_rec.has_infobar("success", "入库成功")
         inventories = session.query(model.Inventory).order_by(model.Inventory.id).all()
         assert len(inventories) == 2
         ean1 = EAN13Converter.convert_id_to_ean13(inventories[0].id)
@@ -72,7 +72,7 @@ class TestEndToEnd:
         assert len(retrieval._table_handler.get_data()) == 2
         retrieval_rec.dialog_result = True
         rview.get_output_table_button().click()
-        assert retrieval_rec.has_infobar("success", "导出成功")
+        assert retrieval_rec.has_infobar("success", "出库成功")
         session.expire_all()
         inventories = session.query(model.Inventory).order_by(model.Inventory.id).all()
         assert all(i.is_sold == 1 and i.wave_id is not None for i in inventories)
@@ -87,7 +87,7 @@ class TestEndToEnd:
         sview.get_input_lineedit().returnPressed.emit()
         assert len(return_presenter._table_handler.get_data()) == 1
         sview.get_submit_table_button().click()
-        assert return_rec.has_infobar("success", "修改成功！")
+        assert return_rec.has_infobar("success", "退货成功")
         session.expire_all()
         inv1 = session.get(model.Inventory, inventories[0].id)
         inv2 = session.get(model.Inventory, inventories[1].id)

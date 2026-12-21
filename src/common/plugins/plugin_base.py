@@ -1,3 +1,5 @@
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Optional
 
 import loguru
@@ -6,6 +8,19 @@ from typing_extensions import Self
 
 from src.config import cfg
 from src.core.wms_dataclass import DataclassBase
+
+
+@dataclass(frozen=True)
+class DataQueryOutcome:
+    """数据库插件后台查询结果。
+
+    Attributes:
+        rows: 当前页的查询结果行。
+        total_pages: 查询结果总页数。
+    """
+
+    rows: Sequence[DataclassBase]
+    total_pages: int
 
 
 class PluginBase:
@@ -52,6 +67,25 @@ class DatabasePluginBase(PluginBase):
     ) -> list[DataclassBase]:
         """从数据库中获取数据,以供表格显示"""
         raise NotImplementedError("需要实现这个方法")
+
+    def create_query_task(
+        self, limit: Optional[int] = None, offset: Optional[int] = None
+    ) -> Callable[[], DataQueryOutcome]:
+        """在主线程采集查询条件，返回可在后台线程执行的查询任务。
+
+        Args:
+            limit: 限制返回的数据条数。
+            offset: 查询偏移量。
+
+        Returns:
+            无参查询函数，在后台线程中调用并返回 ``DataQueryOutcome``。
+        """
+
+        def run() -> DataQueryOutcome:
+            rows = self.get_data(limit=limit, offset=offset)
+            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+
+        return run
 
     def get_custom_widget(self) -> QWidget:
         """这里返回自定义的widget,之后会被添加到表格上面的组件中"""

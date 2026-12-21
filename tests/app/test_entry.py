@@ -62,6 +62,7 @@ class FakeWindow:
 
 class FakeMainPresenter:
     instances = []
+    shutdown_calls = 0
 
     def __init__(self, permission):
         self.permission = permission
@@ -70,6 +71,9 @@ class FakeMainPresenter:
 
     def get_view(self):
         return self.window
+
+    def shutdown(self):
+        FakeMainPresenter.shutdown_calls += 1
 
 
 class FakeSplashView:
@@ -149,6 +153,7 @@ def _patch_common(monkeypatch):
     FakeSplashWindow.calls = []
     FakeApp.instances = []
     FakeMainPresenter.instances = []
+    FakeMainPresenter.shutdown_calls = 0
     FakeSplashView.instances = []
     FakeLoginPresenter.instances = []
     FakeSingleInstance.acquire_result = True
@@ -186,6 +191,9 @@ class TestEntry:
         assert any(isinstance(c, tuple) and c[0] == "finish" for c in splash.calls)
         assert "deleteLater" in splash.calls
         assert FakeApp.instances[0].exec_count == 1
+        # 退出事件会触发主 Presenter 的有序收尾
+        FakeApp.instances[0].aboutToQuit.emit()
+        assert FakeMainPresenter.shutdown_calls == 1
 
     def test_main_with_account_shows_login_and_callback_starts_app(
         self, monkeypatch, tmp_path

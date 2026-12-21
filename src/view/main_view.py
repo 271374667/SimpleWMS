@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentIcon as FIF
@@ -29,6 +31,7 @@ class MainView(FluentWindow):
         setting_view: setting_view.SettingView,
     ):
         super().__init__()
+        self._close_guard: Callable[[], bool] | None = None
 
         # create sub interface
         self.homeInterface = home_view
@@ -86,7 +89,19 @@ class MainView(FluentWindow):
         self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
         self.setStyleSheet(Theme.background_style())
 
-    def closeEvent(self, event):
+    def set_close_guard(self, guard: Callable[[], bool]) -> None:
+        """设置关闭前守卫，返回 False 时拦截本次关闭请求。
+
+        Args:
+            guard: 无参回调，返回 True 表示允许关闭，False 表示取消关闭。
+        """
+        self._close_guard = guard
+
+    def closeEvent(self, event) -> None:
+        """关闭前先询问守卫，确认退出后停止图表服务。"""
+        if self._close_guard is not None and not self._close_guard():
+            event.ignore()
+            return
         server.stop()
         event.accept()
 

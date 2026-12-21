@@ -9,6 +9,7 @@ import openpyxl
 import pytest
 
 from src.config import cfg
+from src.model.excel_export_error import ExcelExportError
 from src.presenter import retrieval_presenter as rp
 from src.presenter.retrieval_presenter import RetrievalPresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
@@ -234,14 +235,17 @@ class TestRetrievalPresenterTableAndExport:
         session.refresh(inv2)
         assert inv1.is_sold == 1 and inv1.wave is not None
         assert inv2.is_sold == 1 and inv2.wave is not None
-        assert rec.has_infobar("success", "导出成功")
+        assert rec.has_infobar("success", "出库成功")
+        success_content = rec.last_kind("success")[1]
+        assert "数据库写入成功" in success_content
+        assert "Excel 导出成功" in success_content
         files = list(Path(cfg.get(cfg.retrieval_path)).glob("出库信息*.xlsx"))
         assert len(files) == 1
         rows = list(openpyxl.load_workbook(files[0]).active.iter_rows(values_only=True))
         assert rows[0] == ("名称", "品牌", "价格", "波次名称", "入库时间", "EAN13")
         assert rows[1][0] == "衣"
         assert rows[2][0] == "裤"
-        assert opened_paths
+        assert opened_paths == []
         assert rec.state_tooltips and rec.finish_tooltips
         # clearContents：行数保留，内容为空
         assert view.get_table_widget().rowCount() == 20
@@ -268,4 +272,40 @@ def test_retrieval_export_failure_shows_error_dialog_and_keeps_table(
     assert rec.error_dialogs[-1][0] == "出库失败"
     assert "事务失败" in rec.error_dialogs[-1][1]
     assert len(_table_rows(presenter)) == 1
-    assert not rec.has_infobar("success", "导出成功")
+    assert not rec.has_infobar("success", "出库成功")
+
+
+def test_retrieval_export_opens_folder_when_enabled(
+    retrieval_presenter, inventory_factory, ean13_of, opened_paths
+):
+    cfg.set(cfg.auto_open_export_folder, True)
+    presenter, rec = retrieval_presenter
+    view = presenter.get_view()
+    inv = inventory_factory(item_name="自动打开衣", brand="牌", price=10.0, is_sold=0)
+    _scan(presenter, ean13_of(inv.id))
+    rec.dialog_result = True
+    view.get_output_table_button().click()
+    assert rec.has_infobar("success", "出库成功")
+    assert opened_paths == [str(Path(cfg.get(cfg.retrieval_path)))]
+
+
+def test_retrieval_excel_failure_after_db_write_clears_table(
+    retrieval_presenter, inventory_factory, ean13_of, monkeypatch
+):
+    presenter, rec = retrieval_presenter
+    view = presenter.get_view()
+    inv = inventory_factory(item_name="已出库衣", brand="牌", price=10.0, is_sold=0)
+    _scan(presenter, ean13_of(inv.id))
+
+    def fail_after_db_write(_data):
+        raise ExcelExportError(
+            "出库数据已经写入数据库，但生成出库 Excel 失败，请勿重复提交。"
+        )
+
+    monkeypatch.setattr(presenter.get_model(), "export_data", fail_after_db_write)
+    rec.dialog_result = True
+    view.get_output_table_button().click()
+    assert rec.error_dialogs[-1][0] == "数据库写入成功，Excel 导出失败"
+    assert "数据已经写入数据库，请勿重复提交" in rec.error_dialogs[-1][1]
+    assert _table_rows(presenter) == []
+    assert not rec.has_infobar("success", "出库成功")
