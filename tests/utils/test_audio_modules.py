@@ -81,7 +81,7 @@ class TestSpeechTextPhrases:
             assert "吗" not in phrase
         # 除自然分句外，静态文案不应靠逗号切出短词碎片
         for phrase in (
-            SpeechText.SYS_RETURN_ON,
+            SpeechText.SYS_NO_DATA,
             SpeechText.SYS_CLEARED,
             SpeechText.SYS_VOICE_ON,
             SpeechText.SYS_EXPORT_SUCCESS,

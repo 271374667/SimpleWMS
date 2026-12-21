@@ -118,7 +118,7 @@ class TestChecklistHome:
         assert home.layout() is not None
 
         pages = []
-        for name in ("storage", "retrieval", "database", "chart", "setting"):
+        for name in ("storage", "retrieval", "return", "database", "chart", "setting"):
             page = QWidget()
             page.setObjectName(name)
             pages.append(page)

@@ -33,6 +33,8 @@ class TestMainPresenter:
         assert hasattr(view, "homeInterface")
         assert hasattr(view, "storageInterface")
         assert hasattr(view, "retrievalInterface")
+        assert hasattr(view, "returnInterface")
+        assert presenter._return_presenter is not None
         assert hasattr(view, "databaseInterface")
         assert hasattr(view, "chartInterface")
         assert hasattr(view, "settingInterface")
@@ -53,6 +55,7 @@ class TestMainPresenter:
         assert presenter._chart_presenter is not None
         assert presenter._storage_presenter is None
         assert presenter._retrieval_presenter is None
+        assert presenter._return_presenter is None
         assert presenter._setting_presenter is None
 
     def test_worker_view_constructs_only_required_presenters(self, qapp, fake_splash):
@@ -61,9 +64,11 @@ class TestMainPresenter:
         assert isinstance(view, ModifyView)
         assert view.storageInterface is not None
         assert view.retrievalInterface is not None
+        assert view.returnInterface is not None
         assert not hasattr(view, "homeInterface")
         assert presenter._storage_presenter is not None
         assert presenter._retrieval_presenter is not None
+        assert presenter._return_presenter is not None
         assert presenter._home_presenter is None
         assert presenter._database_presenter is None
         assert presenter._chart_presenter is None

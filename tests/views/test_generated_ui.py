@@ -15,6 +15,7 @@ UI_MODULES = [
     "src.interface.Ui_email_setting_page",
     "src.interface.Ui_home_page",
     "src.interface.Ui_retrieval_page",
+    "src.interface.Ui_return_page",
     "src.interface.Ui_storage_page",
     "src.interface.Ui_user_manager_component",
 ]
@@ -55,6 +56,14 @@ def test_storage_ui_table_size_false_branches(qapp, monkeypatch):
     import src.interface.Ui_storage_page as module
 
     _fake_table(monkeypatch, module, 4, 20)
+    form = QWidget()
+    module.Ui_Form().setupUi(form)
+
+
+def test_return_ui_table_size_false_branches(qapp, monkeypatch):
+    import src.interface.Ui_return_page as module
+
+    _fake_table(monkeypatch, module, 8, 20)
     form = QWidget()
     module.Ui_Form().setupUi(form)
 

@@ -7,8 +7,10 @@ import pytest
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.presenter import retrieval_presenter as rp
+from src.presenter import return_presenter as ret_p
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
+from src.presenter.return_presenter import ReturnPresenter
 from src.presenter.storage_presenter import StoragePresenter
 from tests.presenters.helpers import (
     AudioRecorder,
@@ -40,6 +42,15 @@ def retrieval(qapp, monkeypatch, audio):
 def storage(qapp, monkeypatch, audio):
     monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = StoragePresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+@pytest.fixture
+def return_page(qapp, monkeypatch, audio):
+    monkeypatch.setattr(ret_p, "QThreadWithReturn", ImmediateQThreadWithReturn)
+    presenter = ReturnPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
     return presenter, rec
@@ -191,52 +202,6 @@ class TestStorageAudioFeedback:
         assert SoundEffect.SUCCESS in audio.effects
         assert audio.spoken[-1] == SpeechText.storage_added(3, [1])
 
-    def test_return_mode_switch_voices(self, storage, audio):
-        presenter, rec = storage
-        view = presenter.get_view()
-        rec.dialog_result = True
-        view.get_return_switch_button().setChecked(True)
-        assert audio.spoken[-1] == SpeechText.SYS_RETURN_ON
-        assert audio.effects[-1] is SoundEffect.SWITCH
-
-        rec.dialog_results.clear()
-        rec.dialog_result = False
-        audio.spoken.clear()
-        view.get_return_switch_button().setChecked(False)
-        assert audio.spoken == [SpeechText.SYS_RETURN_OFF]
-
-    def test_return_mode_enter_cancel_does_not_speak_exit(self, storage, audio):
-        presenter, rec = storage
-        view = presenter.get_view()
-        rec.dialog_result = False
-        view.get_return_switch_button().setChecked(True)
-        assert view.get_return_switch_button().isChecked() is False
-        assert audio.spoken == []
-        assert rec.has_infobar("info", "取消切换模式")
-
-    def test_return_scan_feedback(
-        self, storage, audio, inventory_factory, wave_factory, ean13_of
-    ):
-        presenter, rec = storage
-        view = presenter.get_view()
-        rec.dialog_result = True
-        view.get_return_switch_button().setChecked(True)
-        line = view.get_return_lineedit()
-
-        line.setText("abc")
-        line.returnPressed.emit()
-        assert audio.scan_results[-1] is False
-        assert audio.spoken[-1] == SpeechText.ERR_BARCODE
-
-        wave = wave_factory("20240101001")
-        inv = inventory_factory(
-            item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
-        )
-        ean = ean13_of(inv.id)
-        line.setText(ean)
-        line.returnPressed.emit()
-        assert audio.scan_results[-1] is True
-
     def test_export_readback_and_success_voice(
         self, storage, audio, inventory_factory, ean13_of
     ):
@@ -316,18 +281,91 @@ class TestStorageAudioFeedback:
         assert audio.effects[-1] is SoundEffect.ERROR
         assert audio.spoken[-1] == expected_voice
 
-    def test_return_export_failure_plays_error_and_voice(
-        self, storage, audio, inventory_factory, wave_factory, ean13_of, monkeypatch
+class TestReturnAudioFeedback:
+    def test_return_scan_feedback(
+        self, return_page, audio, inventory_factory, wave_factory, ean13_of
     ):
-        presenter, rec = storage
+        presenter, _ = return_page
         view = presenter.get_view()
-        rec.dialog_result = True
-        view.get_return_switch_button().setChecked(True)
+        line = view.get_input_lineedit()
+
+        line.setText("abc")
+        line.returnPressed.emit()
+        assert audio.scan_results[-1] is False
+        assert audio.spoken[-1] == SpeechText.ERR_BARCODE
+
         wave = wave_factory("20240101001")
         inv = inventory_factory(
             item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
         )
-        line = view.get_return_lineedit()
+        ean = ean13_of(inv.id)
+        line.setText(ean)
+        line.returnPressed.emit()
+        assert audio.scan_results[-1] is True
+
+    def test_export_readback_and_success_voice(
+        self, return_page, audio, inventory_factory, wave_factory, ean13_of
+    ):
+        presenter, rec = return_page
+        view = presenter.get_view()
+        rec.dialog_result = True
+        wave = wave_factory("20240101001")
+        inv = inventory_factory(
+            item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
+        )
+        line = view.get_input_lineedit()
+        line.setText(ean13_of(inv.id))
+        line.returnPressed.emit()
+        audio.spoken.clear()
+        audio.effects.clear()
+        view.get_submit_table_button().click()
+        assert audio.spoken[0] == SpeechText.return_confirm(1)
+        assert audio.spoken[-1] == SpeechText.return_success(1)
+        assert SoundEffect.SUCCESS in audio.effects
+
+    def test_export_no_data_voice(self, return_page, audio):
+        presenter, _ = return_page
+        presenter.get_view().get_submit_table_button().click()
+        assert audio.effects == [SoundEffect.ERROR]
+        assert audio.spoken == [SpeechText.SYS_NO_DATA]
+
+    def test_clear_and_delete_row_play_effect_and_voice(
+        self, return_page, audio, inventory_factory, wave_factory, ean13_of
+    ):
+        presenter, rec = return_page
+        view = presenter.get_view()
+        wave = wave_factory("20240101001")
+        inv = inventory_factory(
+            item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
+        )
+        line = view.get_input_lineedit()
+        line.setText(ean13_of(inv.id))
+        line.returnPressed.emit()
+        audio.effects.clear()
+        audio.spoken.clear()
+
+        view.get_table_widget().setCurrentCell(0, 0)
+        rec.dialog_result = True
+        view.get_delete_current_row_button().click()
+        assert audio.effects[-1] is SoundEffect.DROP
+        assert audio.spoken[-1] == SpeechText.SYS_ROW_DELETED
+
+        rec.dialog_result = True
+        view.get_clear_table_button().click()
+        assert audio.effects[-1] is SoundEffect.CLEAR
+        assert audio.spoken[-1] == SpeechText.SYS_CLEARED
+
+    def test_return_export_failure_plays_error_and_voice(
+        self, return_page, audio, inventory_factory, wave_factory, ean13_of, monkeypatch
+    ):
+        presenter, rec = return_page
+        view = presenter.get_view()
+        rec.dialog_result = True
+        wave = wave_factory("20240101001")
+        inv = inventory_factory(
+            item_name="衣", brand="牌", price=10.0, is_sold=1, wave=wave
+        )
+        line = view.get_input_lineedit()
         line.setText(ean13_of(inv.id))
         line.returnPressed.emit()
         audio.effects.clear()
@@ -337,6 +375,6 @@ class TestStorageAudioFeedback:
             raise RuntimeError("已经写入数据库，但导出失败")
 
         monkeypatch.setattr(presenter.get_model(), "export_return_data", fail_export)
-        view.get_save_table_button().click()
+        view.get_submit_table_button().click()
         assert audio.effects[-1] is SoundEffect.ERROR
         assert audio.spoken[-1] == SpeechText.ERR_RETURN_EXPORT_FAIL

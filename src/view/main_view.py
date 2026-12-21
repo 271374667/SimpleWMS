@@ -11,6 +11,7 @@ from src.view import (
     database_view,
     home_view,
     retrieval_view,
+    return_view,
     setting_view,
     storage_view,
 )
@@ -22,6 +23,7 @@ class MainView(FluentWindow):
         home_view: home_view.HomeView,
         storage_view: storage_view.StorageView,
         retrieval_view: retrieval_view.RetrievalView,
+        return_view: return_view.ReturnView,
         database_view: database_view.DatabaseView,
         chart_view: chart_view.ChartView,
         setting_view: setting_view.SettingView,
@@ -32,6 +34,7 @@ class MainView(FluentWindow):
         self.homeInterface = home_view
         self.storageInterface = storage_view
         self.retrievalInterface = retrieval_view
+        self.returnInterface = return_view
         self.databaseInterface = database_view
         self.chartInterface = chart_view
         self.settingInterface = setting_view
@@ -48,6 +51,11 @@ class MainView(FluentWindow):
         )
         self.addSubInterface(
             self.retrievalInterface, QIcon(":/icons/images/icons/sign_out.svg"), "出库"
+        )
+        self.addSubInterface(
+            self.returnInterface,
+            QIcon(":/icons/images/icons/sync.svg"),
+            "退货",
         )
 
         self.navigationInterface.addSeparator()
@@ -89,6 +97,7 @@ if __name__ == "__main__":
         home_view.HomeView(),
         storage_view.StorageView(),
         retrieval_view.RetrievalView(),
+        return_view.ReturnView(),
         database_view.DatabaseView(),
         chart_view.ChartView(),
         setting_view.SettingView(),

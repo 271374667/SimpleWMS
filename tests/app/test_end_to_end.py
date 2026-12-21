@@ -8,8 +8,10 @@ import openpyxl
 
 from src.config import cfg
 from src.presenter import retrieval_presenter as rp
+from src.presenter import return_presenter as ret_p
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
+from src.presenter.return_presenter import ReturnPresenter
 from src.presenter.storage_presenter import StoragePresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
@@ -17,6 +19,14 @@ from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 def _storage(qapp, monkeypatch):
     monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = StoragePresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+def _return(qapp, monkeypatch):
+    monkeypatch.setattr(ret_p, "QThreadWithReturn", ImmediateQThreadWithReturn)
+    presenter = ReturnPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
     return presenter, rec
@@ -70,15 +80,14 @@ class TestEndToEnd:
         assert list(Path(cfg.get(cfg.retrieval_path)).glob("出库信息*.xlsx"))
 
         # 3. 退货：第一件退货
-        storage2, storage2_rec = _storage(qapp, monkeypatch)
-        sview = storage2.get_view()
-        storage2_rec.dialog_result = True
-        sview.get_return_switch_button().setChecked(True)
-        sview.get_return_lineedit().setText(ean1)
-        sview.get_return_lineedit().returnPressed.emit()
-        assert len(storage2._table_handler.get_data()) == 1
-        sview.get_save_table_button().click()
-        assert storage2_rec.has_infobar("success", "修改成功！")
+        return_presenter, return_rec = _return(qapp, monkeypatch)
+        sview = return_presenter.get_view()
+        return_rec.dialog_result = True
+        sview.get_input_lineedit().setText(ean1)
+        sview.get_input_lineedit().returnPressed.emit()
+        assert len(return_presenter._table_handler.get_data()) == 1
+        sview.get_submit_table_button().click()
+        assert return_rec.has_infobar("success", "修改成功！")
         session.expire_all()
         inv1 = session.get(model.Inventory, inventories[0].id)
         inv2 = session.get(model.Inventory, inventories[1].id)

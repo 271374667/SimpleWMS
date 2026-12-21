@@ -46,9 +46,6 @@ class TestStorageView:
         assert batch_spinbox.toolTip() == StorageView.AUTO_BATCH_DISABLED_TOOLTIP
         assert view.get_print_number_spinbox() is not None
         assert view.get_auto_switch_button() is not None
-        assert view.get_return_switch_button() is not None
-        assert view.get_return_pushbutton() is not None
-        assert view.get_return_lineedit() is not None
         assert view.get_confirm_button() is not None
         assert view.get_clear_table_button() is not None
         assert view.get_save_table_button() is not None
@@ -59,8 +56,6 @@ class TestStorageView:
         assert "0 件" in view.get_summary_label().text()
         view.set_summary_text("测试汇总")
         assert view.get_summary_label().text() == "测试汇总"
-        assert view.get_return_lineedit().isHidden() is True
-        assert view.get_return_pushbutton().isHidden() is True
         header = view.get_table_widget().horizontalHeader()
         assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
         assert header.stretchLastSection() is False

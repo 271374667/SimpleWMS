@@ -11,8 +11,6 @@ class SpeechText:
         如需强调语气，使用自然完整句式而不是孤立短词。
     """
 
-    SYS_RETURN_ON: str = "已进入退货模式"
-    SYS_RETURN_OFF: str = "已退出退货模式"
     SYS_NO_DATA: str = "当前没有数据"
     SYS_CLEARED: str = "当前表格已经清空"
     SYS_ROW_DELETED: str = "已删除当前记录"
@@ -38,13 +36,11 @@ class SpeechText:
     ERR_NOT_FOUND: str = "商品不存在"
     ERR_SOLD: str = "商品已出库"
     ERR_NOT_RETURNABLE: str = "该商品不可退货"
-    ERR_RETURN_MODE_FIRST: str = "请先开启退货模式"
     ERR_NEED_NAME: str = "请填写商品名称"
     ERR_NEED_BRAND: str = "请填写品牌"
     ERR_NEED_PRICE: str = "请填写价格"
     ERR_BATCH_TOO_BIG: str = "批次号过大"
     ERR_BATCH_LIMIT: str = "批次号已达上限"
-    ERR_EXIT_RETURN_MODE: str = "请先退出退货模式"
     ERR_STORAGE_FAIL: str = "入库失败"
     ERR_RETRIEVAL_FAIL: str = "出库失败"
     ERR_RETURN_FAIL: str = "退货失败"

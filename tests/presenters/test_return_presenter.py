@@ -1,0 +1,329 @@
+"""ReturnPresenter 测试：扫码校验、表格操作与提交退货导出。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from src.config import cfg
+from src.core.dict_typing import ReStorageDict
+from src.presenter import return_presenter as rp
+from src.presenter.return_presenter import ReturnPresenter
+from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
+
+
+@pytest.fixture
+def return_presenter(qapp, monkeypatch):
+    """构造退货 Presenter 并挂载消息记录器。"""
+    monkeypatch.setattr(rp, "QThreadWithReturn", ImmediateQThreadWithReturn)
+    presenter = ReturnPresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+def _table_rows(presenter: ReturnPresenter) -> list[list[str]]:
+    """读取退货表格中所有非空行文本。"""
+    table = presenter.get_view().get_table_widget()
+    rows: list[list[str]] = []
+    for r in range(table.rowCount()):
+        cells: list[str] = []
+        has_value = False
+        for c in range(table.columnCount()):
+            item = table.item(r, c)
+            if item is None:
+                cells.append("")
+            else:
+                cells.append(item.text())
+                has_value = True
+        if has_value:
+            rows.append(cells)
+    return rows
+
+
+class TestReturnPresenterInitialState:
+    def test_init_state(self, return_presenter):
+        presenter, _ = return_presenter
+        view = presenter.get_view()
+        assert view.get_table_widget().columnCount() == 8
+        assert view.get_table_widget().rowCount() == 20
+        assert presenter._table_handler._headers == list(
+            ReStorageDict.__annotations__.keys()
+        )
+        headers = [
+            view.get_table_widget().horizontalHeaderItem(i).text()
+            for i in range(view.get_table_widget().columnCount())
+        ]
+        assert headers == ReturnPresenter.SHOW_HEADERS
+        assert view.get_input_lineedit().isClearButtonEnabled()
+        assert "0 件" in view.get_summary_label().text()
+        assert view.get_summary_label().text() == "当前待退货：0 件 · 合计 ¥0.00"
+        view.set_summary_text("测试汇总")
+        assert view.get_summary_label().text() == "测试汇总"
+
+
+class TestReturnPresenterScan:
+    def test_input_validations_and_add_rows(
+        self, return_presenter, inventory_factory, wave_factory, ean13_of
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        line = view.get_input_lineedit()
+        # 空输入
+        line.setText("")
+        line.returnPressed.emit()
+        assert rec.has_infobar("warning", "输入内容错误")
+        # 非数字
+        line.setText("abc")
+        line.returnPressed.emit()
+        assert rec.has_infobar("warning", "输入类型错误")
+        # 非标准 EAN13（校验位错误）
+        line.setText("0000000000018")
+        line.returnPressed.emit()
+        assert rec.has_infobar("warning", "输入格式错误")
+        # 不存在商品
+        missing_ean = ean13_of(9999)
+        line.setText(missing_ean)
+        view.get_confirm_return_button().click()
+        assert rec.has_infobar("warning", "输入商品出错")
+
+        # 未售出商品也不可退货
+        wave = wave_factory("20240101001", wave_name="2024年01月01日第001波")
+        unsold = inventory_factory(item_name="未售衣", batch=None, is_sold=0)
+        line.setText(ean13_of(unsold.id))
+        view.get_confirm_return_button().click()
+        assert rec.has_infobar("warning", "输入商品出错")
+
+        # 已售出商品成功加入
+        sold = inventory_factory(
+            item_name="退货衣",
+            brand="牌",
+            price=10.0,
+            is_sold=1,
+            return_times=2,
+            wave=wave,
+        )
+        sold_ean = ean13_of(sold.id)
+        line.setText(sold_ean)
+        line.returnPressed.emit()
+        rows = _table_rows(presenter)
+        assert len(rows) == 1
+        assert rows[0][0] == "退货衣"
+        assert rows[0][4] == "2"
+        assert rows[0][6] == "20240101001"
+        assert rows[0][7] == sold_ean
+        assert line.text() == ""
+        assert rec.has_infobar("success", "添加成功")
+        assert "1 件" in view.get_summary_label().text()
+        assert "¥10.00" in view.get_summary_label().text()
+
+        # 表格已存在重复
+        line.setText(sold_ean)
+        view.get_confirm_return_button().click()
+        assert rec.has_infobar("warning", "商品已经存在")
+
+        # 再添加另一件已售出商品，覆盖“已有行不匹配”的循环分支
+        sold2 = inventory_factory(
+            item_name="退货衣2", brand="牌", price=20.0, is_sold=1, return_times=0
+        )
+        line.setText(ean13_of(sold2.id))
+        view.get_confirm_return_button().click()
+        assert len(_table_rows(presenter)) == 2
+        assert "2 件" in view.get_summary_label().text()
+        assert "¥30.00" in view.get_summary_label().text()
+
+    def test_table_row_changed_refreshes_summary(self, return_presenter, qapp):
+        presenter, _ = return_presenter
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 12.5,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+        presenter._update_summary()
+        assert "¥12.50" in presenter.get_view().get_summary_label().text()
+
+
+class TestReturnPresenterTableActions:
+    def test_delete_and_clear_buttons(self, return_presenter):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        # 未选中行删除
+        view.get_delete_current_row_button().click()
+        assert rec.has_infobar("warning", "没有选中任何行！")
+
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 1.0,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+        presenter._update_summary()
+        view.get_table_widget().setCurrentCell(0, 0)
+        rec.dialog_result = False
+        view.get_delete_current_row_button().click()
+        assert len(_table_rows(presenter)) == 1
+        rec.dialog_result = True
+        view.get_delete_current_row_button().click()
+        assert _table_rows(presenter) == []
+        assert view.get_summary_label().text() == "当前待退货：0 件 · 合计 ¥0.00"
+
+        # 清空全部：取消与确认
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 1.0,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+        rec.dialog_result = False
+        view.get_clear_table_button().click()
+        assert len(_table_rows(presenter)) == 1
+        rec.dialog_result = True
+        view.get_clear_table_button().click()
+        assert _table_rows(presenter) == []
+        assert view.get_table_widget().rowCount() == 20
+
+
+class TestReturnPresenterSubmit:
+    def test_return_export_flow(
+        self,
+        return_presenter,
+        inventory_factory,
+        wave_factory,
+        ean13_of,
+        session,
+        opened_paths,
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        wave = wave_factory("20240101001")
+        sold = inventory_factory(
+            item_name="退货衣",
+            brand="牌",
+            price=10.0,
+            is_sold=1,
+            return_times=1,
+            wave=wave,
+        )
+        rec.dialog_result = True
+        view.get_input_lineedit().setText(ean13_of(sold.id))
+        view.get_input_lineedit().returnPressed.emit()
+
+        view.get_submit_table_button().click()
+        session.refresh(sold)
+        assert sold.is_sold == 0
+        assert sold.return_times == 2
+        assert sold.wave is None
+        assert rec.has_infobar(
+            "success", "修改成功！", "1条数据已经成功同步至数据库中!"
+        )
+        assert _table_rows(presenter) == []
+        files = list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx"))
+        assert len(files) == 1
+        assert opened_paths
+        assert rec.state_tooltips and rec.finish_tooltips
+
+    def test_return_export_empty_and_cancel(self, return_presenter):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        rec.dialog_result = True
+        # 空表格
+        view.get_submit_table_button().click()
+        assert rec.has_infobar("warning", "没有数据！")
+        # 有数据但取消确认
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 1.0,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+        rec.dialog_result = False
+        view.get_submit_table_button().click()
+        assert rec.dialogs
+        title, content = rec.dialogs[-1]
+        assert title == "确认添加?"
+        assert "本次将退货 1 件" in content
+        assert "合计金额 ¥1.00" in content
+        assert list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx")) == []
+
+    def test_return_export_failure_keeps_table(
+        self, return_presenter, monkeypatch
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 1.0,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+
+        def fail_export(_data):
+            raise RuntimeError("数据库写入失败")
+
+        monkeypatch.setattr(presenter.get_model(), "export_return_data", fail_export)
+        rec.dialog_result = True
+        view.get_submit_table_button().click()
+        assert rec.error_dialogs
+        assert rec.error_dialogs[-1][0] == "退货失败"
+        assert len(_table_rows(presenter)) == 1
+        assert not rec.has_infobar("success", "修改成功！")
+
+    def test_return_export_failure_after_db_write_clears_table(
+        self, return_presenter, monkeypatch
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        presenter._table_handler.add_row(
+            {
+                "name": "衣",
+                "brand": "牌",
+                "price": 1.0,
+                "storage_time": datetime(2024, 1, 1),
+                "return_times": 0,
+                "batch_serial_number": "202401001",
+                "wave_serial_number": "",
+                "ean13": "0000000000017",
+            }
+        )
+
+        def fail_export(_data):
+            raise RuntimeError("退货数据已经写入数据库，但生成退货 Excel 失败")
+
+        monkeypatch.setattr(presenter.get_model(), "export_return_data", fail_export)
+        rec.dialog_result = True
+        view.get_submit_table_button().click()
+        assert rec.error_dialogs[-1][0] == "退货已写入但导出失败"
+        assert _table_rows(presenter) == []

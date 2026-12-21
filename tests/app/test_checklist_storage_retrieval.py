@@ -11,8 +11,10 @@ from src.common.database.controller.home_controller import HomeController
 from src.common.database.entity import model
 from src.config import cfg
 from src.presenter import retrieval_presenter as rp
+from src.presenter import return_presenter as ret_p
 from src.presenter import storage_presenter as sp
 from src.presenter.retrieval_presenter import RetrievalPresenter
+from src.presenter.return_presenter import ReturnPresenter
 from src.presenter.storage_presenter import StoragePresenter
 from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 
@@ -20,6 +22,14 @@ from tests.presenters.helpers import ImmediateQThreadWithReturn, MessageRecorder
 def _new_storage(monkeypatch):
     monkeypatch.setattr(sp, "QThreadWithReturn", ImmediateQThreadWithReturn)
     presenter = StoragePresenter()
+    rec = MessageRecorder()
+    rec.attach(presenter.get_view())
+    return presenter, rec
+
+
+def _new_return(monkeypatch):
+    monkeypatch.setattr(ret_p, "QThreadWithReturn", ImmediateQThreadWithReturn)
+    presenter = ReturnPresenter()
     rec = MessageRecorder()
     rec.attach(presenter.get_view())
     return presenter, rec
@@ -238,30 +248,15 @@ class TestChecklistStorage:
         rows = list(openpyxl.load_workbook(files[0]).active.iter_rows(values_only=True))
         assert len(rows) == 11
 
-    def test_ruku004_enter_return_mode_cancel_and_confirm(self, qapp, monkeypatch):
-        """RuKu004：退货模式进入、取消、重新确认与界面元素状态。"""
-        presenter, rec = _new_storage(monkeypatch)
+    def test_ruku004_independent_return_page(self, qapp, monkeypatch):
+        """RuKu004：退货独立页面初始状态、输入校验与添加已出库商品。"""
+        storage, _ = _new_storage(monkeypatch)
+        storage_view = storage.get_view()
+        assert storage_view.get_table_widget().columnCount() == 4
+        assert not hasattr(storage_view, "get_return_switch_button")
+
+        presenter, rec = _new_return(monkeypatch)
         view = presenter.get_view()
-        switch = view.get_return_switch_button()
-        assert switch.isChecked() is False
-        assert view.get_table_widget().columnCount() == 4
-        assert view.get_confirm_button().isHidden() is False
-        assert view.get_return_lineedit().isHidden() is True
-        assert view.get_return_pushbutton().isHidden() is True
-
-        # 第一次进入退货模式并点击取消
-        rec.dialog_result = False
-        switch.setChecked(True)
-        assert switch.isChecked() is False
-        assert view.get_table_widget().columnCount() == 4
-        assert view.get_confirm_button().isHidden() is False
-        assert view.get_return_lineedit().isHidden() is True
-        assert rec.has_infobar("info", "取消切换模式")
-
-        # 重新进入退货模式并确认
-        rec.dialog_result = True
-        switch.setChecked(True)
-        assert switch.isChecked() is True
         assert view.get_table_widget().columnCount() == 8
         headers = [
             view.get_table_widget().horizontalHeaderItem(i).text() for i in range(8)
@@ -276,12 +271,13 @@ class TestChecklistStorage:
             "波次号",
             "EAN13",
         ]
-        assert view.get_confirm_button().isHidden() is True
-        assert view.get_auto_switch_button().isHidden() is True
-        assert view.get_clothes_name_lineedit().isHidden() is True
-        assert view.get_return_lineedit().isHidden() is False
-        assert view.get_return_pushbutton().isHidden() is False
-        assert rec.has_infobar("success", "切换模式成功!")
+        assert view.get_summary_label().text() == "当前待退货：0 件 · 合计 ¥0.00"
+
+        line = view.get_input_lineedit()
+        line.setText("abc")
+        line.returnPressed.emit()
+        assert rec.has_infobar("warning", "输入类型错误")
+        assert _table_rows(presenter, 8) == []
 
     def test_ruku005_return_one_item_after_selling(
         self, qapp, monkeypatch, session, ean13_of
@@ -306,14 +302,13 @@ class TestChecklistStorage:
         assert inv.is_sold == 1
         assert inv.wave_id is not None
 
-        storage2, storage2_rec = _new_storage(monkeypatch)
-        view = storage2.get_view()
-        storage2_rec.dialog_result = True
-        view.get_return_switch_button().setChecked(True)
-        view.get_return_lineedit().setText(ean)
-        view.get_return_lineedit().returnPressed.emit()
-        assert len(_table_rows(storage2, 8)) == 1
-        _save_storage(storage2, storage2_rec)
+        return_presenter, return_rec = _new_return(monkeypatch)
+        view = return_presenter.get_view()
+        return_rec.dialog_result = True
+        view.get_input_lineedit().setText(ean)
+        view.get_input_lineedit().returnPressed.emit()
+        assert len(_table_rows(return_presenter, 8)) == 1
+        view.get_submit_table_button().click()
 
         session.refresh(inv)
         assert inv.is_sold == 0

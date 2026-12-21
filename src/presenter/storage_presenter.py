@@ -10,7 +10,7 @@ from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import BatchConverter
 from src.common.database.utils.serial_number import BatchSerialNumberLimitError
-from src.core.dict_typing import CustomBaseDict, ReStorageDict, StorageDict
+from src.core.dict_typing import CustomBaseDict, StorageDict
 from src.model.storage_model import StorageModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
@@ -25,7 +25,6 @@ class StoragePresenter:
         self._product_history: list[tuple[str, str, float]] = []
         self._name_completer: QCompleter | None = None
         self._brand_completer: QCompleter | None = None
-        self._is_cancelling_return_entry: bool = False
         self._table_handler = TableHandler(
             self.get_view().get_table_widget(), StorageDict
         )
@@ -53,12 +52,6 @@ class StoragePresenter:
         """播放通用失败音效与失败短词。"""
         audio = AudioService.instance()
         audio.play_effect(SoundEffect.ERROR)
-        audio.speak(text)
-
-    def _play_scan_error(self, text: str) -> None:
-        """播放逐件退货扫码失败音效与失败短词。"""
-        audio = AudioService.instance()
-        audio.play_scan_result(False)
         audio.speak(text)
 
     @staticmethod
@@ -236,9 +229,6 @@ class StoragePresenter:
         ui = self.get_view()
         data = self._table_handler.get_data()
         count, total, batches = self._table_summary(data)
-        if ui.get_return_switch_button().isChecked():
-            ui.set_summary_text(f"当前待退货：{count} 件 · 合计 ¥{total:.2f}")
-            return
         if not data:
             ui.set_summary_text("当前待入库：0 件 · 合计 ¥0.00")
             return
@@ -265,10 +255,6 @@ class StoragePresenter:
         """追加多行入库数据并刷新汇总。"""
         self._with_table_signals_blocked(lambda: self._table_handler.add_rows(rows))
 
-    def _add_row(self, row: ReStorageDict) -> None:
-        """追加一行退货数据并刷新汇总。"""
-        self._with_table_signals_blocked(lambda: self._table_handler.add_row(row))
-
     def _current_batch_numbers(self) -> list[int]:
         """从当前表格数据汇总批次序号列表（供播报使用）。"""
         batches: list[int] = []
@@ -293,12 +279,6 @@ class StoragePresenter:
     def _on_confirm_button_clicked(self) -> None:
         """确认按钮点击事件,将数据添加到表格中"""
         ui = self.get_view()
-        if ui.get_return_switch_button().isChecked():
-            self._play_failure(SpeechText.ERR_EXIT_RETURN_MODE)
-            ui.show_warning_infobar(
-                title="当前为退货模式", content="退货模式下不支持使用普通入库表单"
-            )
-            return
         # 回车提交时也先按历史记录补全可唯一确定的品牌与价格
         self._on_name_editing_finished()
         item_name = self._normalize_text(ui.get_clothes_name_lineedit().text())
@@ -399,132 +379,6 @@ class StoragePresenter:
             f"添加了一行数据:{item_name} {brand} {price} {batch_serial_number} {quantity}"
         )
 
-    def _on_return_mode_switch_btn_clicked(self) -> None:
-        """切换模式按钮点击事件。
-
-        进入前弹出确认框：确认后清空表格、切换为退货表格并播报进入语音；
-        取消时只恢复界面状态不播报语音。关闭开关时恢复普通入库表格并播报退出语音。
-        """
-        ui = self.get_view()
-        switch = ui.get_return_switch_button()
-        if switch.isChecked():
-            if not ui.show_mask_dialog(
-                title="确定要切换模式吗?",
-                content="如果您切换模式,"
-                "表格中的所有数据将会被清空且无法恢复,"
-                "同时在该模式下请您不要编辑表格数据"
-                "请您在进行操作前先确认!",
-            ):
-                # 取消进入：回退开关状态并走界面恢复分支，但不播放退出语音
-                self._is_cancelling_return_entry = True
-                try:
-                    switch.setChecked(False)
-                finally:
-                    self._is_cancelling_return_entry = False
-                return
-            self._clear_table()
-            audio = AudioService.instance()
-            audio.play_effect(SoundEffect.SWITCH)
-            audio.speak(SpeechText.SYS_RETURN_ON)
-            ui.show_success_infobar(
-                title="切换模式成功!", content="当前模式已经切换为退货模式"
-            )
-            self._table_handler.set_headers(ReStorageDict)
-            self._table_handler.set_show_headers(
-                [
-                    "名称",
-                    "品牌",
-                    "价格",
-                    "入库时间",
-                    "退货次数",
-                    "批次号",
-                    "波次号",
-                    "EAN13",
-                ]
-            )
-            self._update_summary()
-            loguru.logger.debug("切换模式成功!")
-            return
-
-        # 退出退货模式或取消进入：恢复普通入库表格
-        self._clear_table()
-        self._table_handler.set_headers(StorageDict)
-        self._table_handler.set_show_headers(["名称", "品牌", "价格", "批次号"])
-        self._update_summary()
-
-        if self._is_cancelling_return_entry:
-            ui.show_info_infobar(
-                title="取消切换模式", content="您已经取消了切换模式的操作"
-            )
-            return
-        audio = AudioService.instance()
-        audio.play_effect(SoundEffect.SWITCH)
-        audio.speak(SpeechText.SYS_RETURN_OFF)
-        ui.show_info_infobar(title="取消切换模式", content="您已经取消了切换模式的操作")
-
-    def _on_return_lineedit_enter(self) -> None:
-        """退货按钮文本框按下回车事件"""
-        ui = self.get_view()
-        if not ui.get_return_switch_button().isChecked():
-            self._play_scan_error(SpeechText.ERR_RETURN_MODE_FIRST)
-            ui.show_warning_infobar(
-                title="当前不是退货模式", content="请先开启退货模式后再录入退货商品"
-            )
-            return
-        current_text = ui.get_return_lineedit().text()
-        if not current_text:
-            self._play_scan_error(SpeechText.ERR_BARCODE)
-            ui.show_warning_infobar(
-                title="输入内容错误", content="您当前没有输入任何内容,请检查您的输入"
-            )
-            return
-
-        # 检查是否是数字
-        if not current_text.isdigit():
-            self._play_scan_error(SpeechText.ERR_BARCODE)
-            self.get_view().show_warning_infobar(
-                title="输入类型错误", content="输入必须为数字"
-            )
-            return
-
-        # 检查是否是 EAN13 格式
-        if not self.get_model().is_real_ean13(current_text):
-            self._play_scan_error(SpeechText.ERR_BARCODE)
-            ui.show_warning_infobar(
-                title="输入格式错误", content="您输入的不是标准的EAN13,请检查您的输入"
-            )
-            return
-
-        # 检查是否是已经出库的商品
-        if not self.get_model().is_inventory_sold(current_text):
-            self._play_scan_error(SpeechText.ERR_NOT_RETURNABLE)
-            ui.show_warning_infobar(
-                title="输入商品出错",
-                content="您输入的商品未出库或者不存在,请检查您的输入",
-            )
-            return
-
-        # 判断当前数据是否已经存在于表格中
-        for row in range(ui.get_table_widget().rowCount()):
-            if self._table_handler.is_null(row):
-                break
-            elif current_text == ui.get_table_widget().item(row, 7).text():
-                self._play_scan_error(SpeechText.ERR_DUP)
-                ui.show_warning_infobar(
-                    title="商品已经存在",
-                    content=f"EAN13为{current_text}的商品在表格中已经存在,不要重复添加",
-                )
-                return
-
-        # 将数据添加到表格中
-        row_data = self.get_model().get_inventory_by_ean13(current_text)
-        self._add_row(row_data)
-        AudioService.instance().play_scan_result(True)
-        loguru.logger.debug(f"添加了一行数据:{row_data}")
-        ui.get_return_lineedit().clear()
-        ui.get_return_lineedit().setFocus()
-        ui.show_success_infobar(title="添加成功", content="已经成功添加了一行数据")
-
     def _clear_all_table(self) -> None:
         ui = self.get_view()
         audio = AudioService.instance()
@@ -559,20 +413,8 @@ class StoragePresenter:
             audio.speak(SpeechText.SYS_ROW_DELETED)
             loguru.logger.debug(f"删除了一行数据:{current_row}")
 
-    def _export_mode_factory(self) -> None:
-        """通过判断当前模式来执行不同的导出操作"""
-        if self.get_view().get_return_switch_button().isChecked():
-            self._export_return_data_to_excel()
-            return
-        self._export_normal_data_to_excel()
-
     def _export_normal_data_to_excel(self) -> None:
         """导出数据到Excel"""
-        if self.get_view().get_return_switch_button().isChecked():
-            self.get_view().show_warning_infobar(
-                title="当前为退货模式", content="退货模式下不支持普通入库导出"
-            )
-            return
         data: list[StorageDict] = self._table_handler.get_data()
         if not data:
             audio = AudioService.instance()
@@ -650,81 +492,6 @@ class StoragePresenter:
         loguru.logger.debug(f"显示状态提示框在如下位置:{save_btn_pos}")
         self.get_view().show_state_tooltip("正在导出数据", "请稍等...")
 
-    def _export_return_data_to_excel(self) -> None:
-        if not self.get_view().get_return_switch_button().isChecked():
-            self.get_view().show_warning_infobar(
-                title="当前不是退货模式", content="请先开启退货模式后再提交退货数据"
-            )
-            return
-        data: list[ReStorageDict] = self._table_handler.get_data()
-        if not data:
-            audio = AudioService.instance()
-            audio.play_effect(SoundEffect.ERROR)
-            audio.speak(SpeechText.SYS_NO_DATA)
-            self.get_view().show_warning_infobar(
-                title="没有数据！", content="请先添加数据"
-            )
-            return
-
-        count, total, _batches = self._table_summary(data)
-        confirm_segments = SpeechText.return_confirm(count)
-        success_segments = SpeechText.return_success(count)
-        audio = AudioService.instance()
-        audio.prefetch(confirm_segments)
-        audio.prefetch(success_segments)
-        audio.prefetch(SpeechText.ERR_RETURN_FAIL)
-        audio.prefetch(SpeechText.ERR_RETURN_EXPORT_FAIL)
-        audio.speak(confirm_segments)
-
-        mask_title = "确认添加?"
-        mask_content = (
-            f"本次将退货 {count} 件，合计金额 ¥{total:.2f}\n"
-            "点击确认将会清空表格并将退货数据修改同步至数据库"
-        )
-        if not self.get_view().show_mask_dialog(title=mask_title, content=mask_content):
-            return
-
-        def run_func():
-            self.get_model().export_return_data(data)
-
-        def finish_func():
-            audio.play_effect(SoundEffect.SUCCESS)
-            audio.speak(success_segments)
-            self.get_view().finish_state_tooltip()
-            loguru.logger.debug("状态提示框已经关闭")
-            self.get_view().show_success_infobar(
-                title="修改成功！",
-                content=f"{len(data)}条数据已经成功同步至数据库中!",
-                duration=-1,
-            )
-            self._clear_table()
-            loguru.logger.info(f"修改了{len(data)}条退货数据到数据库中")
-
-        def failed_func(error: Exception) -> None:
-            loguru.logger.error(f"退货数据写入失败:{error}")
-            message = str(error)
-            self.get_view().finish_state_tooltip()
-            if "已经写入数据库" in message:
-                audio.play_effect(SoundEffect.ERROR)
-                audio.speak(SpeechText.ERR_RETURN_EXPORT_FAIL)
-                self._clear_table()
-                self.get_view().show_error_dialog("退货已写入但导出失败", message)
-                return
-            audio.play_effect(SoundEffect.ERROR)
-            audio.speak(SpeechText.ERR_RETURN_FAIL)
-            self.get_view().show_error_dialog(
-                "退货失败", f"退货数据没有写入数据库，请检查后重试。\n原因：{error}"
-            )
-
-        thread = QThreadWithReturn(run_func)
-        thread.add_done_callback(finish_func)
-        thread.add_failure_callback(failed_func)
-        self._run_in_thread = thread
-        thread.start()
-        save_btn_pos = self.get_view().get_save_table_button().frameGeometry().topLeft()
-        loguru.logger.debug(f"显示状态提示框在如下位置:{save_btn_pos}")
-        self.get_view().show_state_tooltip("正在导出数据", "请稍等...")
-
     def _on_batch_spinbox_value_changed(self, value: int) -> None:
         """批次号输入框值改变事件"""
         ui = self.get_view()
@@ -749,12 +516,7 @@ class StoragePresenter:
         ui.get_confirm_button().clicked.connect(self._on_confirm_button_clicked)
         ui.get_clear_table_button().clicked.connect(self._clear_all_table)
         ui.get_delete_current_row_button().clicked.connect(self._delete_current_row)
-        ui.get_save_table_button().clicked.connect(self._export_mode_factory)
-        ui.get_return_switch_button().checkedChanged.connect(
-            self._on_return_mode_switch_btn_clicked
-        )
-        ui.get_return_lineedit().returnPressed.connect(self._on_return_lineedit_enter)
-        ui.get_return_pushbutton().clicked.connect(self._on_return_lineedit_enter)
+        ui.get_save_table_button().clicked.connect(self._export_normal_data_to_excel)
         ui.get_batch_spinbox().valueChanged.connect(
             self._on_batch_spinbox_value_changed
         )

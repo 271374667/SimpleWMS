@@ -160,19 +160,6 @@ class Ui_Form(object):
 
         self.gridLayout.addWidget(self.BodyLabel_3, 2, 0, 1, 1)
 
-        self.LineEdit_3 = LineEdit(self.CardWidget)
-        self.LineEdit_3.setObjectName(u"LineEdit_3")
-        sizePolicy4 = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        sizePolicy4.setHorizontalStretch(0)
-        sizePolicy4.setVerticalStretch(0)
-        sizePolicy4.setHeightForWidth(self.LineEdit_3.sizePolicy().hasHeightForWidth())
-        self.LineEdit_3.setSizePolicy(sizePolicy4)
-        self.LineEdit_3.setMaxLength(13)
-        self.LineEdit_3.setCursorMoveStyle(Qt.LogicalMoveStyle)
-        self.LineEdit_3.setClearButtonEnabled(False)
-
-        self.gridLayout.addWidget(self.LineEdit_3, 8, 0, 1, 2)
-
         self.LineEdit = LineEdit(self.CardWidget)
         self.LineEdit.setObjectName(u"LineEdit")
         sizePolicy1.setHeightForWidth(self.LineEdit.sizePolicy().hasHeightForWidth())
@@ -185,15 +172,10 @@ class Ui_Form(object):
 
         self.gridLayout.addWidget(self.BodyLabel_2, 1, 0, 1, 1)
 
-        self.BodyLabel_8 = BodyLabel(self.CardWidget)
-        self.BodyLabel_8.setObjectName(u"BodyLabel_8")
-
-        self.gridLayout.addWidget(self.BodyLabel_8, 6, 0, 1, 1)
-
         self.PrimaryPushButton = PrimaryPushButton(self.CardWidget)
         self.PrimaryPushButton.setObjectName(u"PrimaryPushButton")
 
-        self.gridLayout.addWidget(self.PrimaryPushButton, 10, 0, 1, 2)
+        self.gridLayout.addWidget(self.PrimaryPushButton, 6, 0, 1, 2)
 
         self.LineEdit_2 = LineEdit(self.CardWidget)
         self.LineEdit_2.setObjectName(u"LineEdit_2")
@@ -211,16 +193,6 @@ class Ui_Form(object):
         self.BodyLabel_6.setObjectName(u"BodyLabel_6")
 
         self.gridLayout.addWidget(self.BodyLabel_6, 5, 0, 1, 1)
-
-        self.SwitchButton_2 = SwitchButton(self.CardWidget)
-        self.SwitchButton_2.setObjectName(u"SwitchButton_2")
-
-        self.gridLayout.addWidget(self.SwitchButton_2, 6, 1, 1, 1)
-
-        self.PushButton = PushButton(self.CardWidget)
-        self.PushButton.setObjectName(u"PushButton")
-
-        self.gridLayout.addWidget(self.PushButton, 9, 0, 1, 2)
 
         self.BodyLabel_4 = BodyLabel(self.CardWidget)
         self.BodyLabel_4.setObjectName(u"BodyLabel_4")
@@ -368,9 +340,7 @@ class Ui_Form(object):
         QWidget.setTabOrder(self.LineEdit_2, self.CompactDoubleSpinBox)
         QWidget.setTabOrder(self.CompactDoubleSpinBox, self.CompactSpinBox_2)
         QWidget.setTabOrder(self.CompactSpinBox_2, self.CompactSpinBox)
-        QWidget.setTabOrder(self.CompactSpinBox, self.LineEdit_3)
-        QWidget.setTabOrder(self.LineEdit_3, self.PushButton)
-        QWidget.setTabOrder(self.PushButton, self.PrimaryPushButton)
+        QWidget.setTabOrder(self.CompactSpinBox, self.PrimaryPushButton)
         QWidget.setTabOrder(self.PrimaryPushButton, self.TransparentPushButton_4)
         QWidget.setTabOrder(self.TransparentPushButton_4, self.TransparentPushButton)
         QWidget.setTabOrder(self.TransparentPushButton, self.TransparentPushButton_3)
@@ -378,19 +348,6 @@ class Ui_Form(object):
         QWidget.setTabOrder(self.TableWidget_2, self.SmoothScrollArea)
 
         self.retranslateUi(Form)
-        self.SwitchButton_2.checkedChanged.connect(self.LineEdit_3.setVisible)
-        self.SwitchButton_2.checkedChanged.connect(self.PushButton.setVisible)
-        self.SwitchButton_2.checkedChanged.connect(self.PrimaryPushButton.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_4.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_3.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_2.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.LineEdit_2.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.LineEdit.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_6.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.SwitchButton.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.CompactDoubleSpinBox.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.CompactSpinBox_2.setHidden)
 
         QMetaObject.connectSlotsByName(Form)
     # setupUi
@@ -403,16 +360,10 @@ class Ui_Form(object):
         self.SubtitleLabel.setText(QCoreApplication.translate("Form", u"\u5165\u5e93\u4fe1\u606f", None))
         self.BodyLabel_3.setText(QCoreApplication.translate("Form", u"\u4ef7\u683c", None))
 #if QT_CONFIG(tooltip)
-        self.LineEdit_3.setToolTip(QCoreApplication.translate("Form", u"\u60a8\u53ef\u4ee5\u76f4\u63a5\u5728\u6b64\u5904\u4f7f\u7528\u626b\u7801\u67aa\u6216\u8005\u4f7f\u7528\u56de\u8f66\u8fdb\u884c\u5feb\u6377\u8f93\u5165", None))
-#endif // QT_CONFIG(tooltip)
-        self.LineEdit_3.setInputMask("")
-        self.LineEdit_3.setPlaceholderText(QCoreApplication.translate("Form", u"\u5728\u6b64\u5904\u8f93\u5165\u9000\u8d27\u7684EAN13\u7801", None))
-#if QT_CONFIG(tooltip)
         self.LineEdit.setToolTip(QCoreApplication.translate("Form", u"\u5546\u54c1\u7684\u540d\u79f0\u53ef\u4ee5\u91cd\u590d", None))
 #endif // QT_CONFIG(tooltip)
         self.LineEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u8f93\u5165\u5546\u54c1\u7684\u540d\u79f0", None))
         self.BodyLabel_2.setText(QCoreApplication.translate("Form", u"\u54c1\u724c", None))
-        self.BodyLabel_8.setText(QCoreApplication.translate("Form", u"\u9000\u8d27\u6a21\u5f0f", None))
 #if QT_CONFIG(tooltip)
         self.PrimaryPushButton.setToolTip(QCoreApplication.translate("Form", u"\u63d0\u4ea4\u6570\u636e\u5230\u53f3\u4fa7\u8868\u683c\u5185", None))
 #endif // QT_CONFIG(tooltip)
@@ -423,15 +374,6 @@ class Ui_Form(object):
         self.LineEdit_2.setPlaceholderText(QCoreApplication.translate("Form", u"\u8f93\u5165\u54c1\u724c\u540d\u79f0", None))
         self.BodyLabel.setText(QCoreApplication.translate("Form", u"\u5546\u54c1\u540d\u79f0", None))
         self.BodyLabel_6.setText(QCoreApplication.translate("Form", u"\u81ea\u52a8\u6279\u6b21", None))
-#if QT_CONFIG(tooltip)
-        self.SwitchButton_2.setToolTip(QCoreApplication.translate("Form", u"\u4f7f\u7528\u8be5\u9009\u9879\u4f1a\u8fdb\u5165\u7279\u6b8a\u7684\u9000\u8d27\u6a21\u5f0f", None))
-#endif // QT_CONFIG(tooltip)
-        self.SwitchButton_2.setOnText(QCoreApplication.translate("Form", u"\u5f00\u542f", None))
-        self.SwitchButton_2.setOffText(QCoreApplication.translate("Form", u"\u5173\u95ed", None))
-#if QT_CONFIG(tooltip)
-        self.PushButton.setToolTip(QCoreApplication.translate("Form", u"\u70b9\u51fb\u6b64\u5904\u8fdb\u884c\u9000\u8d27,\u60a8\u4e5f\u53ef\u4ee5\u5728\u4e0a\u65b9\u56de\u8f66\u6216\u8005\u4f7f\u7528\u626b\u7801\u67aa", None))
-#endif // QT_CONFIG(tooltip)
-        self.PushButton.setText(QCoreApplication.translate("Form", u"\u786e\u8ba4\u9000\u8d27", None))
         self.BodyLabel_4.setText(QCoreApplication.translate("Form", u"\u5546\u54c1\u6570\u91cf", None))
 #if QT_CONFIG(tooltip)
         self.SwitchButton.setToolTip(QCoreApplication.translate("Form", u"<html><head/><body><p>\u5f00\u542f\u540e\u4f1a\u4ece\u6570\u636e\u5e93\u4e2d\u5bfb\u627e\u76ee\u524d\u6700\u65b0\u7684\u6279\u6b21,\u5982\u679c\u6700\u65b0\u6279\u6b21\u662f\u4eca\u5929\u4ea7\u751f\u7684</p><p>\u5219\u4f1a\u6cbf\u7528\u8be5\u6279\u6b21,\u5426\u5219\u521b\u5efa\u65b0\u7684\u6279\u6b21</p></body></html>", None))

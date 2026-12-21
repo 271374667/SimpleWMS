@@ -38,13 +38,17 @@ class TestMainView:
         home = _page("home")
         storage = _page("storage")
         retrieval = _page("retrieval")
+        return_page = _page("return")
         database = _page("database")
         chart = _page("chart")
         setting = _page("setting")
-        view = MainView(home, storage, retrieval, database, chart, setting)
+        view = MainView(
+            home, storage, retrieval, return_page, database, chart, setting
+        )
         assert view.homeInterface is home
         assert view.storageInterface is storage
         assert view.retrievalInterface is retrieval
+        assert view.returnInterface is return_page
         assert view.databaseInterface is database
         assert view.chartInterface is chart
         assert view.settingInterface is setting
@@ -81,9 +85,10 @@ class TestModifyView:
             "server",
             SimpleNamespace(stop=lambda: stops.append(True)),
         )
-        view = ModifyView(_page("storage"), _page("retrieval"))
+        view = ModifyView(_page("storage"), _page("retrieval"), _page("return"))
         assert view.storageInterface is not None
         assert view.retrievalInterface is not None
+        assert view.returnInterface is not None
         assert view.windowTitle() == f"SimpleWMS v{__version__}"
         event = FakeEvent()
         view.closeEvent(event)

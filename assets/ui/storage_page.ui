@@ -253,34 +253,6 @@
                   </property>
                  </widget>
                 </item>
-                <item row="8" column="0" colspan="2">
-                 <widget class="LineEdit" name="LineEdit_3">
-                  <property name="sizePolicy">
-                   <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-                    <horstretch>0</horstretch>
-                    <verstretch>0</verstretch>
-                   </sizepolicy>
-                  </property>
-                  <property name="toolTip">
-                   <string>您可以直接在此处使用扫码枪或者使用回车进行快捷输入</string>
-                  </property>
-                  <property name="inputMask">
-                   <string/>
-                  </property>
-                  <property name="maxLength">
-                   <number>13</number>
-                  </property>
-                  <property name="placeholderText">
-                   <string>在此处输入退货的EAN13码</string>
-                  </property>
-                  <property name="cursorMoveStyle">
-                   <enum>Qt::LogicalMoveStyle</enum>
-                  </property>
-                  <property name="clearButtonEnabled">
-                   <bool>false</bool>
-                  </property>
-                 </widget>
-                </item>
                 <item row="0" column="1">
                  <widget class="LineEdit" name="LineEdit">
                   <property name="sizePolicy">
@@ -307,14 +279,7 @@
                   </property>
                  </widget>
                 </item>
-                <item row="6" column="0">
-                 <widget class="BodyLabel" name="BodyLabel_8">
-                  <property name="text">
-                   <string>退货模式</string>
-                  </property>
-                 </widget>
-                </item>
-                <item row="10" column="0" colspan="2">
+                <item row="6" column="0" colspan="2">
                  <widget class="PrimaryPushButton" name="PrimaryPushButton">
                   <property name="toolTip">
                    <string>提交数据到右侧表格内</string>
@@ -354,29 +319,6 @@
                  <widget class="BodyLabel" name="BodyLabel_6">
                   <property name="text">
                    <string>自动批次</string>
-                  </property>
-                 </widget>
-                </item>
-                <item row="6" column="1">
-                 <widget class="SwitchButton" name="SwitchButton_2">
-                  <property name="toolTip">
-                   <string>使用该选项会进入特殊的退货模式</string>
-                  </property>
-                  <property name="onText">
-                   <string>开启</string>
-                  </property>
-                  <property name="offText">
-                   <string>关闭</string>
-                  </property>
-                 </widget>
-                </item>
-                <item row="9" column="0" colspan="2">
-                 <widget class="PushButton" name="PushButton">
-                  <property name="toolTip">
-                   <string>点击此处进行退货,您也可以在上方回车或者使用扫码枪</string>
-                  </property>
-                  <property name="text">
-                   <string>确认退货</string>
                   </property>
                  </widget>
                 </item>
@@ -754,8 +696,6 @@
   <tabstop>CompactDoubleSpinBox</tabstop>
   <tabstop>CompactSpinBox_2</tabstop>
   <tabstop>CompactSpinBox</tabstop>
-  <tabstop>LineEdit_3</tabstop>
-  <tabstop>PushButton</tabstop>
   <tabstop>PrimaryPushButton</tabstop>
   <tabstop>TransparentPushButton_4</tabstop>
   <tabstop>TransparentPushButton</tabstop>
@@ -766,214 +706,5 @@
  <resources>
   <include location="../resource.qrc"/>
  </resources>
- <connections>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>LineEdit_3</receiver>
-   <slot>setVisible(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>145</x>
-     <y>520</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>150</x>
-     <y>556</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>PushButton</receiver>
-   <slot>setVisible(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>188</x>
-     <y>517</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>188</x>
-     <y>609</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>PrimaryPushButton</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>222</x>
-     <y>514</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>213</x>
-     <y>650</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_4</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>235</x>
-     <y>515</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>89</x>
-     <y>439</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_3</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>202</x>
-     <y>516</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>59</x>
-     <y>351</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_2</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>246</x>
-     <y>503</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>75</x>
-     <y>296</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>LineEdit_2</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>158</x>
-     <y>503</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>158</x>
-     <y>302</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>LineEdit</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>197</x>
-     <y>503</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>184</x>
-     <y>247</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>205</x>
-     <y>510</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>84</x>
-     <y>244</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_6</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>167</x>
-     <y>513</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>85</x>
-     <y>478</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>SwitchButton</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>196</x>
-     <y>513</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>195</x>
-     <y>475</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>CompactDoubleSpinBox</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>271</x>
-     <y>514</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>247</x>
-     <y>343</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>CompactSpinBox_2</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>273</x>
-     <y>517</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>268</x>
-     <y>441</y>
-    </hint>
-   </hints>
-  </connection>
- </connections>
+ <connections/>
 </ui>
