@@ -15,6 +15,7 @@ from qfluentwidgets.components import (
 
 from src.component.auto_switch_input_guard import AutoSwitchInputGuard
 from src.component.table_behavior import TableBehavior
+from src.core.theme import Theme
 from src.interface.Ui_retrieval_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -32,6 +33,7 @@ class RetrievalView(MessageBaseView):
         self.setWindowTitle("出库")
         self.setObjectName("retrieval_view")
         self.initialize()
+        self.ui.SimpleCardWidget_3.setFixedWidth(Theme.Layout.OPERATION_PANEL_WIDTH)
         self._wave_input_guard = AutoSwitchInputGuard(
             self.get_auto_wave_switch_button(),
             self.get_wave_spinbox(),

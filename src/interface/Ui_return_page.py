@@ -130,11 +130,8 @@ class Ui_Form(object):
 
         self.LineEdit = LineEdit(self.CardWidget)
         self.LineEdit.setObjectName(u"LineEdit")
-        sizePolicy2 = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        sizePolicy2.setHorizontalStretch(0)
-        sizePolicy2.setVerticalStretch(0)
-        sizePolicy2.setHeightForWidth(self.LineEdit.sizePolicy().hasHeightForWidth())
-        self.LineEdit.setSizePolicy(sizePolicy2)
+        sizePolicy1.setHeightForWidth(self.LineEdit.sizePolicy().hasHeightForWidth())
+        self.LineEdit.setSizePolicy(sizePolicy1)
         self.LineEdit.setMaxLength(13)
         self.LineEdit.setCursorMoveStyle(Qt.LogicalMoveStyle)
         self.LineEdit.setClearButtonEnabled(True)

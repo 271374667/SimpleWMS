@@ -13,6 +13,7 @@ from qfluentwidgets.components import (
 
 from src.component.auto_switch_input_guard import AutoSwitchInputGuard
 from src.component.table_behavior import TableBehavior
+from src.core.theme import Theme
 from src.interface.Ui_storage_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -35,6 +36,7 @@ class StorageView(MessageBaseView):
         # 放在右侧工具条与表格之间，便于提交前核对件数、金额与批次
         self.ui.verticalLayout_4.insertWidget(1, self.summary_label)
         self.initialize()
+        self.ui.CardWidget.setFixedWidth(Theme.Layout.OPERATION_PANEL_WIDTH)
         self._batch_input_guard = AutoSwitchInputGuard(
             self.get_auto_switch_button(),
             self.get_batch_spinbox(),
