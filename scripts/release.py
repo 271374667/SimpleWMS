@@ -773,32 +773,12 @@ class MsiInstallDirPatcher:
         )
 
     def _insert_dir_events(self) -> None:
-        """插入目录选择页的导航、校验与浏览事件。"""
+        """插入目录选择页的导航与浏览事件。"""
         events: list[tuple[str, str, str, str, int]] = [
             ("ChangeDir", "[_BrowseProperty]", "[WIXUI_INSTALLDIR]", "1", 1),
             ("ChangeDir", "SpawnDialog", "BrowseDlg", "1", 2),
             ("Next", "SetTargetPath", "INSTALLFOLDER", "1", 1),
-            (
-                "Next",
-                "DoAction",
-                "RustValidatePath",
-                "NOT WIXUI_DONTVALIDATEPATH",
-                2,
-            ),
-            (
-                "Next",
-                "SpawnDialog",
-                "InvalidDirDlg",
-                'NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID<>"1"',
-                3,
-            ),
-            (
-                "Next",
-                "NewDialog",
-                "VerifyReadyDlg",
-                'NOT WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1"',
-                4,
-            ),
+            ("Next", "NewDialog", "VerifyReadyDlg", 'INSTALLFOLDER<>""', 2),
             ("Back", "NewDialog", "InstallScopeDlg", "1", 1),
             ("Cancel", "SpawnDialog", "CancelDlg", "1", 1),
         ]
@@ -821,6 +801,17 @@ class MsiInstallDirPatcher:
 
     def _reroute_existing_events(self) -> None:
         """把原安装向导的作用域页与确认页接入新增的目录选择页。"""
+        # Velopack 内置的 RustValidatePath 始终返回无效，移除校验事件以允许自由选择目录
+        self._exec_sql(
+            "DELETE FROM ControlEvent WHERE Dialog_='BrowseDlg' AND "
+            "Control_='OK' AND Event='DoAction' AND "
+            "Argument='RustValidatePath'"
+        )
+        self._exec_sql(
+            "DELETE FROM ControlEvent WHERE Dialog_='BrowseDlg' AND "
+            "Control_='OK' AND Event='SpawnDialog' AND "
+            "Argument='InvalidDirDlg'"
+        )
         self._exec_sql(
             "DELETE FROM ControlEvent WHERE Dialog_='InstallScopeDlg' AND "
             "Control_='Next' AND Event='NewDialog' AND "
