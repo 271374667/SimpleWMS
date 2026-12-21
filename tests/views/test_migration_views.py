@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtWidgets import QWidget
+from qfluentwidgets import ListWidget
+
 from src.common.database.migrate.types import MigrationProgress
 from src.core.value_object import MigrationHistoryItem, MigrationStatusInfo
 from src.view.migration_dialog import MigrationDialog
@@ -76,7 +79,11 @@ class TestSchemaInfoDialog:
                 ),
             ),
         )
-        dialog = SchemaInfoDialog(info)
+        parent = QWidget()
+        dialog = SchemaInfoDialog(info, parent)
         assert dialog.findChildren(type(dialog.open_backup_button))
+        assert isinstance(dialog.history_list, ListWidget)
+        assert dialog.history_list.count() == 1
         assert dialog.status_info is info
         dialog.close()
+        parent.close()
