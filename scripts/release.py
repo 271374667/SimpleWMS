@@ -117,6 +117,17 @@ def _generate_notes_from_git(root: Path) -> str:
             root,
             ["log", "--pretty=format:- %s", "--no-merges", f"{latest_tag}..HEAD"],
         )
+        if not (commits or "").strip():
+            # 先打 tag 再发布时最新 tag 指向 HEAD，改取该 tag 自身的提交区间
+            commits = _run_git(
+                root,
+                [
+                    "log",
+                    "--pretty=format:- %s",
+                    "--no-merges",
+                    f"{latest_tag}^..{latest_tag}",
+                ],
+            )
     else:
         commits = _run_git(
             root,
