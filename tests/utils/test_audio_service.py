@@ -42,6 +42,10 @@ class FakePlayer:
         self.effects: list[tuple[SoundEffect, int]] = []
         self.scan_results: list[tuple[bool, int]] = []
         self.stopped = 0
+        self.audio_devices: list[object] = []
+
+    def set_audio_device(self, device: object) -> None:
+        self.audio_devices.append(device)
 
     @property
     def is_available(self) -> bool:
@@ -200,27 +204,103 @@ class TestAudioService:
         svc.speak(SpeechText.SYS_NO_DATA)
         AudioService.reset_instance()
 
-    def test_has_audio_output_device_reflects_default_device(self, monkeypatch):
+    def test_has_audio_output_device_reflects_available_outputs(self, monkeypatch):
         class FakeDevice:
-            def __init__(self, is_null: bool) -> None:
+            def __init__(
+                self, is_null: bool, device_id: bytes = b"dev", description: str = "扬声器"
+            ) -> None:
                 self._is_null = is_null
+                self._id = device_id
+                self._description = description
 
             def isNull(self) -> bool:
                 return self._is_null
 
+            def id(self) -> bytes:
+                return self._id
+
+            def description(self) -> str:
+                return self._description
+
         class FakeMediaDevices:
-            device_is_null = False
+            outputs = [FakeDevice(False)]
+            default = FakeDevice(False)
+
+            @staticmethod
+            def audioOutputs() -> list[FakeDevice]:
+                return FakeMediaDevices.outputs
 
             @staticmethod
             def defaultAudioOutput() -> FakeDevice:
-                return FakeDevice(FakeMediaDevices.device_is_null)
+                return FakeMediaDevices.default
 
         monkeypatch.setattr(
             "src.utils.audio_service.QMediaDevices", FakeMediaDevices
         )
         assert AudioService.has_audio_output_device() is True
-        FakeMediaDevices.device_is_null = True
+        assert AudioService.list_audio_output_devices() == [("dev", "扬声器")]
+        FakeMediaDevices.outputs = [FakeDevice(True)]
         assert AudioService.has_audio_output_device() is False
+
+    def test_resolve_audio_output_device_uses_selection_or_default(self, monkeypatch):
+        class FakeDevice:
+            def __init__(self, device_id: bytes, is_default: bool = False) -> None:
+                self._id = device_id
+                self._is_default = is_default
+
+            def isNull(self) -> bool:
+                return False
+
+            def id(self) -> bytes:
+                return self._id
+
+        default = FakeDevice(b"default", is_default=True)
+        selected = FakeDevice(b"usb")
+        other = FakeDevice(b"hdmi")
+
+        class FakeMediaDevices:
+            @staticmethod
+            def audioOutputs() -> list[FakeDevice]:
+                return [default, selected, other]
+
+            @staticmethod
+            def defaultAudioOutput() -> FakeDevice:
+                return default
+
+        monkeypatch.setattr(
+            "src.utils.audio_service.QMediaDevices", FakeMediaDevices
+        )
+        assert AudioService.resolve_audio_output_device("") is default
+        assert AudioService.resolve_audio_output_device("usb") is selected
+        assert AudioService.resolve_audio_output_device("missing") is default
+
+    def test_reload_settings_applies_selected_output_device(self, service, monkeypatch):
+        fake_device = object()
+        monkeypatch.setattr(
+            AudioService,
+            "resolve_audio_output_device",
+            staticmethod(lambda device_id: fake_device),
+        )
+        cfg.set(cfg.audio_output_device, "usb")
+        service.reload_settings()
+        assert service._player.audio_devices == [fake_device]
+
+    def test_apply_settings_applies_output_device(self, service, monkeypatch):
+        fake_device = object()
+        seen: list[str] = []
+
+        def resolve(device_id: str) -> object:
+            seen.append(device_id)
+            return fake_device
+
+        monkeypatch.setattr(
+            AudioService,
+            "resolve_audio_output_device",
+            staticmethod(resolve),
+        )
+        service.apply_settings(AudioSettings(output_device_id="hdmi"))
+        assert service._player.audio_devices == [fake_device]
+        assert seen == ["hdmi"]
 
     def test_no_audio_output_device_keeps_settings_and_skips_backend(
         self, monkeypatch

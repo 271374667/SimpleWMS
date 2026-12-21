@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
-from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtMultimedia import QAudioDevice, QSoundEffect
 
 from src.common.audio.sound_effect import SoundEffect
 
@@ -89,6 +89,15 @@ class _EffectChannel:
         if self._pending:
             self._pending.popleft()
 
+    def set_audio_device(self, device: QAudioDevice) -> None:
+        """切换通道内所有发声单元使用的音频输出设备。
+
+        Args:
+            device: 目标音频输出设备。
+        """
+        for player in self._players:
+            player.setAudioDevice(device)
+
     def _on_playing_changed(self, index: int) -> None:
         """发声单元播放状态变化时释放占用并继续出队。
 
@@ -132,8 +141,18 @@ class _VoiceChannel:
         因此保持「最新播报优先」的打断语义（与 ``AudioService`` 的合成任务策略一致）。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, audio_device: QAudioDevice | None = None) -> None:
         self._player = QSoundEffect()
+        if audio_device is not None:
+            self._player.setAudioDevice(audio_device)
+
+    def set_audio_device(self, device: QAudioDevice) -> None:
+        """切换语音通道使用的音频输出设备。
+
+        Args:
+            device: 目标音频输出设备。
+        """
+        self._player.setAudioDevice(device)
 
     def play(self, path: Path, volume: float) -> None:
         """播放 WAV 语音并打断当前语音。
@@ -167,15 +186,21 @@ class SoundPlayer:
     POLYPHONY: int = 4
     QUEUE_LIMIT: int = 8
 
-    def __init__(self, sound_dir: Path) -> None:
+    def __init__(
+        self,
+        sound_dir: Path,
+        audio_device: QAudioDevice | None = None,
+    ) -> None:
         """加载音效通道并创建语音通道（必须在 GUI 线程调用）。
 
         Args:
             sound_dir: 音效 WAV 所在目录。
+            audio_device: 初始音频输出设备，``None`` 表示使用系统默认。
         """
         self._sound_dir = sound_dir
+        self._audio_device: QAudioDevice | None = audio_device
         self._channels: dict[str, _EffectChannel] = {}
-        self._voice_channel: _VoiceChannel = _VoiceChannel()
+        self._voice_channel: _VoiceChannel = _VoiceChannel(audio_device)
         self._available = False
         self._load_channels()
 
@@ -200,12 +225,25 @@ class SoundPlayer:
             players: list[QSoundEffect] = []
             for _ in range(self.POLYPHONY):
                 player = QSoundEffect()
+                if self._audio_device is not None:
+                    player.setAudioDevice(self._audio_device)
                 player.setSource(QUrl.fromLocalFile(str(path.resolve())))
                 players.append(player)
             self._channels[effect.value] = _EffectChannel(
                 players, self.QUEUE_LIMIT
             )
             self._available = True
+
+    def set_audio_device(self, device: QAudioDevice) -> None:
+        """切换所有音效与语音通道使用的音频输出设备。
+
+        Args:
+            device: 目标音频输出设备。
+        """
+        self._audio_device = device
+        for channel in self._channels.values():
+            channel.set_audio_device(device)
+        self._voice_channel.set_audio_device(device)
 
     def play(self, effect: SoundEffect, volume: int) -> None:
         """播放一个通用音效（同一音效可并发重叠，不再截断前一次播放）。

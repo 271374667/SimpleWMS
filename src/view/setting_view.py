@@ -1,6 +1,8 @@
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QFrame, QVBoxLayout, QWidget
 from qfluentwidgets import (
+    ComboBox,
     FluentIcon,
     Icon,
     OptionsSettingCard,
@@ -8,6 +10,7 @@ from qfluentwidgets import (
     ProgressBar,
     PushSettingCard,
     RangeSettingCard,
+    SettingCard,
     SettingCardGroup,
     SwitchSettingCard,
 )
@@ -71,6 +74,7 @@ class SettingView(MessageBaseView):
             enabled: 为 ``False`` 时卡片置灰且不可点击/切换，但保留原有配置值。
         """
         for card in (
+            self.audio_device_card,
             self.voice_enabled_card,
             self.sound_enabled_card,
             self.sound_volume_card,
@@ -78,6 +82,39 @@ class SettingView(MessageBaseView):
             self.voice_test_card,
         ):
             card.setEnabled(enabled)
+
+    def set_audio_output_devices(self, devices: list[tuple[str, str]]) -> None:
+        """刷新音频输出设备下拉列表，首项固定为系统默认。
+
+        Args:
+            devices: (设备 id, 显示名称) 列表。
+        """
+        combo = self.audio_device_combo
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("系统默认", userData="")
+        for device_id, description in devices:
+            combo.addItem(description, userData=device_id)
+        combo.blockSignals(False)
+
+    def set_audio_output_device(self, device_id: str) -> None:
+        """选中指定音频输出设备，设备不存在时回退系统默认。
+
+        Args:
+            device_id: 设备 id，空字符串表示系统默认。
+        """
+        combo = self.audio_device_combo
+        index = combo.findData(device_id)
+        if index < 0:
+            index = 0
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+
+    def get_audio_output_device(self) -> str:
+        """返回下拉框当前选中的音频输出设备 id。"""
+        data = self.audio_device_combo.currentData()
+        return str(data) if data else ""
 
     def _create_card_group(self) -> None:
         """创建卡片组"""
@@ -174,6 +211,19 @@ class SettingView(MessageBaseView):
             self.general_group,
         )
 
+        self.audio_device_card: SettingCard = SettingCard(
+            Icon(FluentIcon.SPEAKERS),
+            "音频输出设备",
+            "选择播放音效的音频输出设备（系统语音播报跟随系统默认设备）",
+            self.audio_group,
+        )
+        self.audio_device_combo: ComboBox = ComboBox(self.audio_device_card)
+        self.audio_device_combo.setMinimumWidth(220)
+        self.audio_device_combo.addItem("系统默认", userData="")
+        self.audio_device_card.hBoxLayout.addWidget(
+            self.audio_device_combo, 0, Qt.AlignRight
+        )
+        self.audio_device_card.hBoxLayout.addSpacing(16)
         self.voice_enabled_card: SwitchSettingCard = SwitchSettingCard(
             Icon(FluentIcon.SPEAKERS),
             "语音播报",
@@ -250,6 +300,10 @@ class SettingView(MessageBaseView):
         )
 
         self.user_manager_card.setToolTip("管理用户")
+        self.audio_device_card.setToolTip(
+            "选择播放音效使用的音频输出设备，默认使用系统默认输出设备；"
+            "系统语音播报由 Windows 语音引擎输出，固定跟随系统默认设备"
+        )
         self.voice_enabled_card.setToolTip("关闭后将不再进行人声播报")
         self.sound_enabled_card.setToolTip("关闭后将不再播放按键与操作音效")
         self.sound_volume_card.setToolTip("音效音量，范围 0-100，默认 70")
@@ -284,6 +338,7 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.user_manager_card)
         self.general_group.addSettingCard(self.check_update_card)
 
+        self.audio_group.addSettingCard(self.audio_device_card)
         self.audio_group.addSettingCard(self.voice_enabled_card)
         self.audio_group.addSettingCard(self.sound_enabled_card)
         self.audio_group.addSettingCard(self.sound_volume_card)
@@ -312,6 +367,7 @@ class SettingView(MessageBaseView):
             self.import_database_card,
             self.max_table_rows_card,
             self.user_manager_card,
+            self.audio_device_card,
             self.voice_enabled_card,
             self.sound_enabled_card,
             self.sound_volume_card,

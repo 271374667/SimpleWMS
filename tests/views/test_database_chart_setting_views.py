@@ -135,6 +135,8 @@ class TestSettingView:
             "log_rotation_days_card",
             "log_retention_days_card",
             "audio_group",
+            "audio_device_card",
+            "audio_device_combo",
             "voice_enabled_card",
             "sound_enabled_card",
             "sound_volume_card",
@@ -161,6 +163,7 @@ class TestSettingView:
         view = SettingView()
         view.set_audio_settings_enabled(False)
         for card in (
+            view.audio_device_card,
             view.voice_enabled_card,
             view.sound_enabled_card,
             view.sound_volume_card,
@@ -172,6 +175,21 @@ class TestSettingView:
         assert cfg.get(cfg.voice_enabled) is True
         assert view.voice_enabled_card.isChecked() is True
         assert view.sound_enabled_card.isChecked() is True
+
+    def test_audio_output_device_combo(self, qapp):
+        view = SettingView()
+        assert view.audio_device_combo.count() == 1
+        assert view.audio_device_combo.currentData() == ""
+        assert view.get_audio_output_device() == ""
+        view.set_audio_output_devices(
+            [("dev-1", "扬声器 (USB)"), ("dev-2", "耳机")]
+        )
+        assert view.audio_device_combo.count() == 3
+        assert view.audio_device_combo.currentData() == ""
+        view.set_audio_output_device("dev-2")
+        assert view.get_audio_output_device() == "dev-2"
+        view.set_audio_output_device("missing")
+        assert view.get_audio_output_device() == ""
 
 
 class TestCardFlyoutTableView:

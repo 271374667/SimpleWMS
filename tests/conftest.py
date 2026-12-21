@@ -44,6 +44,7 @@ _CONFIG_ITEM_NAMES = (
     "voice_enabled",
     "sound_volume",
     "voice_volume",
+    "audio_output_device",
 )
 
 

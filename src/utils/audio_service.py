@@ -1,7 +1,7 @@
 import os
 
 import loguru
-from PySide6.QtMultimedia import QMediaDevices
+from PySide6.QtMultimedia import QAudioDevice, QMediaDevices
 
 from src.common.audio.audio_settings import AudioSettings
 from src.common.audio.sound_effect import SoundEffect
@@ -47,18 +47,79 @@ class AudioService:
         self.reload_settings()
 
     @staticmethod
+    def _device_id_of(device: QAudioDevice) -> str:
+        """读取音频输出设备的稳定 id 字符串。
+
+        Args:
+            device: 音频输出设备。
+
+        Returns:
+            解码后的设备 id。
+        """
+        return bytes(device.id()).decode("utf-8", errors="replace")
+
+    @staticmethod
     def has_audio_output_device() -> bool:
         """检测系统是否存在可用的音频输出设备。
 
         Returns:
-            默认音频输出设备有效时返回 True。
+            存在至少一个有效的音频输出设备时返回 True。
         """
         try:
-            device = QMediaDevices.defaultAudioOutput()
+            devices = QMediaDevices.audioOutputs()
         except Exception as error:  # 设备探测失败按无设备处理
             loguru.logger.warning(f"检测音频输出设备失败: {error}")
             return False
-        return not device.isNull()
+        return any(not device.isNull() for device in devices)
+
+    @staticmethod
+    def list_audio_output_devices() -> list[tuple[str, str]]:
+        """列出可用音频输出设备。
+
+        Returns:
+            (设备 id, 显示名称) 列表，系统默认设备不包含在内（由界面单独提供默认项）。
+        """
+        try:
+            devices = QMediaDevices.audioOutputs()
+        except Exception as error:
+            loguru.logger.warning(f"读取音频输出设备列表失败: {error}")
+            return []
+        result: list[tuple[str, str]] = []
+        for device in devices:
+            if device.isNull():
+                continue
+            device_id = AudioService._device_id_of(device)
+            result.append((device_id, device.description() or device_id))
+        return result
+
+    @staticmethod
+    def resolve_audio_output_device(device_id: str) -> QAudioDevice | None:
+        """根据设备 id 解析音频输出设备，找不到时回退系统默认设备。
+
+        Args:
+            device_id: 目标设备 id，空字符串表示系统默认。
+
+        Returns:
+            可用的音频输出设备；没有任何有效设备时返回 None。
+        """
+        try:
+            outputs = [device for device in QMediaDevices.audioOutputs() if not device.isNull()]
+        except Exception as error:
+            loguru.logger.warning(f"读取音频输出设备列表失败: {error}")
+            return None
+        if device_id:
+            for device in outputs:
+                if AudioService._device_id_of(device) == device_id:
+                    return device
+            loguru.logger.warning(f"所选音频输出设备不存在，已回退系统默认: {device_id}")
+        try:
+            default_device = QMediaDevices.defaultAudioOutput()
+        except Exception as error:
+            loguru.logger.warning(f"读取默认音频输出设备失败: {error}")
+            default_device = None
+        if default_device is not None and not default_device.isNull():
+            return default_device
+        return outputs[0] if outputs else None
 
     def _initialize_backend(self) -> None:
         if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
@@ -69,7 +130,9 @@ class AudioService:
             loguru.logger.warning("未检测到可用的音频输出设备，已禁用音效与语音播报")
             return
         try:
-            self._player = SoundPlayer(SOUND_DIR)
+            device_id = str(cfg.get(cfg.audio_output_device) or "")
+            device = self.resolve_audio_output_device(device_id)
+            self._player = SoundPlayer(SOUND_DIR, device)
             self._tts = SystemTts()
             self._backend_ready = bool(
                 self._player.is_available or self._tts.is_available
@@ -104,8 +167,10 @@ class AudioService:
             voice_enabled=bool(cfg.get(cfg.voice_enabled)),
             sound_volume=int(cfg.get(cfg.sound_volume)),
             voice_volume=int(cfg.get(cfg.voice_volume)),
+            output_device_id=str(cfg.get(cfg.audio_output_device) or ""),
         )
         self._apply_voice_settings()
+        self._apply_output_device()
 
     def apply_settings(self, settings: AudioSettings) -> None:
         """直接应用一份音频设置快照。
@@ -115,6 +180,20 @@ class AudioService:
         """
         self._settings = settings
         self._apply_voice_settings()
+        self._apply_output_device()
+
+    def _apply_output_device(self) -> None:
+        """把当前音频设置中的输出设备同步到音效播放器。"""
+        player = self._player
+        if player is None:
+            return
+        device = self.resolve_audio_output_device(self._settings.output_device_id)
+        if device is None:
+            return
+        try:
+            player.set_audio_device(device)
+        except Exception as error:
+            loguru.logger.warning(f"切换音频输出设备失败: {error}")
 
     def _apply_voice_settings(self) -> None:
         """把当前语音音量同步到系统语音引擎。"""

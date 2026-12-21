@@ -64,6 +64,10 @@ class SettingModel:
         """设置语音音量（0-100）。"""
         self._cfg.set(cfg.voice_volume, volume)
 
+    def set_audio_output_device(self, device_id: str) -> None:
+        """设置音频输出设备 id，空字符串表示系统默认。"""
+        self._cfg.set(cfg.audio_output_device, device_id)
+
     def export_database(self, file_path: Path) -> None:
         """导出数据库"""
         data = self._setting_controller.export_database()

@@ -288,9 +288,13 @@ class _FakeEffectPlayer:
         self.stop_count = 0
         self.volume = 0.0
         self.source = ""
+        self.audio_devices: list[object] = []
         self.playingChanged = _FakeSignal()
         self.emit_on_play = emit_on_play
         self.defer_play = defer_play
+
+    def setAudioDevice(self, device: object) -> None:
+        self.audio_devices.append(device)
 
     def isPlaying(self) -> bool:
         return self.playing
@@ -468,6 +472,18 @@ class TestSoundPlayerUnified:
         assert len(channel._pending) == 2
         assert channel._pending[-1].protected is True
         assert channel._pending[-1].volume == 0.8
+
+    def test_set_audio_device_propagates_to_all_players(
+        self, monkeypatch, tmp_path: Path
+    ):
+        player, created = self._make_sound_player(monkeypatch, tmp_path)
+        device = object()
+        player.set_audio_device(device)
+        assert all(item.audio_devices == [device] for item in created)
+        # 初始化时指定设备会让所有发声单元在加载音效前就绑定该设备
+        created.clear()
+        SoundPlayer(tmp_path, device)
+        assert created and all(item.audio_devices == [device] for item in created)
 
     def test_voice_interrupts_and_stop_all(self, monkeypatch, tmp_path: Path):
         player, _ = self._make_sound_player(monkeypatch, tmp_path)

@@ -59,6 +59,7 @@ class Config(QConfig):
     voice_enabled = ConfigItem("Audio", "语音播报", True, None)
     sound_volume = RangeConfigItem("Audio", "音效音量", 70, RangeValidator(0, 100))
     voice_volume = RangeConfigItem("Audio", "语音音量", 100, RangeValidator(0, 100))
+    audio_output_device = ConfigItem("Audio", "音频输出设备", "", None)
 
     @staticmethod
     def paths_overlap(first: str | Path, second: str | Path) -> bool:

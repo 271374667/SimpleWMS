@@ -29,6 +29,10 @@ class SettingPresenter:
         self._update_presenter = UpdatePresenter()
         self._run_in_thread: QThreadWithReturn | None = None
         self._connect_singal()
+        self._view.set_audio_output_devices(AudioService.list_audio_output_devices())
+        self._view.set_audio_output_device(
+            str(cfg.get(cfg.audio_output_device) or "")
+        )
         if AudioService.instance().is_audio_device_missing:
             self._view.set_audio_settings_enabled(False)
 
@@ -264,6 +268,12 @@ class SettingPresenter:
         self.get_model().set_voice_volume(value)
         AudioService.instance().reload_settings()
 
+    def _audio_output_device_changed(self, index: int) -> None:
+        """保存用户选择的音频输出设备并立即应用。"""
+        device_id = self.get_view().get_audio_output_device()
+        self.get_model().set_audio_output_device(device_id)
+        AudioService.instance().reload_settings()
+
     def _voice_test_card_clicked(self) -> None:
         AudioService.instance().test_voice()
 
@@ -405,6 +415,9 @@ class SettingPresenter:
         )
         ui.sound_volume_card.valueChanged.connect(self._sound_volume_card_value_changed)
         ui.voice_volume_card.valueChanged.connect(self._voice_volume_card_value_changed)
+        ui.audio_device_combo.currentIndexChanged.connect(
+            self._audio_output_device_changed
+        )
         ui.voice_test_card.clicked.connect(self._voice_test_card_clicked)
         ui.check_update_card.clicked.connect(self._check_update_card_clicked)
         ui.email_account_card.clicked.connect(

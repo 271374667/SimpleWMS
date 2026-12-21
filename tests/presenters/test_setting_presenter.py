@@ -233,6 +233,30 @@ class TestSettingPresenterCards:
         assert calls.count("reload") >= 4
         assert calls.count("test") == 1
 
+    def test_audio_device_combo_updates_cfg_and_reloads(
+        self, setting_presenter, monkeypatch
+    ):
+        presenter, _ = setting_presenter
+        view = presenter.get_view()
+        calls: list[str] = []
+        fake_audio = SimpleNamespace(
+            reload_settings=lambda: calls.append("reload")
+        )
+        monkeypatch.setattr(
+            sp.AudioService,
+            "instance",
+            classmethod(lambda cls: fake_audio),
+        )
+        view.set_audio_output_devices([("dev-1", "扬声器"), ("dev-2", "耳机")])
+        view.set_audio_output_device("")
+        index = view.audio_device_combo.findData("dev-2")
+        view.audio_device_combo.setCurrentIndex(index)
+        assert cfg.get(cfg.audio_output_device) == "dev-2"
+        assert calls == ["reload"]
+        view.audio_device_combo.setCurrentIndex(0)
+        assert cfg.get(cfg.audio_output_device) == ""
+        assert calls == ["reload", "reload"]
+
     def test_email_setting_cancel_and_confirm(self, setting_presenter):
         presenter, rec = setting_presenter
         view = presenter.get_view()
