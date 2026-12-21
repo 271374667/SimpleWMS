@@ -13,6 +13,9 @@ def reset_presenter_plugin_state():
     from src.common.plugins.database_plugins.basic_search_plugin import (
         BasicSearchPlugin,
     )
+    from src.common.plugins.database_plugins.inventory_summary_plugin import (
+        InventorySummaryPlugin,
+    )
     from src.common.plugins.database_plugins.out_of_stock_plugin import OutOfStockPlugin
     from src.common.plugins.database_plugins.return_times_plugin import (
         ReturnTimesPlugin,
@@ -23,6 +26,7 @@ def reset_presenter_plugin_state():
     def _reset():
         for cls in (
             BasicSearchPlugin,
+            InventorySummaryPlugin,
             OutOfStockPlugin,
             ReturnTimesPlugin,
             UnsalablePlugin,

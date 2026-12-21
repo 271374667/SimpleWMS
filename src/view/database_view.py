@@ -1,16 +1,18 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCursor
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QWidget
 from qfluentwidgets import FluentIcon, Icon, MenuAnimationType, RoundMenu
 from qfluentwidgets.components import (
     BodyLabel,
     ComboBox,
     PrimaryPushButton,
+    PushButton,
     StrongBodyLabel,
     ToolTipFilter,
 )
 
 from src.component.mvc_table_with_pagination import MVCTableWithPagination
+from src.core.theme import Theme
 from src.interface.Ui_database_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
@@ -28,9 +30,74 @@ class DatabaseView(MessageBaseView):
             self.ui.verticalLayout_2.indexOf(self.ui.widget_2),
             self.page_info_label,
         )
+        self._create_navigation_widget()
         self.initialize()
 
         self._create_menu()
+
+    def _create_navigation_widget(self) -> None:
+        """创建分级查看的返回与明细操作栏。"""
+        self._navigation_widget = QWidget(self)
+        layout = QHBoxLayout(self._navigation_widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Theme.Spacing.S)
+        self._back_button = PushButton("返回汇总", self._navigation_widget)
+        self._context_label = BodyLabel("", self._navigation_widget)
+        self._view_detail_button = PushButton("查看明细", self._navigation_widget)
+        self._expand_range_button = PushButton("展开区间", self._navigation_widget)
+        layout.addWidget(self._back_button)
+        layout.addWidget(self._context_label)
+        layout.addStretch(1)
+        layout.addWidget(self._view_detail_button)
+        layout.addWidget(self._expand_range_button)
+        self._navigation_widget.hide()
+        self._navigation_widget.setObjectName("navigationBar")
+        self.ui.verticalLayout_2.insertWidget(
+            self.ui.verticalLayout_2.indexOf(self.ui.widget_2),
+            self._navigation_widget,
+        )
+
+    def get_navigation_widget(self) -> QWidget:
+        """获取分级导航操作栏。"""
+        return self._navigation_widget
+
+    def get_back_button(self) -> PushButton:
+        """获取返回汇总按钮。"""
+        return self._back_button
+
+    def get_context_label(self) -> BodyLabel:
+        """获取当前层级上下文标签。"""
+        return self._context_label
+
+    def get_view_detail_button(self) -> PushButton:
+        """获取查看明细按钮。"""
+        return self._view_detail_button
+
+    def get_expand_range_button(self) -> PushButton:
+        """获取展开区间按钮。"""
+        return self._expand_range_button
+
+    def set_navigation_state(
+        self,
+        is_hierarchical: bool,
+        is_detail: bool,
+        context_text: str,
+    ) -> None:
+        """更新分级导航栏显示状态。
+
+        Args:
+            is_hierarchical: 当前插件是否支持分级查看。
+            is_detail: 当前是否处于第二级明细。
+            context_text: 面包屑或操作提示文本。
+        """
+        if not is_hierarchical:
+            self._navigation_widget.hide()
+            return
+        self._navigation_widget.show()
+        self._back_button.setVisible(is_detail)
+        self._view_detail_button.setVisible(not is_detail)
+        self._expand_range_button.setVisible(is_detail)
+        self._context_label.setText(context_text)
 
     def get_plugin_select_comboBox(self) -> ComboBox:
         return self.ui.ComboBox

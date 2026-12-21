@@ -15,6 +15,7 @@ from src.utils.audio_service import AudioService
 from src.utils.background_task_control import BackgroundTaskControl
 from src.utils.excel_handler import ExcelHandler
 from src.view.database_view import DatabaseView
+from src.view.ean13_range_dialog import Ean13RangeDialog
 from src.core.theme import Theme
 
 
@@ -27,6 +28,7 @@ class DatabasePresenter:
         self._run_in_thread: QThreadWithReturn | None = None
         self._query_thread: QThreadWithReturn | None = None
         self._query_generation: int = 0
+        self._range_dialog: Ean13RangeDialog | None = None
         loguru.logger.debug(
             f"当前启用插件:{self._database_plugin_manager.get_all_plugins()}"
         )
@@ -91,6 +93,7 @@ class DatabasePresenter:
 
         # 设置表格
         self._init_table(current_plugin)
+        self._update_navigation_state()
 
     def _plugin_changed(self) -> None:
         self._invalidate_running_query()
@@ -103,6 +106,7 @@ class DatabasePresenter:
             )
             return
 
+        current_plugin.reset_view_state()
         current_plugin.bind_query_action(self._on_plugin_query_action)
 
         # 设置描述
@@ -127,11 +131,12 @@ class DatabasePresenter:
         table.reset_sort()
         table.set_total_pages(1)
         self.get_view().set_page_info(0, 1, 1)
+        self._update_navigation_state()
         # 切换插件后自动执行一次查询
         self._submit()
 
     def _invalidate_running_query(self) -> None:
-        """切换插件时让旧查询结果失效并停止未完成查询。"""
+        """切换插件或视图状态时让旧查询结果失效并停止未完成查询。"""
         self._query_generation += 1
         if BackgroundTaskControl.is_running(self._query_thread):
             BackgroundTaskControl.stop(self._query_thread)
@@ -148,11 +153,53 @@ class DatabasePresenter:
         # 设置表格
         table = self.get_view().get_table()
         table.clear()
-        table.set_dataclass(current_plugin.table_dataclass)
-        self._excel_handler.set_dataclass(current_plugin.table_dataclass)
+        table.set_dataclass(current_plugin.get_table_dataclass())
+        self._excel_handler.set_dataclass(current_plugin.get_table_dataclass())
+
+    def _update_navigation_state(self) -> None:
+        """根据当前插件和层级更新返回/明细操作栏。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if current_plugin is None or not current_plugin.is_hierarchical_view():
+            ui.set_navigation_state(False, False, "")
+            return
+        is_detail = current_plugin.is_detail_level()
+        if is_detail:
+            context_text = current_plugin.get_breadcrumb_text()
+        else:
+            context_text = "双击汇总行或选中后点击“查看明细”"
+        ui.set_navigation_state(True, is_detail, context_text)
+
+    def _get_selected_row_data(self):
+        """获取当前选中行对应的表格数据。"""
+        table = self.get_view().get_table()
+        index = table.get_table().currentIndex()
+        if not index.isValid():
+            return None
+        data = table.get_data()
+        if 0 <= index.row() < len(data):
+            return data[index.row()]
+        return None
+
+    def _refresh_after_view_state_change(self) -> None:
+        """层级切换后重置分页、更新表头与导航栏并重新查询。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if current_plugin is None:
+            return
+        self._invalidate_running_query()
+        current_plugin.set_current_page(1)
+        table = ui.get_table()
+        table.reset_current_page()
+        table.reset_sort()
+        table.set_total_pages(1)
+        ui.set_page_info(0, 1, 1)
+        self._init_table(current_plugin)
+        self._update_navigation_state()
+        self._submit()
 
     def _on_plugin_query_action(self) -> None:
-        """重置筛选项后回到第一页并自动查询。"""
+        """筛选重置或归类方式切换后回到第一页并自动查询。"""
         ui = self.get_view()
         current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
         if not current_plugin:
@@ -163,7 +210,78 @@ class DatabasePresenter:
         table.reset_current_page()
         table.reset_sort()
         ui.set_page_info(0, 1, 1)
+        self._init_table(current_plugin)
+        self._update_navigation_state()
         self._submit()
+
+    def _on_table_double_clicked(self, index) -> None:
+        """双击第一级行进入明细，或双击第二级区间行展开核对。"""
+        if not index.isValid():
+            return
+        data = self.get_view().get_table().get_data()
+        if not (0 <= index.row() < len(data)):
+            return
+        self._handle_row_activation(data[index.row()])
+
+    def _handle_row_activation(self, row) -> None:
+        """处理某一行的明细下钻或区间展开。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if current_plugin is None or not current_plugin.is_hierarchical_view():
+            return
+        if current_plugin.is_detail_level():
+            selection = current_plugin.get_range_selection(row)
+            if selection is not None:
+                self._open_range_dialog(selection)
+            return
+        if current_plugin.enter_group(row):
+            self._refresh_after_view_state_change()
+
+    def _on_view_detail_clicked(self) -> None:
+        """点击查看明细按钮进入所选汇总行的第二级。"""
+        row = self._get_selected_row_data()
+        if row is None:
+            self.get_view().show_warning_infobar(
+                "未选择行", "请先在汇总表中选中一行，或双击该行查看明细"
+            )
+            return
+        self._handle_row_activation(row)
+
+    def _on_back_clicked(self) -> None:
+        """点击返回汇总按钮回到第一级。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if current_plugin is None or not current_plugin.is_hierarchical_view():
+            return
+        if current_plugin.back_to_summary():
+            self._refresh_after_view_state_change()
+
+    def _on_expand_range_clicked(self) -> None:
+        """点击展开区间按钮打开所选区间行的逐件明细弹窗。"""
+        row = self._get_selected_row_data()
+        if row is None:
+            self.get_view().show_warning_infobar(
+                "未选择行", "请先选中一个 EAN13 区间行，或双击该行展开"
+            )
+            return
+        self._handle_row_activation(row)
+
+    def _open_range_dialog(self, selection) -> None:
+        """打开 EAN13 区间展开核对弹窗。"""
+        ui = self.get_view()
+        current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
+        if current_plugin is None:
+            return
+        dialog = Ean13RangeDialog(
+            selection,
+            lambda limit, offset: current_plugin.create_range_detail_task(
+                selection, limit=limit, offset=offset
+            ),
+            current_plugin.per_page_count,
+            parent=ui,
+        )
+        self._range_dialog = dialog
+        dialog.exec()
 
     def _on_pagination_changed(self, page: int) -> None:
         """分页器页码变化时更新当前插件页码并重新查询。"""
@@ -340,7 +458,7 @@ class DatabasePresenter:
 
         # 在主线程采集当前筛选条件与表头类型，后台线程负责查询全部结果与写文件
         export_task = current_plugin.create_query_task(limit=None, offset=None)
-        export_dataclass = current_plugin.table_dataclass
+        export_dataclass = current_plugin.get_table_dataclass()
         loguru.logger.debug(f"当前选择的全部筛选结果导出路径为{file_path}")
         view.show_state_tooltip(
             "正在导出全部筛选结果...", f"正在查询并导出到{file_path}"
@@ -411,6 +529,14 @@ class DatabasePresenter:
         ui.get_refresh_action().triggered.connect(self._reflesh)
         ui.get_export_action().triggered.connect(self._export_table)
         ui.get_export_all_action().triggered.connect(self._export_all_filtered_data)
+        ui.get_back_button().clicked.connect(self._on_back_clicked)
+        ui.get_view_detail_button().clicked.connect(self._on_view_detail_clicked)
+        ui.get_expand_range_button().clicked.connect(
+            self._on_expand_range_clicked
+        )
+        ui.get_table().get_table().doubleClicked.connect(
+            self._on_table_double_clicked
+        )
 
 
 if __name__ == "__main__":

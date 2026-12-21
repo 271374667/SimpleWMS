@@ -1,4 +1,4 @@
-"""DatabasePresenter 测试：插件切换、查询分页、刷新与表格导出。"""
+"""DatabasePresenter 测试：插件切换、分级下钻、分页、刷新与表格导出。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,12 @@ import pytest
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
-from src.core.wms_dataclass import BasicSearchDataclass
+from src.core.wms_dataclass import (
+    BasicSearchDataclass,
+    InventoryBatchSummaryDataclass,
+    InventoryWaveSummaryDataclass,
+    InventorySummaryDataclass,
+)
 from src.presenter import database_presenter as dp
 from src.presenter.database_presenter import DatabasePresenter
 from tests.presenters.helpers import (
@@ -65,18 +70,23 @@ def seeded_search_data(batch_factory, inventory_factory):
     return inv1, inv2, inv3
 
 
+def _select_plugin(combo, name: str) -> None:
+    combo.setCurrentIndex(combo.findText(name))
+
+
 class TestDatabasePresenterInitAndPlugins:
     def test_init_plugins_table_and_controls(self, database_presenter):
         presenter, _ = database_presenter
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
         assert [combo.itemText(i) for i in range(combo.count())] == [
+            "库存汇总",
             "基础搜索",
             "滞销商品",
             "脱销商品",
             "查看退货",
         ]
-        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
         assert view.get_description_label().text() == plugin.get_description()
         layout = view.get_custom_widget().layout()
         assert layout is not None and layout.count() >= 1
@@ -84,8 +94,11 @@ class TestDatabasePresenterInitAndPlugins:
         assert table.get_data() == []
         assert view.get_page_info_label().text() == "共 0 条，第 1/1 页"
         assert table.get_table().model().columnCount() == len(
-            BasicSearchDataclass.__annotations__
+            InventorySummaryDataclass.__dataclass_fields__
         )
+        assert not view.get_navigation_widget().isHidden()
+        assert view.get_back_button().isHidden()
+        assert not view.get_view_detail_button().isHidden()
 
     def test_switch_plugins_updates_description_widgets_and_table(
         self, database_presenter, seeded_search_data
@@ -94,21 +107,28 @@ class TestDatabasePresenterInitAndPlugins:
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
         table = view.get_table()
-        # 初始无数据
         assert table.get_data() == []
-        expected_counts = [1, 1, 2, 3]
-        for index, name in enumerate(["滞销商品", "脱销商品", "查看退货", "基础搜索"]):
-            combo.setCurrentIndex((index + 1) % 4 if index < 3 else 0)
+        expected_counts = {
+            "基础搜索": 3,
+            "滞销商品": 1,
+            "脱销商品": 1,
+            "查看退货": 2,
+            "库存汇总": 3,
+        }
+        for name, expected_count in expected_counts.items():
+            _select_plugin(combo, name)
             plugin = presenter._database_plugin_manager.get_plugin_by_name(
                 combo.currentText()
             )
             assert view.get_description_label().text() == plugin.get_description()
-            # 切换插件后自动执行查询并刷新分页信息
-            assert len(table.get_data()) == expected_counts[index]
+            assert len(table.get_data()) == expected_count
             assert view.get_page_info_label().text() == (
-                f"共 {expected_counts[index]} 条，第 1/1 页"
+                f"共 {expected_count} 条，第 1/1 页"
             )
             assert table._pagination.isHidden()
+        # 基础搜索保持原样且隐藏分级导航栏
+        _select_plugin(combo, "基础搜索")
+        assert view.get_navigation_widget().isHidden()
 
     def test_plugin_changed_invalid_plugin_shows_error(
         self, database_presenter, monkeypatch
@@ -127,12 +147,13 @@ class TestDatabasePresenterInitAndPlugins:
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
         table = view.get_table()
+        _select_plugin(combo, "基础搜索")
         base_plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         assert base_plugin is not None
         base_plugin.set_current_page(3)
         # 切换到其他插件后再切回，基础搜索页码应被重置为 1
-        combo.setCurrentIndex(1)
-        combo.setCurrentIndex(0)
+        _select_plugin(combo, "库存汇总")
+        _select_plugin(combo, "基础搜索")
         assert type(base_plugin).current_page == 1
         assert table._pagination.get_current_page() == 1
         # 来回切换多次后，分页信号只应触发一次 _submit
@@ -152,11 +173,11 @@ class TestDatabasePresenterInitAndPlugins:
             "error", "插件初始化失败", "插件初始化失败,没有获取到任何插件"
         )
 
-        plugin = manager.get_plugin_by_name("基础搜索")
-        monkeypatch.setattr(manager, "get_all_plugins", lambda: {"基础搜索": plugin})
+        plugin = manager.get_plugin_by_name("库存汇总")
+        monkeypatch.setattr(manager, "get_all_plugins", lambda: {"库存汇总": plugin})
         monkeypatch.setattr(manager, "get_plugin_by_name", lambda name: None)
         presenter._init_plugins()
-        assert rec.has_infobar("error", "插件初始化失败", "插件基础搜索初始化失败")
+        assert rec.has_infobar("error", "插件初始化失败")
 
     def test_get_current_plugin_invalid_text_returns_none(self, database_presenter):
         presenter, _ = database_presenter
@@ -199,12 +220,12 @@ class TestDatabasePresenterQueryAndExport:
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
         table = view.get_table()
-        for index in range(4):
+        for index in range(5):
             combo.setCurrentIndex(index)
             view.get_submit_button().click()
             assert len(table.get_data()) > 0, f"插件索引 {index} 没有查询结果"
         # 切回基础搜索为分页测试做准备
-        combo.setCurrentIndex(0)
+        _select_plugin(combo, "基础搜索")
         view.get_submit_button().click()
         assert len(table.get_data()) == 3
 
@@ -214,7 +235,7 @@ class TestDatabasePresenterQueryAndExport:
         presenter, rec = database_presenter
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
-        combo.setCurrentIndex(0)
+        _select_plugin(combo, "基础搜索")
         plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         plugin.per_page_count = 50
         plugin.set_current_page(1)
@@ -228,7 +249,7 @@ class TestDatabasePresenterQueryAndExport:
         presenter, _ = database_presenter
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
-        combo.setCurrentIndex(0)
+        _select_plugin(combo, "基础搜索")
         plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         plugin.per_page_count = 2
         view.get_submit_button().click()
@@ -253,7 +274,7 @@ class TestDatabasePresenterQueryAndExport:
         monkeypatch.setattr(dp, "QThreadWithReturn", ImmediateQThreadWithReturn)
         presenter = DatabasePresenter()
         view = presenter.get_view()
-        assert [row.商品名称 for row in view.get_table().get_data()] == ["启动查询衣"]
+        assert [row.产品名称 for row in view.get_table().get_data()] == ["启动查询衣"]
         assert view.get_page_info_label().text() == "共 1 条，第 1/1 页"
 
     def test_pagination_invalid_input_shows_visible_warning(
@@ -261,6 +282,7 @@ class TestDatabasePresenterQueryAndExport:
     ):
         presenter, rec = database_presenter
         view = presenter.get_view()
+        _select_plugin(view.get_plugin_select_comboBox(), "基础搜索")
         plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         plugin.per_page_count = 2
         view.get_submit_button().click()
@@ -277,6 +299,7 @@ class TestDatabasePresenterQueryAndExport:
     ):
         presenter, rec = database_presenter
         view = presenter.get_view()
+        _select_plugin(view.get_plugin_select_comboBox(), "基础搜索")
         plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         plugin.per_page_count = 2
         view.get_submit_button().click()
@@ -304,6 +327,7 @@ class TestDatabasePresenterQueryAndExport:
         presenter, _ = database_presenter
         view = presenter.get_view()
         combo = view.get_plugin_select_comboBox()
+        _select_plugin(combo, "基础搜索")
         table = view.get_table()
         view.get_submit_button().click()
         table.get_table().sortByColumn(1, Qt.SortOrder.AscendingOrder)
@@ -314,7 +338,7 @@ class TestDatabasePresenterQueryAndExport:
         view.get_refresh_action().trigger()
         # 刷新只重新查询，不清除当前排序状态
         assert table._table.get_sort_column_value() is not None
-        combo.setCurrentIndex(1)
+        _select_plugin(combo, "库存汇总")
         assert table._table.get_sort_column_value() is None
 
     def test_refresh_action_refreshes_data(
@@ -331,6 +355,7 @@ class TestDatabasePresenterQueryAndExport:
     ):
         presenter, rec = database_presenter
         view = presenter.get_view()
+        _select_plugin(view.get_plugin_select_comboBox(), "基础搜索")
         view.get_refresh_action().trigger()
         table_data = view.get_table().get_data()
         assert len(table_data) == 3
@@ -361,6 +386,47 @@ class TestDatabasePresenterQueryAndExport:
         assert rec.finish_tooltips[-1][0] == "成功"
         assert rec.finish_tooltips[-1][1] == f"数据已经成功导出到{target}"
 
+    def test_export_summary_and_detail_use_current_level_dataclass(
+        self, database_presenter, seeded_search_data, tmp_path: Path, monkeypatch
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        view.get_submit_button().click()
+
+        class FakeDialog:
+            result = ("", "")
+
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return FakeDialog.result
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+
+        summary_target = tmp_path / "summary.xlsx"
+        FakeDialog.result = (str(summary_target), "Excel Files (*.xlsx)")
+        view.get_export_all_action().trigger()
+        summary_rows = list(
+            openpyxl.load_workbook(summary_target).active.iter_rows(values_only=True)
+        )
+        assert summary_rows[0] == tuple(
+            InventorySummaryDataclass.__dataclass_fields__.keys()
+        )
+        assert len(summary_rows) == 4
+
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
+        assert plugin.enter_group(view.get_table().get_data()[0]) is True
+        presenter._refresh_after_view_state_change()
+        detail_target = tmp_path / "detail.xlsx"
+        FakeDialog.result = (str(detail_target), "Excel Files (*.xlsx)")
+        view.get_export_all_action().trigger()
+        detail_rows = list(
+            openpyxl.load_workbook(detail_target).active.iter_rows(values_only=True)
+        )
+        assert detail_rows[0] == tuple(
+            InventoryBatchSummaryDataclass.__dataclass_fields__.keys()
+        )
+        assert len(detail_rows) == 2
+
     def test_export_action_voice_and_effect(
         self,
         database_presenter,
@@ -375,6 +441,7 @@ class TestDatabasePresenterQueryAndExport:
         )
         presenter, _ = database_presenter
         view = presenter.get_view()
+        _select_plugin(view.get_plugin_select_comboBox(), "基础搜索")
         view.get_refresh_action().trigger()
 
         class FakeDialog:
@@ -424,6 +491,7 @@ class TestDatabasePresenterQueryAndExport:
     ):
         presenter, rec = database_presenter
         view = presenter.get_view()
+        _select_plugin(view.get_plugin_select_comboBox(), "基础搜索")
         plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
         plugin.per_page_count = 2
         view.get_submit_button().click()
@@ -519,7 +587,7 @@ class TestDatabasePresenterQueryAndExport:
         self, database_presenter, monkeypatch
     ):
         presenter, rec = database_presenter
-        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
 
         def failing_task():
             def run():
@@ -542,7 +610,7 @@ class TestDatabasePresenterQueryAndExport:
         self, database_presenter, monkeypatch
     ):
         presenter, _ = database_presenter
-        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
         called: list[bool] = []
         monkeypatch.setattr(
             plugin,
@@ -561,3 +629,107 @@ class TestDatabasePresenterQueryAndExport:
         presenter.shutdown_background_tasks()
         assert fake_thread.cancelled is True
         assert fake_thread.force_stop is True
+
+
+class TestDatabasePresenterHierarchy:
+    def test_drill_down_and_back_resets_page_and_table(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
+        plugin.per_page_count = 1
+        view.get_submit_button().click()
+        summary_row = view.get_table().get_data()[0]
+        assert presenter._handle_row_activation(summary_row) is None
+        assert plugin.is_detail_level() is True
+        assert plugin.current_level == 2
+        assert plugin.current_page == 1
+        assert view.get_table().get_table().model().columnCount() == len(
+            InventoryBatchSummaryDataclass.__dataclass_fields__
+        )
+        assert len(view.get_table().get_data()) == 1
+        assert view.get_context_label().text().startswith("牌 / ")
+        assert not view.get_back_button().isHidden()
+        assert view.get_view_detail_button().isHidden()
+        assert not view.get_expand_range_button().isHidden()
+
+        view.get_back_button().click()
+        assert plugin.current_level == 1
+        assert view.get_table().get_table().model().columnCount() == len(
+            InventorySummaryDataclass.__dataclass_fields__
+        )
+        assert len(view.get_table().get_data()) == 1
+        assert view.get_back_button().isHidden()
+        assert not view.get_view_detail_button().isHidden()
+
+    def test_view_detail_button_enters_group_or_warns_without_selection(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        view.get_submit_button().click()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
+        view.get_table().get_table().setCurrentIndex(
+            view.get_table().get_table().model().index(999, 0)
+        )
+        view.get_view_detail_button().click()
+        assert rec.has_infobar("warning", "未选择行")
+
+        view.get_table().get_table().setCurrentIndex(
+            view.get_table().get_table().model().index(0, 0)
+        )
+        view.get_view_detail_button().click()
+        assert plugin.is_detail_level() is True
+        view.get_expand_range_button().click()
+        assert rec.has_infobar("warning", "未选择行")
+
+    def test_dimension_toggle_in_detail_switches_table_dataclass(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        view.get_submit_button().click()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("库存汇总")
+        presenter._handle_row_activation(view.get_table().get_data()[0])
+        assert plugin.is_detail_level() is True
+        assert view.get_table().get_table().model().columnCount() == len(
+            InventoryBatchSummaryDataclass.__dataclass_fields__
+        )
+        plugin.custom_widget.get_mode_combo().setCurrentIndex(1)
+        assert plugin.is_detail_level() is True
+        assert view.get_table().get_table().model().columnCount() == len(
+            InventoryWaveSummaryDataclass.__dataclass_fields__
+        )
+        assert len(view.get_table().get_data()) >= 1
+
+    def test_range_activation_opens_dialog(
+        self, database_presenter, seeded_search_data, monkeypatch
+    ):
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        view.get_submit_button().click()
+        calls: list[object] = []
+
+        class FakeDialog:
+            def __init__(self, selection, factory, per_page_count, parent=None):
+                calls.append(("init", selection, factory, per_page_count, parent))
+
+            def exec(self):
+                calls.append(("exec",))
+                return 0
+
+        monkeypatch.setattr(dp, "Ean13RangeDialog", FakeDialog)
+        presenter._handle_row_activation(view.get_table().get_data()[0])
+        detail_row = view.get_table().get_data()[0]
+        presenter._handle_row_activation(detail_row)
+        assert calls[0][0] == "init"
+        selection = calls[0][1]
+        assert selection.count >= 1
+        assert selection.start_ean13 == selection.end_ean13
+        assert calls[0][3] == presenter._database_plugin_manager.get_plugin_by_name(
+            "库存汇总"
+        ).per_page_count
+        assert calls[1] == ("exec",)
+        presenter._handle_row_activation(detail_row)
+        assert calls[-1] == ("exec",)

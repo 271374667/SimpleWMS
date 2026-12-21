@@ -10,6 +10,7 @@ from src.common.plugins.plugin_base import (
     Chart,
     ChartSet,
     DatabasePluginBase,
+    HierarchicalDatabasePlugin,
     PluginBase,
 )
 from src.common.plugins.plugin_manager import (
@@ -131,6 +132,62 @@ class TestPluginBase:
         assert chart_set.has_initialize is False
 
 
+class TestHierarchicalDatabasePlugin:
+    def test_enter_back_range_selection_and_defaults(self, qapp):
+        from src.core.wms_dataclass import (
+            InventoryBatchSummaryDataclass,
+            InventorySummaryDataclass,
+        )
+
+        class DummyHierarchy(HierarchicalDatabasePlugin):
+            plugin_name = "dummy_hierarchy"
+            has_custom_widget = False
+            level1_table_dataclass = InventorySummaryDataclass
+            level2_table_dataclass = InventoryBatchSummaryDataclass
+
+            def get_data(self, limit=None, offset=None):
+                return []
+
+            def get_description(self):
+                return "desc"
+
+            def get_custom_widget(self):
+                return None
+
+            def _connect_signals(self):
+                pass
+
+            def _initialize(self):
+                from src.common.database.controller.database_plugin_controller import (
+                    DatabasePluginController,
+                )
+
+                self._database_plugin_controller = DatabasePluginController()
+
+        plugin = DummyHierarchy()
+        assert plugin.is_hierarchical_view() is True
+        assert plugin.is_detail_level() is False
+        assert plugin.get_table_dataclass() is InventorySummaryDataclass
+        assert plugin.back_to_summary() is False
+        row = InventorySummaryDataclass("A", "T恤", 3, 2, 1)
+        assert plugin.enter_group(row) is True
+        assert plugin.is_detail_level() is True
+        assert plugin.get_breadcrumb_text() == "A / T恤"
+        assert plugin.get_table_dataclass() is InventoryBatchSummaryDataclass
+        assert plugin.get_range_selection(row) is None
+        assert plugin.back_to_summary() is True
+        assert plugin.get_breadcrumb_text() == "dummy_hierarchy"
+        assert plugin.enter_group(object()) is False
+
+        selection = plugin._make_range_selection(
+            "0000000000017", "0000000000017", 1, "title"
+        )
+        assert selection.start_id == 1
+        assert selection.end_id == 1
+        assert selection.count == 1
+        assert selection.title == "title"
+
+
 class TestPluginManagerBase:
     def test_register_get_and_duplicate(self):
         class Manager(PluginManagerBase):
@@ -171,15 +228,17 @@ class TestPluginManagerBase:
 
 
 class TestConcreteManagers:
-    def test_database_plugin_manager_registers_four(self):
+    def test_database_plugin_manager_registers_five(self):
         mgr = DatabasePluginManager()
         plugins = mgr.get_all_plugins()
         assert list(plugins.keys()) == [
+            "库存汇总",
             "基础搜索",
             "滞销商品",
             "脱销商品",
             "查看退货",
         ]
+        assert mgr.get_plugin_by_name("库存汇总") is plugins["库存汇总"]
         assert mgr.get_plugin_by_name("基础搜索") is plugins["基础搜索"]
         assert mgr.get_plugin_by_name("不存在") is None
         # 实例级状态：再次实例化得到独立的插件字典与插件对象

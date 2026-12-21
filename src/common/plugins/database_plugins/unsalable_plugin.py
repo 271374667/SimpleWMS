@@ -8,10 +8,20 @@ from qfluentwidgets import BodyLabel, SpinBox, ToolTipFilter
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
 )
-from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
+from src.common.database.utils import convert
+from src.common.plugins.plugin_base import (
+    DataQueryOutcome,
+    HierarchicalDatabasePlugin,
+    RangeSelection,
+)
 from src.config import cfg
 from src.core.theme import Theme
-from src.core.wms_dataclass import UnsalableDataclass
+from src.core.wms_dataclass import (
+    DataclassBase,
+    UnsalableDataclass,
+    UnsalableDetailDataclass,
+    UnsalableSummaryDataclass,
+)
 
 
 class UnsalableWidget(QWidget):
@@ -155,9 +165,8 @@ class UnsalableWidget(QWidget):
             )
 
 
-class UnsalablePlugin(DatabasePluginBase):
-    """
-    滞销售商品插件
+class UnsalablePlugin(HierarchicalDatabasePlugin):
+    """滞销售商品插件，按品牌/产品名称汇总并下钻到批次与 EAN13 区间。
 
     滞销分为3个阶段，第一个阶段如果大于等于3天内小于7条库存量大于50%，那么就会被标记为轻微滞销
     第二个阶段如果大于7天，库存量还剩70%的商品，那么就会被标记为中等滞销
@@ -167,7 +176,8 @@ class UnsalablePlugin(DatabasePluginBase):
     """
 
     plugin_name: str = "滞销商品"
-    table_dataclass = UnsalableDataclass
+    level1_table_dataclass = UnsalableSummaryDataclass
+    level2_table_dataclass = UnsalableDetailDataclass
     has_custom_widget: bool = True
     has_initialize: bool = True
     # 用于控制分页
@@ -177,18 +187,30 @@ class UnsalablePlugin(DatabasePluginBase):
 
     def get_data(
         self, limit: Optional[int] = None, offset: Optional[int] = None
-    ) -> list[UnsalableDataclass]:
+    ) -> list[DataclassBase]:
         settings = self._capture_thresholds()
-        return self._query_data(settings, limit=limit, offset=offset)
+        return self._query_data(
+            settings,
+            self.current_level,
+            self.selected_brand,
+            self.selected_item_name,
+            limit=limit,
+            offset=offset,
+        )
 
     def create_query_task(
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> Callable[[], DataQueryOutcome]:
-        """在主线程读取阈值后生成后台查询任务。"""
+        """在主线程读取阈值和层级后生成后台查询任务。"""
         settings = self._capture_thresholds()
+        level = self.current_level
+        brand = self.selected_brand
+        item_name = self.selected_item_name
 
         def run() -> DataQueryOutcome:
-            rows = self._query_data(settings, limit=limit, offset=offset)
+            rows = self._query_data(
+                settings, level, brand, item_name, limit=limit, offset=offset
+            )
             return DataQueryOutcome(
                 rows=rows,
                 total_pages=self.total_pages,
@@ -207,57 +229,158 @@ class UnsalablePlugin(DatabasePluginBase):
             self._custom_widget.third_stage_day_spin_box.value(),
         )
 
+    @staticmethod
+    def _matches_threshold(
+        each: UnsalableDataclass,
+        settings: tuple[int, int, int, int, int],
+    ) -> bool:
+        """按原有滞销阈值规则判断单个分组是否命中。"""
+        level_1_day, level_1_value, level_2_day, level_2_value, level_3_day = settings
+        level_1_condition = (
+            (each.入库天数 >= level_1_day)
+            and (each.入库天数 < level_2_day)
+            and (each.存货率 >= level_1_value)
+        )
+        level_2_condition = (each.入库天数 >= level_2_day) and (
+            each.存货率 >= level_2_value
+        )
+        level_3_condition = each.入库天数 >= level_3_day
+        return level_1_condition or level_2_condition or level_3_condition
+
     def _query_data(
         self,
         settings: tuple[int, int, int, int, int],
+        level: int,
+        brand: Optional[str],
+        item_name: Optional[str],
         limit: Optional[int] = None,
         offset: Optional[int] = None,
-    ) -> list[UnsalableDataclass]:
-        """按采集到的阈值执行数据库查询、滞销筛选与分页。"""
+    ) -> list[DataclassBase]:
+        """按原有阈值筛选滞销分组，并按层级输出汇总或区间明细。"""
         unsalable_data = self._database_plugin_controller.get_unsalable_data()
-        level_1_day, level_1_value, level_2_day, level_2_value, level_3_day = settings
-
-        # 这里是对数据进行筛选
-        result: list[UnsalableDataclass] = []
-
-        for each in unsalable_data:
-            level_1_condition = (
-                (each.入库天数 >= level_1_day)
-                and (each.入库天数 < level_2_day)
-                and (each.存货率 >= level_1_value)
+        matched = [
+            each
+            for each in unsalable_data
+            if self._matches_threshold(each, settings)
+        ]
+        if level == 2:
+            return self._build_detail_rows(
+                matched, brand, item_name, limit=limit, offset=offset
             )
-            level_2_condition = (each.入库天数 >= level_2_day) and (
-                each.存货率 >= level_2_value
+        return self._build_summary_rows(matched, limit=limit, offset=offset)
+
+    def _build_summary_rows(
+        self,
+        matched: list[UnsalableDataclass],
+        limit: Optional[int],
+        offset: Optional[int],
+    ) -> list[DataclassBase]:
+        """把命中的批次分组按品牌与产品名称汇总。"""
+        grouped: dict[tuple[str, str], list[int]] = {}
+        for each in matched:
+            key = (each.品牌名称, each.商品名称)
+            value = grouped.setdefault(key, [0, 0, 0])
+            value[0] += 1
+            value[1] += each.库存量
+            value[2] += each.总数
+        summary_rows = [
+            UnsalableSummaryDataclass(
+                品牌名称=brand,
+                产品名称=item_name,
+                批次数=values[0],
+                滞销件数=values[1],
+                总数=values[2],
             )
-            level_3_condition = each.入库天数 >= level_3_day
-            if level_1_condition or level_2_condition or level_3_condition:
-                result.append(each)
-        self.total_count = len(result)
+            for (brand, item_name), values in grouped.items()
+        ]
+        summary_rows.sort(
+            key=lambda row: (-row.滞销件数, row.品牌名称, row.产品名称)
+        )
+        self.total_count = len(summary_rows)
         self.total_pages = max(1, math.ceil(self.total_count / self.per_page_count))
-        if offset:
-            result = result[offset:]
-        if limit is not None:
-            result = result[:limit]
-        return result
+        start = offset or 0
+        end = start + limit if limit is not None else None
+        page_rows: list[DataclassBase] = []
+        page_rows.extend(summary_rows[start:end])
+        return page_rows
 
-    get_data.__doc__ = DatabasePluginBase.get_data.__doc__
+    def _build_detail_rows(
+        self,
+        matched: list[UnsalableDataclass],
+        brand: Optional[str],
+        item_name: Optional[str],
+        limit: Optional[int],
+        offset: Optional[int],
+    ) -> list[DataclassBase]:
+        """把选中品牌产品下的命中批次展开为 EAN13 连续区间。"""
+        if brand is None or item_name is None:
+            self.total_count = 0
+            self.total_pages = 1
+            return []
+        selected = [
+            each
+            for each in matched
+            if each.品牌名称 == brand and each.商品名称 == item_name
+        ]
+        metrics_by_batch = {each.批次编号: each for each in selected}
+        raw_rows, total_count = self._database_plugin_controller.get_unsold_ranges(
+            brand,
+            item_name,
+            list(metrics_by_batch),
+            limit=limit,
+            offset=offset,
+        )
+        self.total_count = total_count
+        self.total_pages = max(1, math.ceil(total_count / self.per_page_count))
+        detail_rows: list[DataclassBase] = []
+        for batch_serial, batch_time, start_id, end_id, item_count in raw_rows:
+            group = metrics_by_batch.get(batch_serial)
+            if group is None:
+                continue
+            detail_rows.append(
+                UnsalableDetailDataclass(
+                    批次编号=batch_serial,
+                    入库日期=batch_time.date(),
+                    入库天数=group.入库天数,
+                    库存量=group.库存量,
+                    总数=group.总数,
+                    存货率=group.存货率,
+                    起始EAN13=convert.EAN13Converter.convert_id_to_ean13(
+                        int(start_id)
+                    ),
+                    结束EAN13=convert.EAN13Converter.convert_id_to_ean13(
+                        int(end_id)
+                    ),
+                    件数=int(item_count),
+                )
+            )
+        return detail_rows
+
+    def get_range_selection(self, row: DataclassBase) -> Optional[RangeSelection]:
+        if not isinstance(row, UnsalableDetailDataclass):
+            return None
+        return self._make_range_selection(
+            row.起始EAN13,
+            row.结束EAN13,
+            row.件数,
+            f"{self.get_breadcrumb_text()} · 批次 {row.批次编号}",
+        )
 
     def get_description(self) -> str:
         return (
             "该插件用于筛选滞销商品,逻辑为根据批次,品牌,商品名称进行分组筛选\n"
+            "先按品牌与产品名称汇总,点击后查看批次详情与 EAN13 区间\n"
             "其中存货率为(库存量/总量)的百分比,存放天数为从入库开始到今天为止的天数"
         )
 
-    get_description.__doc__ = DatabasePluginBase.get_description.__doc__
-
     def get_custom_widget(self) -> QWidget:
         self._custom_widget = UnsalableWidget()
+        self.custom_widget = self._custom_widget
         return self._custom_widget
-
-    get_custom_widget.__doc__ = DatabasePluginBase.get_custom_widget.__doc__
 
     def _initialize(self) -> None:
         self._custom_widget = UnsalableWidget()
+        self.custom_widget = self._custom_widget
         self._database_plugin_controller = DatabasePluginController()
 
     def _connect_signals(self) -> None: ...

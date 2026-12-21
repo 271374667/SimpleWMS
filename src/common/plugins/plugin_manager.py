@@ -4,6 +4,9 @@ from typing import Generic, Optional, TypeVar
 
 from src.common.plugins.chart_plugins.inventory_chart import BrandChartSet
 from src.common.plugins.database_plugins.basic_search_plugin import BasicSearchPlugin
+from src.common.plugins.database_plugins.inventory_summary_plugin import (
+    InventorySummaryPlugin,
+)
 from src.common.plugins.database_plugins.out_of_stock_plugin import OutOfStockPlugin
 from src.common.plugins.database_plugins.return_times_plugin import ReturnTimesPlugin
 from src.common.plugins.database_plugins.unsalable_plugin import UnsalablePlugin
@@ -54,6 +57,9 @@ class DatabasePluginManager(PluginManagerBase[DatabasePluginBase]):
         super().__init__()
         # 为了让pyinstaller能够识别，所以还是用了实例化的方法
 
+        self.plugins.setdefault(
+            InventorySummaryPlugin.plugin_name, InventorySummaryPlugin()
+        )
         self.plugins.setdefault(BasicSearchPlugin.plugin_name, BasicSearchPlugin())
         self.plugins.setdefault(UnsalablePlugin.plugin_name, UnsalablePlugin())
         self.plugins.setdefault(OutOfStockPlugin.plugin_name, OutOfStockPlugin())

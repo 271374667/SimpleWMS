@@ -24,6 +24,21 @@ class TestDatabaseView:
         assert view.get_custom_widget() is not None
         assert view.get_description_label() is not None
         assert view.get_submit_button() is not None
+        assert view.get_back_button().text() == "返回汇总"
+        assert view.get_view_detail_button().text() == "查看明细"
+        assert view.get_expand_range_button().text() == "展开区间"
+        assert view.get_context_label() is not None
+        view.set_navigation_state(True, False, "汇总提示")
+        assert not view.get_navigation_widget().isHidden()
+        assert view.get_back_button().isHidden()
+        assert not view.get_view_detail_button().isHidden()
+        assert view.get_context_label().text() == "汇总提示"
+        view.set_navigation_state(True, True, "A / T恤")
+        assert not view.get_back_button().isHidden()
+        assert view.get_view_detail_button().isHidden()
+        assert not view.get_expand_range_button().isHidden()
+        view.set_navigation_state(False, False, "")
+        assert view.get_navigation_widget().isHidden()
         assert view.get_refresh_action().text() == "刷新"
         assert view.get_export_action().text() == "导出当前页"
         assert view.get_export_current_page_action().text() == "导出当前页"

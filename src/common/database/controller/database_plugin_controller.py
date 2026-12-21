@@ -6,6 +6,9 @@ from sqlalchemy.orm import Query
 from sqlalchemy.sql import sqltypes
 
 from src.common.database.entity import model
+from src.common.database.service.database_analysis_service import (
+    DatabaseAnalysisService,
+)
 from src.common.database.service.get_attribute_service import (
     GetAttributeService,
     GetModelService,
@@ -16,8 +19,14 @@ from src.core.enums import BasicSearchCombboxOperationEnum
 from src.core.wms_dataclass import (
     BasicSearchDataclass,
     BasicSearchParameterDataclass,
+    Ean13RangeItemDataclass,
+    InventoryBatchSummaryDataclass,
+    InventorySummaryDataclass,
+    InventoryWaveSummaryDataclass,
     OutOfStockDataclass,
     ReturnTimesDataclass,
+    ReturnTimesDetailDataclass,
+    ReturnTimesSummaryDataclass,
     UnsalableDataclass,
 )
 
@@ -26,6 +35,16 @@ class DatabasePluginController:
     def __init__(self):
         self._get_attribute_service = GetAttributeService()
         self._get_model_service = GetModelService()
+        self._analysis_service = DatabaseAnalysisService()
+
+    @staticmethod
+    def _to_datetime(value: object) -> datetime:
+        """把原生 SQL 查询返回的日期时间文本转换为 datetime。"""
+        if isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            return datetime.fromisoformat(value)
+        raise TypeError(f"无法解析数据库日期时间值: {value!r}")
 
     def _get_unsold_sale_summary(
         self, limit: Optional[int] = None, offset: Optional[int] = None
@@ -96,6 +115,197 @@ class DatabasePluginController:
             for item_name, brand, batch_serial, stay_days, unsold_count, total_count, rate in self._get_unsold_sale_summary(
                 limit=limit, offset=offset
             )
+        ]
+
+    def get_inventory_summary_groups(
+        self,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[InventorySummaryDataclass], int]:
+        """获取库存汇总第一级的分组数据与分组总数。"""
+        rows, total_count = self._analysis_service.get_inventory_summary_groups(
+            limit=limit, offset=offset
+        )
+        return [
+            InventorySummaryDataclass(
+                品牌名称=brand,
+                产品名称=item_name,
+                总件数=total,
+                在库件数=unsold,
+                已售件数=sold,
+            )
+            for brand, item_name, total, unsold, sold in rows
+        ], total_count
+
+    def get_inventory_batch_ranges(
+        self,
+        brand: str,
+        item_name: str,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[InventoryBatchSummaryDataclass], int]:
+        """获取库存汇总按批次归类的 EAN13 连续区间。"""
+        rows, total_count = self._analysis_service.get_inventory_batch_ranges(
+            brand, item_name, limit=limit, offset=offset
+        )
+        return [
+            InventoryBatchSummaryDataclass(
+                批次编号=str(batch_serial),
+                入库日期=self._to_datetime(batch_time).date(),
+                起始EAN13=convert.EAN13Converter.convert_id_to_ean13(
+                    int(start_id)
+                ),
+                结束EAN13=convert.EAN13Converter.convert_id_to_ean13(int(end_id)),
+                件数=int(item_count),
+                在库件数=int(unsold),
+                已售件数=int(sold),
+            )
+            for batch_serial, batch_time, start_id, end_id, item_count, unsold, sold in rows
+        ], total_count
+
+    def get_inventory_wave_ranges(
+        self,
+        brand: str,
+        item_name: str,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[InventoryWaveSummaryDataclass], int]:
+        """获取库存汇总按波次归类的 EAN13 连续区间。"""
+        rows, total_count = self._analysis_service.get_inventory_wave_ranges(
+            brand, item_name, limit=limit, offset=offset
+        )
+        return [
+            InventoryWaveSummaryDataclass(
+                波次编号=str(wave_serial),
+                出库日期=(
+                    self._to_datetime(wave_time).date()
+                    if wave_time is not None
+                    else None
+                ),
+                起始EAN13=convert.EAN13Converter.convert_id_to_ean13(
+                    int(start_id)
+                ),
+                结束EAN13=convert.EAN13Converter.convert_id_to_ean13(int(end_id)),
+                件数=int(item_count),
+                在库件数=int(unsold),
+                已售件数=int(sold),
+            )
+            for wave_serial, wave_time, start_id, end_id, item_count, unsold, sold in rows
+        ], total_count
+
+    def get_unsold_ranges(
+        self,
+        brand: str,
+        item_name: str,
+        batch_serials: list[str],
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[tuple[str, datetime, int, int, int]], int]:
+        """获取指定批次内未售件的 EAN13 连续区间原始行。"""
+        rows, total_count = self._analysis_service.get_unsold_ranges(
+            brand,
+            item_name,
+            batch_serials,
+            limit=limit,
+            offset=offset,
+        )
+        return [
+            (
+                str(batch_serial),
+                self._to_datetime(batch_time),
+                int(start_id),
+                int(end_id),
+                int(item_count),
+            )
+            for batch_serial, batch_time, start_id, end_id, item_count in rows
+        ], total_count
+
+    def get_return_summary_groups(
+        self,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[ReturnTimesSummaryDataclass], int]:
+        """获取查看退货第一级的分组数据与分组总数。"""
+        rows, total_count = self._analysis_service.get_return_summary_groups(
+            start_date=start_date,
+            end_date=end_date,
+            limit=limit,
+            offset=offset,
+        )
+        return [
+            ReturnTimesSummaryDataclass(
+                品牌名称=brand,
+                产品名称=item_name,
+                退货件数=item_count,
+                累计退货次数=return_sum,
+            )
+            for brand, item_name, item_count, return_sum in rows
+        ], total_count
+
+    def get_return_ranges(
+        self,
+        brand: str,
+        item_name: str,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> tuple[list[ReturnTimesDetailDataclass], int]:
+        """获取查看退货第二级的 EAN13 连续区间。"""
+        rows, total_count = self._analysis_service.get_return_ranges(
+            brand,
+            item_name,
+            start_date=start_date,
+            end_date=end_date,
+            limit=limit,
+            offset=offset,
+        )
+        return [
+            ReturnTimesDetailDataclass(
+                批次编号=str(batch_serial),
+                入库日期=self._to_datetime(batch_time).date(),
+                起始EAN13=convert.EAN13Converter.convert_id_to_ean13(
+                    int(start_id)
+                ),
+                结束EAN13=convert.EAN13Converter.convert_id_to_ean13(int(end_id)),
+                件数=int(item_count),
+                退货次数合计=int(return_sum or 0),
+            )
+            for batch_serial, batch_time, start_id, end_id, item_count, return_sum in rows
+        ], total_count
+
+    def get_range_detail_items(
+        self,
+        start_id: int,
+        end_id: int,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> list[Ean13RangeItemDataclass]:
+        """获取 EAN13 区间展开后的逐件库存明细。"""
+        query = (
+            self._get_model_service.get_all_data()
+            .filter(model.Inventory.id >= start_id, model.Inventory.id <= end_id)
+            .order_by(model.Inventory.id)
+        )
+        if limit is not None:
+            query = query.limit(limit)
+        if offset is not None:
+            query = query.offset(offset)
+        return [
+            Ean13RangeItemDataclass(
+                EAN13码=convert.EAN13Converter.convert_id_to_ean13(each[0].id),
+                产品名称=str(each[0].item_name),
+                品牌名称=str(each[0].brand),
+                批次编号=str(each[1].batch_serial_number),
+                波次编号=str(each[2].wave_serial_number) if each[2] else "",
+                入库日期=each[1].created_time.date(),
+                是否售出=bool(each[0].is_sold),
+                退货次数=each[0].return_times,
+                价格=each[0].price,
+            )
+            for each in query.all()
         ]
 
     def _build_return_query(

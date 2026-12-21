@@ -9,8 +9,12 @@ import pytest
 from src.common.database.controller.database_plugin_controller import (
     DatabasePluginController,
 )
-from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
-from src.core.wms_dataclass import BasicSearchParameterDataclass
+from src.core.enums import BasicSearchCombboxOperationEnum
+from src.core.wms_dataclass import (
+    BasicSearchParameterDataclass,
+    InventoryBatchSummaryDataclass,
+    InventoryWaveSummaryDataclass,
+)
 
 
 class FakeDateTime(datetime):
@@ -340,72 +344,78 @@ class TestBasicSearch:
         assert desc_ids == sorted(desc_ids, reverse=True)
 
 
-class TestPresetViews:
-    def test_in_stock_preset(self, search_data):
-        rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass(preset_view=DatabasePresetViewEnum.InStock)
-        )
-        assert {row.商品名称 for row in rows} == {"T恤", "裤子", "帽子"}
-        assert all(row.是否售出 is False for row in rows)
-
-    def test_monthly_inbound_preset_uses_natural_month(
-        self, search_data, batch_factory, inventory_factory
+class TestAnalysisQueries:
+    def test_inventory_summary_and_batch_wave_ranges(
+        self, search_data, ean13_of
     ):
-        july_batch = batch_factory(
-            "202407001", created_time=datetime(2024, 7, 1, 0, 0, 0)
-        )
-        inventory_factory(item_name="七月衣", brand="NIKE", batch=july_batch)
-        rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass(
-                preset_view=DatabasePresetViewEnum.MonthlyInbound
-            )
-        )
-        # 6 月批次 2 个共 3 件；7 月批次不计入
-        assert [row.批次编号 for row in rows] == ["202401001", "202401001", "202401002"]
-
-    def test_monthly_outbound_preset_uses_wave_time(
-        self, search_data, wave_factory, inventory_factory
-    ):
-        old_wave = wave_factory(
-            "20240501001", created_time=datetime(2024, 5, 1, 10, 0, 0)
-        )
-        old_batch = search_data["b1"]
-        inventory_factory(
-            item_name="五月出库衣",
-            brand="NIKE",
-            batch=old_batch,
-            is_sold=1,
-            wave=old_wave,
-        )
-        rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass(
-                preset_view=DatabasePresetViewEnum.MonthlyOutbound
-            )
-        )
-        assert {row.商品名称 for row in rows} == {"T恤", "外套"}
-        assert all(row.是否售出 is True for row in rows)
-
-    def test_batch_detail_preset_sorts_by_batch(self, search_data):
-        rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass(
-                preset_view=DatabasePresetViewEnum.BatchDetail
-            )
-        )
-        assert len(rows) == 5
-        assert [row.批次编号 for row in rows] == [
-            "202401001",
-            "202401001",
-            "202401002",
-            "202401003",
-            "202401003",
+        ctrl = DatabasePluginController()
+        groups, total = ctrl.get_inventory_summary_groups()
+        assert total == 4
+        assert [
+            (row.品牌名称, row.产品名称, row.总件数, row.在库件数, row.已售件数)
+            for row in groups
+        ] == [
+            ("NIKE", "T恤", 2, 1, 1),
+            ("Adidas", "外套", 1, 0, 1),
+            ("NIKE", "裤子", 1, 1, 0),
+            ("adidas", "帽子", 1, 1, 0),
         ]
-        # 显式排序仍可覆盖预置默认排序
-        sorted_rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass(
-                preset_view=DatabasePresetViewEnum.BatchDetail,
-                has_sort=True,
-                sort_by="价格",
-                sort_order="降序",
-            )
+        paginated, paginated_total = ctrl.get_inventory_summary_groups(
+            limit=1, offset=0
         )
-        assert [row.价格 for row in sorted_rows] == [300.0, 200.0, 150.0, 100.0, 50.0]
+        assert paginated_total == 4
+        assert [(r.品牌名称, r.产品名称) for r in paginated] == [("NIKE", "T恤")]
+
+        batch_rows, batch_total = ctrl.get_inventory_batch_ranges("NIKE", "T恤")
+        assert batch_total == 1
+        assert len(batch_rows) == 1
+        row = batch_rows[0]
+        assert isinstance(row, InventoryBatchSummaryDataclass)
+        assert row.批次编号 == "202401001"
+        assert row.起始EAN13 == ean13_of(search_data["inv1"].id)
+        assert row.结束EAN13 == ean13_of(search_data["inv2"].id)
+        assert (row.件数, row.在库件数, row.已售件数) == (2, 1, 1)
+
+        wave_rows, wave_total = ctrl.get_inventory_wave_ranges("NIKE", "T恤")
+        assert wave_total == 2
+        assert all(isinstance(item, InventoryWaveSummaryDataclass) for item in wave_rows)
+        assert [(r.波次编号, r.件数, r.在库件数, r.已售件数) for r in wave_rows] == [
+            ("20240613001", 1, 0, 1),
+            ("未出库", 1, 1, 0),
+        ]
+
+    def test_return_summary_ranges_and_expand_items(self, search_data, ean13_of):
+        ctrl = DatabasePluginController()
+        groups, total = ctrl.get_return_summary_groups()
+        assert total == 3
+        assert [
+            (row.品牌名称, row.产品名称, row.退货件数, row.累计退货次数)
+            for row in groups
+        ] == [
+            ("Adidas", "外套", 1, 2),
+            ("NIKE", "T恤", 1, 1),
+            ("adidas", "帽子", 1, 1),
+        ]
+        ranges, range_total = ctrl.get_return_ranges("Adidas", "外套")
+        assert range_total == 1
+        assert len(ranges) == 1
+        range_row = ranges[0]
+        assert range_row.批次编号 == "202401002"
+        assert range_row.起始EAN13 == ean13_of(search_data["inv3"].id)
+        assert range_row.结束EAN13 == ean13_of(search_data["inv3"].id)
+        assert range_row.件数 == 1
+        assert range_row.退货次数合计 == 2
+
+        items = ctrl.get_range_detail_items(
+            search_data["inv1"].id,
+            search_data["inv2"].id,
+            limit=10,
+            offset=0,
+        )
+        assert [item.EAN13码 for item in items] == [
+            ean13_of(search_data["inv1"].id),
+            ean13_of(search_data["inv2"].id),
+        ]
+        assert [item.是否售出 for item in items] == [False, True]
+        assert [item.退货次数 for item in items] == [0, 1]
+        assert items[1].波次编号 == "20240613001"
