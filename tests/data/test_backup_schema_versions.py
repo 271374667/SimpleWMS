@@ -86,7 +86,7 @@ class TestBackupSchemaVersionCompatibility:
                 """
             )
             connection.execute(
-                "INSERT INTO schema_version VALUES (1, ?, '2026-12-21', '1.0.0')",
+                "INSERT INTO schema_version VALUES (1, ?, '2026-12-21', '1.10.12')",
                 (CURRENT_SCHEMA_VERSION,),
             )
             connection.commit()

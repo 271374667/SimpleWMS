@@ -55,7 +55,7 @@ def test_build_offline_packages_creates_full_and_delta_zips(
     release_dir.mkdir()
     full_name = "PythonImporter.SimpleWMS-1.0.1-full.nupkg"
     delta_name = "PythonImporter.SimpleWMS-1.0.1-delta.nupkg"
-    old_name = "PythonImporter.SimpleWMS-1.0.0-full.nupkg"
+    old_name = "PythonImporter.SimpleWMS-1.10.12-full.nupkg"
     (release_dir / full_name).write_bytes(b"full-package")
     (release_dir / delta_name).write_bytes(b"delta-package")
     (release_dir / old_name).write_bytes(b"old-package")
@@ -63,7 +63,7 @@ def test_build_offline_packages_creates_full_and_delta_zips(
         "Assets": [
             _feed_asset("1.0.1", "Full", full_name, 12),
             _feed_asset("1.0.1", "Delta", delta_name, 13),
-            _feed_asset("1.0.0", "Full", old_name, 11),
+            _feed_asset("1.10.12", "Full", old_name, 11),
         ]
     }
     (release_dir / "releases.win.json").write_text(
@@ -106,7 +106,7 @@ def test_has_previous_release_package_checks_other_versions(
     current_full = release_dir / "PythonImporter.SimpleWMS-1.0.1-full.nupkg"
     current_full.write_bytes(b"current")
     assert release.has_previous_release_package(release_dir, "1.0.1") is False
-    previous_full = release_dir / "PythonImporter.SimpleWMS-1.0.0-full.nupkg"
+    previous_full = release_dir / "PythonImporter.SimpleWMS-1.10.12-full.nupkg"
     previous_full.write_bytes(b"previous")
     assert release.has_previous_release_package(release_dir, "1.0.1") is True
 

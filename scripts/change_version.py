@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 # 修改这里为新版本号后运行本脚本即可同步全部位置
-VERSION = "1.0.0"
+VERSION = "1.10.12"
 
 
 class VersionChanger:
