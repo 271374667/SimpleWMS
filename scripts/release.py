@@ -8,11 +8,12 @@
 
 说明：
     1. 版本号唯一来源为 src/core/__init__.py 的 __version__；
-    2. vpk CLI 优先使用 PATH 中的 vpk，其次使用系统 dotnet 运行时运行
+    2. 默认生成可选安装位置的 MSI 安装包（--msi --instLocation Either），并移除一键 Setup.exe；
+    3. vpk CLI 优先使用 PATH 中的 vpk，其次使用系统 dotnet 运行时运行
        bin/vpk/<velopack版本>/vpk.dll（缺失时自动从官方 GitHub Release 下载缓存）；
-    3. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成；
+    4. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成；
        若输出目录没有上一版本完整包，脚本会自动尝试从 GitHub 下载上一版以生成增量包；
-    4. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip。
+    5. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip。
 """
 
 from __future__ import annotations
@@ -410,6 +411,9 @@ def pack_release(
         "--delta",
         "BestSpeed",
         "--skipVeloAppCheck",
+        "--msi",
+        "--instLocation",
+        "Either",
     ]
     if no_portable:
         cmd.append("--noPortable")
@@ -420,6 +424,43 @@ def pack_release(
     if release_notes_label:
         print(release_notes_label)
     run_command(cmd, cwd=root)
+    remove_one_click_installer(output_dir)
+
+
+def remove_one_click_installer(release_dir: Path) -> None:
+    """移除 Velopack 一键安装器并同步资产清单，仅保留可选安装位置的 MSI。
+
+    Args:
+        release_dir: 发布产物目录。
+    """
+    setup_path = release_dir / f"{PACK_ID}-{CHANNEL}-Setup.exe"
+    if setup_path.exists():
+        setup_path.unlink()
+        print(f"已移除一键安装器: {setup_path.name}")
+    assets_path = release_dir / f"assets.{CHANNEL}.json"
+    if not assets_path.exists():
+        return
+    try:
+        payload = json.loads(assets_path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError:
+        return
+    if not isinstance(payload, list):
+        return
+    filtered = [
+        asset
+        for asset in payload
+        if not (
+            isinstance(asset, dict)
+            and asset.get("Type") == "Installer"
+            and str(asset.get("RelativeFileName", "")).endswith("-Setup.exe")
+        )
+    ]
+    if len(filtered) == len(payload):
+        return
+    assets_path.write_text(
+        json.dumps(filtered, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
 
 
 def create_offline_package(
