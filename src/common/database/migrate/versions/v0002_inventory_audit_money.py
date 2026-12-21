@@ -77,7 +77,14 @@ class V0002InventoryAuditMoney(Migration):
                 "CREATE INDEX ix_inventory_batch_id ON inventory (batch_id)",
                 "CREATE INDEX ix_inventory_wave_id ON inventory (wave_id)",
                 "CREATE INDEX ix_inventory_created_at ON inventory (created_at)",
+                "CREATE INDEX ix_inventory_item_brand_price_id "
+                "ON inventory (item_name, brand, price_cents, id)",
+                "CREATE INDEX ix_inventory_batch_brand_item_sold_price "
+                "ON inventory (batch_id, brand, item_name, is_sold, price_cents)",
+                "CREATE INDEX ix_inventory_sold_item_brand_price "
+                "ON inventory (is_sold, item_name, brand, price_cents)",
                 "CREATE INDEX ix_batch_created_time ON batch (created_time)",
                 "CREATE INDEX ix_wave_created_time ON wave (created_time)",
+                "ANALYZE",
             ),
         )

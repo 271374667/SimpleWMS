@@ -214,6 +214,9 @@ class TestSchemaDetectorAndMigrate:
             }
             assert "ix_inventory_is_sold" in indexes
             assert "ix_inventory_batch_id" in indexes
+            assert "ix_inventory_item_brand_price_id" in indexes
+            assert "ix_inventory_batch_brand_item_sold_price" in indexes
+            assert "ix_inventory_sold_item_brand_price" in indexes
             assert "ix_batch_created_time" in {
                 row[1]
                 for row in connection.execute("PRAGMA index_list(batch)").fetchall()

@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import text
+
 from src.common.database import Session
 from src.common.database.entity import model
 from src.common.database.query_filter import IdFilter
@@ -213,6 +215,11 @@ class AddModelService:
             )
 
         return self.add_and_commit(wave_sqlalchemy_model)
+
+    def analyze_statistics(self) -> None:
+        """刷新 SQLite 查询规划器统计信息（批量导入后调用）。"""
+        self._session.execute(text("ANALYZE"))
+        self._session.commit()
 
     def add_and_commit(self, new_model):
         # 其实我本来不想分出来的,但是Sourcery非要给我标波浪线,所以我就分出来了

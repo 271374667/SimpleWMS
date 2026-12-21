@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
 )
@@ -73,6 +74,30 @@ class Inventory(Base):
     """库存表：逐件商品记录。"""
 
     __tablename__ = "inventory"
+    __table_args__ = (
+        Index(
+            "ix_inventory_item_brand_price_id",
+            "item_name",
+            "brand",
+            "price_cents",
+            "id",
+        ),
+        Index(
+            "ix_inventory_batch_brand_item_sold_price",
+            "batch_id",
+            "brand",
+            "item_name",
+            "is_sold",
+            "price_cents",
+        ),
+        Index(
+            "ix_inventory_sold_item_brand_price",
+            "is_sold",
+            "item_name",
+            "brand",
+            "price_cents",
+        ),
+    )
 
     item_name: Mapped[str] = mapped_column(String(16), nullable=False)
     price_cents: Mapped[int] = mapped_column(Integer, nullable=False)

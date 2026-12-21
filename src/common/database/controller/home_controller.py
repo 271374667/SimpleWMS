@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from sqlalchemy import func
+from sqlalchemy import false, func
 from sqlalchemy.orm import Query
 
 from src.core import dict_typing
@@ -42,14 +40,14 @@ class HomeController:
         )
 
     def get_current_item_quantity(self) -> int:
-        query = self._get_unsold_inventory_this_month_query()
-        return len(query.all())
+        return self._get_unsold_inventory_this_month_query().count()
 
     def get_current_money(self) -> float:
         query = self._get_unsold_inventory_this_month_query()
-        inventory_this_month = query.all()
-        total_cents = sum(int(x.price_cents) for x in inventory_this_month)
-        return Money.from_cents(total_cents)
+        total_cents = query.with_entities(
+            func.coalesce(func.sum(model.Inventory.price_cents), 0)
+        ).scalar()
+        return Money.from_cents(int(total_cents or 0))
 
     def get_current_storage(self) -> int:
         query = self._get_model_service.get_all_inventory()
@@ -69,14 +67,17 @@ class HomeController:
         Returns:
             本月已出库件数。
         """
-        query = self._get_model_service.get_all_inventory().join(
-            model.Wave, model.Inventory.wave_id == model.Wave.id
+        wave_ids = self._current_month_wave_ids()
+        if not wave_ids:
+            return 0
+        return (
+            self._get_model_service.get_all_inventory()
+            .filter(
+                model.Inventory.wave_id.in_(wave_ids),
+                model.Inventory.is_sold == 1,
+            )
+            .count()
         )
-        query = TimeFilter.wave_created_time(
-            query, time_filter_enum=TimeFilterEnum.Month
-        )
-        query = AttrFilter.inventory_is_sold(query, 1)
-        return query.count()
 
     def get_current_inventory_count(self) -> int:
         """获取当前未出库的库存件数。
@@ -89,26 +90,27 @@ class HomeController:
         return query.count()
 
     def get_all_batch_number(self) -> int:
-        return len(self._get_model_service.get_all_batch().all())
+        return self._get_model_service.get_all_batch().count()
 
     def get_all_wave_number(self) -> int:
-        return len(self._get_model_service.get_all_wave().all())
+        return self._get_model_service.get_all_wave().count()
 
     def get_all_item_quantity(self) -> int:
-        return len(self._get_model_service.get_all_inventory().all())
+        return self._get_model_service.get_all_inventory().count()
 
     def get_all_money(self) -> float:
-        data = self._get_model_service.get_all_inventory().all()
-        total_cents = sum(int(x.price_cents) for x in data)
-        return Money.from_cents(total_cents)
+        total_cents = self._get_model_service.get_all_inventory().with_entities(
+            func.coalesce(func.sum(model.Inventory.price_cents), 0)
+        ).scalar()
+        return Money.from_cents(int(total_cents or 0))
 
     def get_all_storage(self) -> int:
         return self._get_model_service.get_all_inventory().count()
 
     def get_all_retrieval(self) -> int:
         query = self._get_model_service.get_all_inventory()
-        query = AttrFilter.inventory_is_sold(query, 0)
-        return len(self._get_model_service.get_all_inventory().all()) - len(query.all())
+        query = AttrFilter.inventory_is_sold(query, 1)
+        return query.count()
 
     def get_current_retrieval_brand_chart_data(
         self, display_count: int
@@ -127,14 +129,18 @@ class HomeController:
         if display_count not in (5, 10):
             raise ValueError("首页品牌出库排行数量只能设置为 5 或 10")
 
+        wave_ids = self._current_month_wave_ids()
+        if not wave_ids:
+            return []
         count = func.count(model.Inventory.id)
-        query = self._get_model_service.get_custom_query(
-            model.Inventory.brand, count
-        ).join(model.Wave, model.Inventory.wave_id == model.Wave.id)
-        query = TimeFilter.wave_created_time(
-            query, time_filter_enum=TimeFilterEnum.Month
+        query = (
+            self._get_model_service.get_all_inventory()
+            .with_entities(model.Inventory.brand, count)
+            .filter(
+                model.Inventory.wave_id.in_(wave_ids),
+                model.Inventory.is_sold == 1,
+            )
         )
-        query = AttrFilter.inventory_is_sold(query, 1)
         result = (
             query.group_by(model.Inventory.brand)
             .order_by(count.desc(), model.Inventory.brand.asc())
@@ -149,38 +155,44 @@ class HomeController:
     # 下面是点击 card 之后出现的表格的数据
     def get_current_batch_card_data(self) -> list[dict_typing.BatchCardDict]:
         month_begin = TimeBasis.current_month_start()
-        query = (
-            self._get_model_service.get_custom_query(
-                model.Batch.batch_serial_number,
-                model.Batch.created_time,
-                func.count(model.Inventory.id),
-            )
-            .join(
-                model.Inventory,
-                model.Inventory.batch_id == model.Batch.id,
-                isouter=True,
-            )
+        counts_query = self._get_model_service.get_all_inventory().with_entities(
+            model.Inventory.batch_id, func.count(model.Inventory.id)
         )
         if TimeBasis.uses_item_time():
-            query = query.where(model.Inventory.created_at >= month_begin)
+            counts_query = counts_query.filter(
+                model.Inventory.created_at >= month_begin
+            )
         else:
-            query = query.where(model.Batch.created_time >= month_begin)
-        result = (
-            query.where(model.Inventory.is_sold == 0)
-            .group_by(model.Batch.id)
+            batch_ids = self._current_month_batch_ids()
+            if not batch_ids:
+                return []
+            counts_query = counts_query.filter(model.Inventory.batch_id.in_(batch_ids))
+        counts = dict(
+            counts_query.filter(model.Inventory.is_sold == 0)
+            .group_by(model.Inventory.batch_id)
+            .all()
+        )
+        if not counts:
+            return []
+        batch_rows = (
+            self._get_model_service.get_all_batch()
+            .with_entities(
+                model.Batch.id,
+                model.Batch.batch_serial_number,
+                model.Batch.created_time,
+            )
+            .filter(model.Batch.id.in_(list(counts.keys())))
             .order_by(model.Batch.created_time.desc())
             .all()
         )
-
-        result_dict: list[dict_typing.BatchCardDict] = [
+        return [
             dict_typing.BatchCardDict(
-                batch_serial_number=r[0],
-                batch_created_time=r[1],
-                item_quantity=r[2],
+                batch_serial_number=row[1],
+                batch_created_time=row[2],
+                item_quantity=counts[row[0]],
             )
-            for r in result
+            for row in batch_rows
         ]
-        return result_dict
 
     def get_all_batch_card_data(self) -> list[dict_typing.BatchCardDict]:
         result = (
@@ -212,30 +224,40 @@ class HomeController:
         return result_dict
 
     def get_current_wave_card_data(self) -> list[dict_typing.WaveCardDict]:
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
-        result = (
-            (
-                self._get_model_service.get_custom_query(
-                    model.Wave.wave_serial_number,
-                    model.Wave.created_time,
-                    func.count(model.Inventory.id),
-                )
-                .join(model.Inventory, model.Inventory.wave_id == model.Wave.id)
-                .where(model.Wave.created_time >= month_begin)
-                .where(model.Inventory.is_sold == 1)
-                .group_by(model.Wave.id)
+        wave_ids = self._current_month_wave_ids()
+        if not wave_ids:
+            return []
+        counts = dict(
+            self._get_model_service.get_all_inventory()
+            .with_entities(model.Inventory.wave_id, func.count(model.Inventory.id))
+            .filter(
+                model.Inventory.wave_id.in_(wave_ids),
+                model.Inventory.is_sold == 1,
             )
+            .group_by(model.Inventory.wave_id)
+            .all()
+        )
+        if not counts:
+            return []
+        wave_rows = (
+            self._get_model_service.get_all_wave()
+            .with_entities(
+                model.Wave.id,
+                model.Wave.wave_serial_number,
+                model.Wave.created_time,
+            )
+            .filter(model.Wave.id.in_(list(counts.keys())))
             .order_by(model.Wave.created_time.desc())
             .all()
         )
-        result_dict: list[dict_typing.WaveCardDict] = [
+        return [
             dict_typing.WaveCardDict(
-                wave_serial_number=r[0], wave_created_time=r[1], item_quantity=r[2]
+                wave_serial_number=row[1],
+                wave_created_time=row[2],
+                item_quantity=counts[row[0]],
             )
-            for r in result
+            for row in wave_rows
         ]
-        return result_dict
 
     def get_all_wave_card_data(self) -> list[dict_typing.WaveCardDict]:
         result = (
@@ -266,171 +288,190 @@ class HomeController:
     def get_current_item_quantity_card_data(
         self,
     ) -> list[dict_typing.ItemQuantityCardDict]:
-        month_begin = TimeBasis.current_month_start()
-        query = (
-            self._get_model_service.get_custom_query(
+        query = self._apply_current_inbound_filter(
+            self._get_model_service.get_all_inventory().with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
         )
-        if TimeBasis.uses_item_time():
-            query = query.where(model.Inventory.created_at >= month_begin)
-        else:
-            query = query.where(model.Batch.created_time >= month_begin)
         result = (
             query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.ItemQuantityCardDict] = [
-            dict_typing.ItemQuantityCardDict(name=r[0], brand=r[1], item_quantity=r[2])
+        return [
+            dict_typing.ItemQuantityCardDict(
+                name=r[0], brand=r[1], item_quantity=r[2]
+            )
             for r in result
         ]
-        return result_dict
 
     def get_all_item_quantity_card_data(self) -> list[dict_typing.ItemQuantityCardDict]:
         result = (
-            self._get_model_service.get_custom_query(
+            self._get_model_service.get_all_inventory()
+            .with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.ItemQuantityCardDict] = [
-            dict_typing.ItemQuantityCardDict(name=r[0], brand=r[1], item_quantity=r[2])
+        return [
+            dict_typing.ItemQuantityCardDict(
+                name=r[0], brand=r[1], item_quantity=r[2]
+            )
             for r in result
         ]
-        return result_dict
 
     def get_current_money_card_data(self) -> list[dict_typing.MoneyCardDict]:
-        month_begin = TimeBasis.current_month_start()
-        query = (
-            self._get_model_service.get_custom_query(
+        query = self._apply_current_inbound_filter(
+            self._get_model_service.get_all_inventory().with_entities(
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 func.sum(model.Inventory.price_cents),
             )
-            .join(model.Batch, isouter=True)
         )
-        if TimeBasis.uses_item_time():
-            query = query.where(model.Inventory.created_at >= month_begin)
-        else:
-            query = query.where(model.Batch.created_time >= month_begin)
         result = (
             query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.sum(model.Inventory.price_cents).desc())
             .all()
         )
-        result_dict: list[dict_typing.MoneyCardDict] = [
+        return [
             dict_typing.MoneyCardDict(
                 name=r[0], brand=r[1], price=Money.from_cents(int(r[2] or 0))
             )
             for r in result
         ]
-        return result_dict
 
     def get_all_money_card_data(self) -> list[dict_typing.MoneyCardDict]:
         result = (
-            self._get_model_service.get_custom_query(
+            self._get_model_service.get_all_inventory()
+            .with_entities(
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 func.sum(model.Inventory.price_cents),
             )
-            .join(model.Batch, isouter=True)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.sum(model.Inventory.price_cents).desc())
             .all()
         )
-        result_dict: list[dict_typing.MoneyCardDict] = [
+        return [
             dict_typing.MoneyCardDict(
                 name=r[0], brand=r[1], price=Money.from_cents(int(r[2] or 0))
             )
             for r in result
         ]
-        return result_dict
 
     def get_current_storage_card_data(self) -> list[dict_typing.StorageCardDict]:
-        month_begin = TimeBasis.current_month_start()
-        query = (
-            self._get_model_service.get_custom_query(
+        query = self._apply_current_inbound_filter(
+            self._get_model_service.get_all_inventory().with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
         )
-        if TimeBasis.uses_item_time():
-            query = query.where(model.Inventory.created_at >= month_begin)
-        else:
-            query = query.where(model.Batch.created_time >= month_begin)
         result = (
             query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.StorageCardDict] = [
-            dict_typing.StorageCardDict(name=r[0], brand=r[1], storage_number=r[2])
+        return [
+            dict_typing.StorageCardDict(
+                name=r[0], brand=r[1], storage_number=r[2]
+            )
             for r in result
         ]
-        return result_dict
 
     def get_all_storage_card_data(self) -> list[dict_typing.StorageCardDict]:
         result = (
-            self._get_model_service.get_custom_query(
+            self._get_model_service.get_all_inventory()
+            .with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
             .where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.StorageCardDict] = [
-            dict_typing.StorageCardDict(name=r[0], brand=r[1], storage_number=r[2])
+        return [
+            dict_typing.StorageCardDict(
+                name=r[0], brand=r[1], storage_number=r[2]
+            )
             for r in result
         ]
-        return result_dict
 
     def get_current_retrieval_card_data(self) -> list[dict_typing.RetrievalCardDict]:
         """获取本月按商品和品牌汇总的出库明细。"""
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
+        wave_ids = self._current_month_wave_ids()
+        if not wave_ids:
+            return []
         result = (
-            self._get_model_service.get_custom_query(
+            self._get_model_service.get_all_inventory()
+            .with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Wave, model.Inventory.wave_id == model.Wave.id)
-            .where(model.Wave.created_time >= month_begin)
-            .where(model.Inventory.is_sold == 1)
+            .where(
+                model.Inventory.wave_id.in_(wave_ids),
+                model.Inventory.is_sold == 1,
+            )
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.RetrievalCardDict] = [
-            dict_typing.RetrievalCardDict(name=r[0], brand=r[1], retrieval_number=r[2])
+        return [
+            dict_typing.RetrievalCardDict(
+                name=r[0], brand=r[1], retrieval_number=r[2]
+            )
             for r in result
         ]
-        return result_dict
 
     def get_all_retrieval_card_data(self) -> list[dict_typing.RetrievalCardDict]:
         result = (
-            self._get_model_service.get_custom_query(
+            self._get_model_service.get_all_inventory()
+            .with_entities(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
-            .join(model.Batch, isouter=True)
             .where(model.Inventory.is_sold == 1)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
         )
-        result_dict: list[dict_typing.RetrievalCardDict] = [
-            dict_typing.RetrievalCardDict(name=r[0], brand=r[1], retrieval_number=r[2])
+        return [
+            dict_typing.RetrievalCardDict(
+                name=r[0], brand=r[1], retrieval_number=r[2]
+            )
             for r in result
         ]
-        return result_dict
+
+    def _current_month_batch_ids(self) -> list[int]:
+        """查询本月创建的批次 id 列表（数量很小，避免子查询导致规划器选错索引）。"""
+        rows = (
+            self._get_model_service.get_all_batch()
+            .with_entities(model.Batch.id)
+            .filter(model.Batch.created_time >= TimeBasis.current_month_start())
+            .all()
+        )
+        return [int(row[0]) for row in rows]
+
+    def _current_month_wave_ids(self) -> list[int]:
+        """查询本月创建的波次 id 列表。"""
+        rows = (
+            self._get_model_service.get_all_wave()
+            .with_entities(model.Wave.id)
+            .filter(model.Wave.created_time >= TimeBasis.current_month_start())
+            .all()
+        )
+        return [int(row[0]) for row in rows]
+
+    def _apply_current_inbound_filter(self, query: Query) -> Query:
+        """按当前统计口径筛选本月入库的库存。"""
+        month_begin = TimeBasis.current_month_start()
+        if TimeBasis.uses_item_time():
+            return query.where(model.Inventory.created_at >= month_begin)
+        batch_ids = self._current_month_batch_ids()
+        if not batch_ids:
+            return query.where(false())
+        return query.where(model.Inventory.batch_id.in_(batch_ids))
 
     def _get_unsold_inventory_this_month_query(self) -> Query:
         result = self._get_model_service.get_all_inventory()

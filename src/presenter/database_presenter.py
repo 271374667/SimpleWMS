@@ -7,6 +7,7 @@ from qthreadwithreturn import QThreadWithReturn
 
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
+from src.core.constant import MAX_TABLE_QUERY_OFFSET
 from src.common.plugins.plugin_base import DataQueryOutcome, DatabasePluginBase
 from src.common.plugins.plugin_manager import DatabasePluginManager
 from src.model.database_model import DatabaseModel
@@ -176,6 +177,16 @@ class DatabasePresenter:
                 10,
             )
             return
+        limit = current_plugin.per_page_count
+        if (page - 1) * limit > MAX_TABLE_QUERY_OFFSET:
+            self.get_view().show_warning_infobar(
+                "已限制深分页",
+                f"单次查询最多翻到第 {max(1, MAX_TABLE_QUERY_OFFSET // limit)} 页，"
+                "请缩小筛选条件或使用“导出全部筛选结果”。",
+                duration=8000,
+                is_closable=True,
+            )
+            return
         current_plugin.set_current_page(page)
         self._submit()
 
@@ -205,6 +216,15 @@ class DatabasePresenter:
         limit = current_plugin.per_page_count
         page = current_plugin.current_page
         offset = (page - 1) * limit
+        if offset > MAX_TABLE_QUERY_OFFSET:
+            view.show_warning_infobar(
+                "已限制深分页",
+                f"单次查询最多翻到第 {max(1, MAX_TABLE_QUERY_OFFSET // limit)} 页，"
+                "请缩小筛选条件或使用“导出全部筛选结果”。",
+                duration=8000,
+                is_closable=True,
+            )
+            return
         # 在主线程采集控件条件，只把纯数据库查询放进后台线程
         query_task = current_plugin.create_query_task(limit=limit, offset=offset)
         self._query_generation += 1

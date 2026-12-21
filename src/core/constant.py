@@ -58,6 +58,10 @@ CHART_MIN_DISPLAY_COUNT = 1
 CHART_DEFAULT_DISPLAY_COUNT = 10
 CHART_MAX_DISPLAY_COUNT = 50
 
+# DATABASE
+# 数据库页单次查询允许的最大偏移量，超过后提示用户缩小筛选条件或导出全部结果
+MAX_TABLE_QUERY_OFFSET = 100_000
+
 
 # 创建文件夹
 def create_dir():

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
-from sqlalchemy import and_
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Query
 
 from src.common.database.entity import model
@@ -73,51 +73,33 @@ class TimeFilter(Query):
 
         today = date.today()
 
+        # 用 IN 子查询替代逐行相关 EXISTS，让 SQLite 先筛批次再用 batch_id 索引定位库存
+        def filter_by_batch_time(
+            start_value: Optional[date] = None, end_value: Optional[date] = None
+        ) -> Query:
+            batch_query = select(model.Batch.id)
+            if start_value is not None:
+                batch_query = batch_query.where(model.Batch.created_time >= start_value)
+            if end_value is not None:
+                batch_query = batch_query.where(model.Batch.created_time <= end_value)
+            return query.filter(model.Inventory.batch_id.in_(batch_query))
+
         # 如果有time_filter_enum参数则优先使用time_filter_enum参数
         if time_filter_enum is None:
             # 如果没有time_filter_enum参数则使用start_time和end_time参数
             if start_time is None and end_time is None:
                 return query
-
-            elif start_time is not None and end_time is not None:
-                return query.filter(
-                    and_(
-                        model.Inventory.batch.has(
-                            model.Batch.created_time >= start_time
-                        ),
-                        model.Inventory.batch.has(model.Batch.created_time <= end_time),
-                    )
-                )
-            elif start_time is not None:
-                return query.filter(
-                    model.Inventory.batch.has(model.Batch.created_time >= start_time)
-                )
-            else:
-                return query.filter(
-                    model.Inventory.batch.has(model.Batch.created_time <= end_time)
-                )
+            return filter_by_batch_time(start_time, end_time)
 
         elif time_filter_enum == TimeFilterEnum.Today:
-            return query.filter(
-                model.Inventory.batch.has(model.Batch.created_time >= today)
-            )
+            return filter_by_batch_time(today, None)
         elif time_filter_enum == TimeFilterEnum.Week:
-            temp_time = today - timedelta(days=7)
-            return query.filter(
-                model.Inventory.batch.has(model.Batch.created_time >= temp_time)
-            )
+            return filter_by_batch_time(today - timedelta(days=7), None)
         elif time_filter_enum == TimeFilterEnum.FiftenDays:
-            temp_time = today - timedelta(days=15)
-            return query.filter(
-                model.Inventory.batch.has(model.Batch.created_time >= temp_time)
-            )
+            return filter_by_batch_time(today - timedelta(days=15), None)
         elif time_filter_enum == TimeFilterEnum.Month:
             # “本月”统一按自然月统计，从当月 1 日开始
-            month_begin = date(today.year, today.month, 1)
-            temp_time = month_begin
-            return query.filter(
-                model.Inventory.batch.has(model.Batch.created_time >= temp_time)
-            )
+            return filter_by_batch_time(date(today.year, today.month, 1), None)
         elif time_filter_enum == TimeFilterEnum.All:
             return query
         else:

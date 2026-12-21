@@ -1,6 +1,8 @@
 from typing import List
 from datetime import datetime
 
+import loguru
+
 from src.common.database.entity.model import Batch, Inventory, Wave
 from src.common.database.service.add_model_service import AddModelService
 from src.common.database.service.clear_service import ClearService
@@ -129,6 +131,10 @@ class SettingController(QObject):
             inventories=inventory_cache,
             commit=True,
         )
+        try:
+            self._add_model_service.analyze_statistics()
+        except Exception as error:
+            loguru.logger.warning(f"导入后刷新数据库统计信息失败：{error}")
 
     @staticmethod
     def _parse_datetime(value: object) -> datetime:

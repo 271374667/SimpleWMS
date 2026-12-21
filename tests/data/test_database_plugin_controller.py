@@ -130,6 +130,20 @@ class TestReturnData:
         offset_rows = ctrl.get_return_data(limit=10, offset=1)
         assert len(offset_rows) == 2
 
+    def test_return_data_date_filter_and_total(self, search_data):
+        from datetime import date
+
+        ctrl = DatabasePluginController()
+        assert ctrl.get_return_data_total() == 3
+        rows = ctrl.get_return_data(
+            start_date=date(2024, 6, 1), end_date=date(2024, 6, 30)
+        )
+        assert {row.商品名称 for row in rows} == {"T恤", "外套"}
+        assert ctrl.get_return_data_total(date(2024, 6, 1), date(2024, 6, 30)) == 2
+        assert (
+            ctrl.get_return_data_total(date(2024, 1, 1), date(2024, 1, 31)) == 0
+        )
+
 
 class TestBasicSearch:
     def test_default_returns_all_and_fields(self, search_data, ean13_of):

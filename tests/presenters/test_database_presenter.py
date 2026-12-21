@@ -208,6 +208,20 @@ class TestDatabasePresenterQueryAndExport:
         view.get_submit_button().click()
         assert len(table.get_data()) == 3
 
+    def test_deep_pagination_over_offset_limit_is_blocked(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        combo.setCurrentIndex(0)
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin.per_page_count = 50
+        plugin.set_current_page(1)
+        presenter._on_pagination_changed(2002)
+        assert rec.has_infobar("warning", "已限制深分页")
+        assert plugin.current_page == 1
+
     def test_pagination_and_signal_reconnect(
         self, database_presenter, seeded_search_data
     ):

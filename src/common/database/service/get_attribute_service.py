@@ -2,7 +2,7 @@ from datetime import date
 from datetime import datetime
 from typing import Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 
 from src.common.database import Session
 from src.common.database.entity import model
@@ -161,6 +161,47 @@ class GetAttributeService:
         if use_item_time:
             return func.min(model.Inventory.created_at)
         return model.Batch.created_time
+
+    def get_sale_summary_group_by_batch_brand_name(
+        self,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        use_item_time: bool = False,
+    ) -> list[tuple[str, str, str, datetime, int, int]]:
+        """一次 SQL 汇总每个（批次、品牌、商品）分组的销售与库存数量。
+
+        Returns:
+            每行 ``(商品名称, 品牌, 批次号, 入库时间, 总数, 未售出库存量)``，
+            仅返回至少有一件未售出库存的分组。
+        """
+        unsold_count = func.sum(
+            case((model.Inventory.is_sold == 0, 1), else_=0)
+        ).label("unsold_count")
+        query = (
+            self._session.query(
+                model.Inventory.item_name,
+                model.Inventory.brand,
+                model.Batch.batch_serial_number,
+                self._group_time_expression(use_item_time),
+                func.count(1),
+                unsold_count,
+            )
+            .join(model.Batch, model.Inventory.batch_id == model.Batch.id)
+            .group_by(
+                model.Inventory.batch_id,
+                model.Inventory.brand,
+                model.Inventory.item_name,
+            )
+            .having(unsold_count > 0)
+            .order_by(
+                model.Inventory.batch_id,
+                model.Inventory.brand,
+                model.Inventory.item_name,
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        return query.all()
 
     # 分组获取
     def get_sold_inventory_and_count_group_by_batch_brand_name(

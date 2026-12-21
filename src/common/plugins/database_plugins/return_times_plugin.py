@@ -124,21 +124,19 @@ class ReturnTimesPlugin(DatabasePluginBase):
         limit: Optional[int] = None,
         offset: Optional[int] = None,
     ) -> list[ReturnTimesDataclass]:
-        """按采集到的日期区间执行数据库查询、过滤与分页。"""
-        data = self._database_plugin_controller.get_return_data()
-        if start_date is not None and end_date is not None:
-            if start_date >= end_date:
-                start_date, end_date = end_date, start_date
-            result = [i for i in data if start_date <= i.入库时间.date() <= end_date]
-        else:
-            result = list(data)
-        self.total_count = len(result)
+        """按采集到的日期区间执行数据库查询、计数与分页。"""
+        if start_date is not None and end_date is not None and start_date >= end_date:
+            start_date, end_date = end_date, start_date
+        self.total_count = self._database_plugin_controller.get_return_data_total(
+            start_date, end_date
+        )
         self.total_pages = max(1, math.ceil(self.total_count / self.per_page_count))
-        if offset:
-            result = result[offset:]
-        if limit is not None:
-            result = result[:limit]
-        return result
+        return self._database_plugin_controller.get_return_data(
+            limit=limit,
+            offset=offset,
+            start_date=start_date,
+            end_date=end_date,
+        )
 
     def get_description(self) -> str:
         return (
