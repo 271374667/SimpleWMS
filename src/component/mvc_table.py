@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets.components import TableView
 
+from src.component.column_elide_delegate import ColumnElideDelegate
 from src.component.table_behavior import TableBehavior
 from src.core.theme import Theme
 
@@ -222,6 +223,8 @@ class MVCTable(QWidget):
         self._view: MVCTableView = MVCTableView(parent=self)
         self._model: MVCTableModel = MVCTableModel()
         self._view.set_model(self._model)
+        self._elide_delegate = ColumnElideDelegate(self._view)
+        self._view.setItemDelegate(self._elide_delegate)
 
         self._main_layout = QVBoxLayout()
         self._main_layout.setSpacing(Theme.Spacing.S)
@@ -285,9 +288,19 @@ class MVCTable(QWidget):
     def _column_sort_changed(self, column_name: str, order: Qt.SortOrder) -> None:
         self._sort_column_value = (column_name, order)
 
+    def get_elide_delegate(self) -> ColumnElideDelegate:
+        """获取表格项渲染委托。"""
+        return self._elide_delegate
+
     def _set_headers(self, headers: List[str]) -> None:
         self._model.set_header(headers)
         self._view.set_header(headers)
+        ean13_columns = {
+            index
+            for index, header in enumerate(headers)
+            if "EAN13" in header or "Ean13" in header
+        }
+        self._elide_delegate.set_elide_left_columns(ean13_columns)
 
     def __getitem__(self, item):
         return self._model[item]

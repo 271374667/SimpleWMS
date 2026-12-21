@@ -152,7 +152,13 @@ class AudioUiFilter(QObject):
             return False
         parent = index.parent()
         row = index.row()
-        for column in range(model.columnCount(parent)):
+        try:
+            column_count = model.columnCount(parent)
+        except (TypeError, RuntimeError):
+            # QListWidget 等内置列表模型的 columnCount 在 PySide6 中不可调用，
+            # 列表视图只有单列，按 1 列检查即可。
+            column_count = 1
+        for column in range(column_count):
             data_index = model.index(row, column, parent)
             if not (model.flags(data_index) & Qt.ItemFlag.ItemIsEnabled):
                 continue

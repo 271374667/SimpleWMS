@@ -9,6 +9,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
     QDialog,
+    QListWidget,
     QPushButton,
     QSlider,
     QTableWidgetItem,
@@ -612,6 +613,18 @@ class TestAudioUiFilter:
         qapp.removeEventFilter(ui_filter)
         table.close()
         table.deleteLater()
+
+    def test_list_widget_row_data_check_does_not_raise(self, qapp):
+        widget = QListWidget()
+        widget.addItem("条目一")
+        widget.resize(200, 200)
+        widget.show()
+        qapp.processEvents()
+        index = widget.model().index(0, 0)
+        # QListWidget 内置模型的 columnCount 不可直接调用，检查行数据时不应抛异常
+        assert AudioUiFilter._row_has_data(widget, index) is True
+        widget.close()
+        widget.deleteLater()
 
     def test_storage_view_table_row_click_plays_row_select(self, qapp, monkeypatch):
         from src.view.storage_view import StorageView
