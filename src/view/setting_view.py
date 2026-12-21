@@ -174,7 +174,7 @@ class SettingView(MessageBaseView):
         self.auto_open_export_folder_card = SwitchSettingCard(
             Icon(FluentIcon.FOLDER),
             "导出后自动打开文件夹",
-            "入库、出库、退货导出后始终自动打开文件夹并选中导出文件；开启后数据库导出也会自动打开所在文件夹（默认关闭）",
+            "入库、出库、退货导出后始终自动打开文件夹并选中导出文件；开启后数据库导出也会自动打开所在文件夹（默认开启）",
             cfg.auto_open_export_folder,
             self.storage_group,
         )
