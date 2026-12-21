@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import datetime
 import importlib.metadata
 import json
@@ -29,6 +30,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
+from ctypes import wintypes
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
@@ -49,7 +51,9 @@ PACK_AUTHORS = "PythonImporter"
 ICON_PATH = ROOT_DIR / "assets" / "images" / "icons" / "area_chart.ico"
 
 _VERSION_PATTERN = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
-_RELEASE_DATE_LINE = re.compile(r"^\s*发布日期\s*[:：]\s*\d{4}-\d{2}-\d{2}\s*$", re.MULTILINE)
+_RELEASE_DATE_LINE = re.compile(
+    r"^\s*发布日期\s*[:：]\s*\d{4}-\d{2}-\d{2}\s*$", re.MULTILINE
+)
 _SEMVER_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 
 
@@ -237,7 +241,9 @@ def _download_file(url: str, destination: Path) -> None:
                     percent = int(downloaded * 100 / total)
                     if percent >= last_reported + 10:
                         last_reported = percent
-                        print(f"  下载进度: {percent}% ({downloaded / 1024 / 1024:.1f} MB)")
+                        print(
+                            f"  下载进度: {percent}% ({downloaded / 1024 / 1024:.1f} MB)"
+                        )
 
 
 def _velopack_version() -> str:
@@ -305,7 +311,9 @@ def ensure_vpk(root: Path) -> list[str]:
             for name in archive.namelist():
                 match = re.match(r"tools/net(\d+)\.0/any/", name)
                 if match is not None:
-                    available_tfms[int(match.group(1))] = f"tools/net{match.group(1)}.0/any/"
+                    available_tfms[int(match.group(1))] = (
+                        f"tools/net{match.group(1)}.0/any/"
+                    )
             compatible = [major for major in runtimes if major in available_tfms]
             if not compatible:
                 raise SystemExit(
@@ -425,6 +433,7 @@ def pack_release(
         print(release_notes_label)
     run_command(cmd, cwd=root)
     remove_one_click_installer(output_dir)
+    patch_msi_install_dir(output_dir)
 
 
 def remove_one_click_installer(release_dir: Path) -> None:
@@ -461,6 +470,377 @@ def remove_one_click_installer(release_dir: Path) -> None:
         json.dumps(filtered, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+
+
+def patch_msi_install_dir(release_dir: Path) -> Path | None:
+    """为 Velopack 生成的 MSI 插入可选安装目录界面。
+
+    Args:
+        release_dir: 发布产物目录。
+
+    Returns:
+        被修改的 MSI 路径；不存在 MSI 时返回 None。
+    """
+    msi_path = release_dir / f"{PACK_ID}-{CHANNEL}.msi"
+    if not msi_path.is_file():
+        return None
+    MsiInstallDirPatcher(msi_path).patch()
+    print(f"已为 MSI 增加安装目录选择界面: {msi_path.name}")
+    return msi_path
+
+
+class MsiInstallDirPatcher:
+    """给 Velopack MSI 增加安装目录选择对话框。"""
+
+    _MSIDBOPEN_DIRECT: int = 2
+
+    def __init__(self, msi_path: Path) -> None:
+        self.msi_path: Path = msi_path
+        self._msi: ctypes.CDLL = ctypes.WinDLL("msi")
+        self._msi.MsiOpenDatabaseW.argtypes = [
+            wintypes.LPCWSTR,
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.ULONG),
+        ]
+        self._msi.MsiOpenDatabaseW.restype = wintypes.UINT
+        self._msi.MsiDatabaseOpenViewW.argtypes = [
+            wintypes.ULONG,
+            wintypes.LPCWSTR,
+            ctypes.POINTER(wintypes.ULONG),
+        ]
+        self._msi.MsiDatabaseOpenViewW.restype = wintypes.UINT
+        self._msi.MsiViewExecute.argtypes = [wintypes.ULONG, wintypes.ULONG]
+        self._msi.MsiViewExecute.restype = wintypes.UINT
+        self._msi.MsiViewFetch.argtypes = [
+            wintypes.ULONG,
+            ctypes.POINTER(wintypes.ULONG),
+        ]
+        self._msi.MsiViewFetch.restype = wintypes.UINT
+        self._msi.MsiRecordGetFieldCount.argtypes = [wintypes.ULONG]
+        self._msi.MsiRecordGetFieldCount.restype = wintypes.UINT
+        self._msi.MsiRecordGetStringW.argtypes = [
+            wintypes.ULONG,
+            wintypes.UINT,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        self._msi.MsiRecordGetStringW.restype = wintypes.UINT
+        self._msi.MsiRecordIsNull.argtypes = [wintypes.ULONG, wintypes.UINT]
+        self._msi.MsiRecordIsNull.restype = wintypes.BOOL
+        self._msi.MsiCloseHandle.argtypes = [wintypes.ULONG]
+        self._msi.MsiCloseHandle.restype = wintypes.UINT
+        self._msi.MsiDatabaseCommit.argtypes = [wintypes.ULONG]
+        self._msi.MsiDatabaseCommit.restype = wintypes.UINT
+
+    def patch(self) -> None:
+        """在 MSI 中插入安装目录选择页并接入原有安装向导流程。"""
+        if self._fetch("SELECT * FROM Dialog WHERE Dialog='InstallDirDlg'"):
+            return
+        self._insert_dir_dialog()
+        self._insert_dir_controls()
+        self._insert_dir_events()
+        self._reroute_existing_events()
+
+    def _open_database(self) -> wintypes.ULONG:
+        """以可写直连模式打开 MSI 数据库。"""
+        handle = wintypes.ULONG()
+        rc = self._msi.MsiOpenDatabaseW(
+            str(self.msi_path),
+            ctypes.c_void_p(self._MSIDBOPEN_DIRECT),
+            ctypes.byref(handle),
+        )
+        if rc != 0:
+            raise SystemExit(f"打开 MSI 失败（错误码 {rc}）：{self.msi_path}")
+        return handle
+
+    def _exec_sql(self, sql: str) -> None:
+        """执行一条 MSI SQL 语句并提交。"""
+        handle = self._open_database()
+        try:
+            view = wintypes.ULONG()
+            rc = self._msi.MsiDatabaseOpenViewW(handle, sql, ctypes.byref(view))
+            if rc != 0:
+                raise SystemExit(f"打开 MSI 视图失败（错误码 {rc}）：{sql[:80]}")
+            try:
+                rc = self._msi.MsiViewExecute(view, 0)
+                if rc != 0:
+                    raise SystemExit(f"执行 MSI SQL 失败（错误码 {rc}）：{sql[:80]}")
+            finally:
+                self._msi.MsiCloseHandle(view)
+            rc = self._msi.MsiDatabaseCommit(handle)
+            if rc != 0:
+                raise SystemExit(f"提交 MSI 修改失败（错误码 {rc}）")
+        finally:
+            self._msi.MsiCloseHandle(handle)
+
+    def _fetch(self, sql: str) -> list[list[str | None]]:
+        """查询 MSI 表并返回文本行。"""
+        handle = self._open_database()
+        rows: list[list[str | None]] = []
+        try:
+            view = wintypes.ULONG()
+            rc = self._msi.MsiDatabaseOpenViewW(handle, sql, ctypes.byref(view))
+            if rc != 0:
+                raise SystemExit(f"打开 MSI 查询失败（错误码 {rc}）：{sql[:80]}")
+            try:
+                rc = self._msi.MsiViewExecute(view, 0)
+                if rc != 0:
+                    raise SystemExit(f"执行 MSI 查询失败（错误码 {rc}）：{sql[:80]}")
+                while True:
+                    record = wintypes.ULONG()
+                    rc = self._msi.MsiViewFetch(view, ctypes.byref(record))
+                    if rc != 0:
+                        break
+                    values: list[str | None] = []
+                    for index in range(1, self._msi.MsiRecordGetFieldCount(record) + 1):
+                        if self._msi.MsiRecordIsNull(record, index):
+                            values.append(None)
+                            continue
+                        buffer = ctypes.create_unicode_buffer(8192)
+                        size = wintypes.DWORD(8192)
+                        self._msi.MsiRecordGetStringW(
+                            record, index, buffer, ctypes.byref(size)
+                        )
+                        values.append(buffer.value)
+                    rows.append(values)
+                    self._msi.MsiCloseHandle(record)
+            finally:
+                self._msi.MsiCloseHandle(view)
+        finally:
+            self._msi.MsiCloseHandle(handle)
+        return rows
+
+    @staticmethod
+    def _sql_value(value: str | None) -> str:
+        """把值格式化为 MSI SQL 字面量。"""
+        if value is None:
+            return "NULL"
+        return "'" + value.replace("'", "''") + "'"
+
+    def _insert_control(
+        self,
+        control: str,
+        control_type: str,
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        attributes: int,
+        prop: str | None,
+        text: str | None,
+        control_next: str | None,
+    ) -> None:
+        """向 InstallDirDlg 插入一个控件。"""
+        values = [
+            self._sql_value("InstallDirDlg"),
+            self._sql_value(control),
+            self._sql_value(control_type),
+            str(x),
+            str(y),
+            str(width),
+            str(height),
+            str(attributes),
+            self._sql_value(prop),
+            self._sql_value(text),
+            self._sql_value(control_next),
+            "NULL",
+        ]
+        self._exec_sql(
+            "INSERT INTO Control (Dialog_, Control, Type, X, Y, Width, Height, "
+            "Attributes, Property, Text, Control_Next, Help) VALUES ("
+            + ", ".join(values)
+            + ")"
+        )
+
+    def _insert_dir_dialog(self) -> None:
+        """插入安装目录选择对话框本体。"""
+        self._exec_sql(
+            "INSERT INTO Dialog (Dialog, HCentering, VCentering, Width, Height, "
+            "Attributes, Title, Control_First, Control_Default, Control_Cancel) "
+            "VALUES ('InstallDirDlg',50,50,370,270,7,'[MsiDlgTitle]',"
+            "'DirEdit','Next','Cancel')"
+        )
+
+    def _insert_dir_controls(self) -> None:
+        """插入目录选择页的全部控件。"""
+        copied = {
+            "BannerBitmap": "DirEdit",
+            "BannerLine": None,
+            "BottomLine": None,
+            "Back": "Next",
+            "Next": "Cancel",
+            "Cancel": "BannerBitmap",
+        }
+        for row in self._fetch("SELECT * FROM Control WHERE Dialog_='InstallScopeDlg'"):
+            control = row[1]
+            if not isinstance(control, str) or control not in copied:
+                continue
+            values = row[1:]
+            if len(values) < 11:
+                continue
+            ctype, x, y, width, height, attributes, prop, text, _next, help_ = (
+                values[1],
+                values[2],
+                values[3],
+                values[4],
+                values[5],
+                values[6],
+                values[7],
+                values[8],
+                values[9],
+                values[10],
+            )
+            self._exec_sql(
+                "INSERT INTO Control (Dialog_, Control, Type, X, Y, Width, Height, "
+                "Attributes, Property, Text, Control_Next, Help) VALUES ("
+                + ", ".join(
+                    [
+                        self._sql_value("InstallDirDlg"),
+                        self._sql_value(control),
+                        self._sql_value(ctype if isinstance(ctype, str) else None),
+                        str(x or 0),
+                        str(y or 0),
+                        str(width or 0),
+                        str(height or 0),
+                        str(attributes or 0),
+                        self._sql_value(prop if isinstance(prop, str) else None),
+                        self._sql_value(text if isinstance(text, str) else None),
+                        self._sql_value(copied[control]),
+                        self._sql_value(help_ if isinstance(help_, str) else None),
+                    ]
+                )
+                + ")"
+            )
+        self._insert_control(
+            "Title",
+            "Text",
+            15,
+            6,
+            220,
+            15,
+            196611,
+            None,
+            "选择安装位置",
+            "DirEdit",
+        )
+        self._insert_control(
+            "Description",
+            "Text",
+            25,
+            23,
+            320,
+            30,
+            196611,
+            None,
+            "选择 SimpleWMS 的安装位置，可直接输入路径，或单击“更改”选择文件夹。",
+            "DirEdit",
+        )
+        self._insert_control(
+            "DirLabel",
+            "Text",
+            25,
+            170,
+            320,
+            15,
+            196611,
+            None,
+            "安装位置：",
+            "DirEdit",
+        )
+        self._insert_control(
+            "DirEdit",
+            "Edit",
+            25,
+            188,
+            250,
+            18,
+            3,
+            "INSTALLFOLDER",
+            "[INSTALLFOLDER]",
+            "ChangeDir",
+        )
+        self._insert_control(
+            "ChangeDir",
+            "PushButton",
+            282,
+            187,
+            63,
+            19,
+            3,
+            None,
+            "更改...",
+            "Back",
+        )
+
+    def _insert_dir_events(self) -> None:
+        """插入目录选择页的导航、校验与浏览事件。"""
+        events: list[tuple[str, str, str, str, int]] = [
+            ("ChangeDir", "[_BrowseProperty]", "[WIXUI_INSTALLDIR]", "1", 1),
+            ("ChangeDir", "SpawnDialog", "BrowseDlg", "1", 2),
+            ("Next", "SetTargetPath", "INSTALLFOLDER", "1", 1),
+            (
+                "Next",
+                "DoAction",
+                "RustValidatePath",
+                "NOT WIXUI_DONTVALIDATEPATH",
+                2,
+            ),
+            (
+                "Next",
+                "SpawnDialog",
+                "InvalidDirDlg",
+                'NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID<>"1"',
+                3,
+            ),
+            (
+                "Next",
+                "NewDialog",
+                "VerifyReadyDlg",
+                'NOT WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1"',
+                4,
+            ),
+            ("Back", "NewDialog", "InstallScopeDlg", "1", 1),
+            ("Cancel", "SpawnDialog", "CancelDlg", "1", 1),
+        ]
+        for control, event, argument, condition, ordering in events:
+            self._exec_sql(
+                "INSERT INTO ControlEvent (Dialog_, Control_, Event, Argument, "
+                "Condition, Ordering) VALUES ("
+                + ", ".join(
+                    [
+                        self._sql_value("InstallDirDlg"),
+                        self._sql_value(control),
+                        self._sql_value(event),
+                        self._sql_value(argument),
+                        self._sql_value(condition),
+                        str(ordering),
+                    ]
+                )
+                + ")"
+            )
+
+    def _reroute_existing_events(self) -> None:
+        """把原安装向导的作用域页与确认页接入新增的目录选择页。"""
+        self._exec_sql(
+            "DELETE FROM ControlEvent WHERE Dialog_='InstallScopeDlg' AND "
+            "Control_='Next' AND Event='NewDialog' AND "
+            "Argument='VerifyReadyDlg'"
+        )
+        self._exec_sql(
+            "INSERT INTO ControlEvent (Dialog_, Control_, Event, Argument, "
+            "Condition, Ordering) VALUES ('InstallScopeDlg','Next','NewDialog',"
+            "'InstallDirDlg','1',8)"
+        )
+        self._exec_sql(
+            "DELETE FROM ControlEvent WHERE Dialog_='VerifyReadyDlg' AND "
+            "Control_='Back' AND Event='NewDialog' AND "
+            "Argument='InstallScopeDlg' AND Condition='NOT Installed'"
+        )
+        self._exec_sql(
+            "INSERT INTO ControlEvent (Dialog_, Control_, Event, Argument, "
+            "Condition, Ordering) VALUES ('VerifyReadyDlg','Back','NewDialog',"
+            "'InstallDirDlg','NOT Installed',1)"
+        )
 
 
 def create_offline_package(
@@ -500,9 +880,7 @@ def create_offline_package(
         and str(asset.get("Version")) == version
         and asset.get("Type") in ("Full", "Delta")
     ]
-    full_assets = [
-        asset for asset in target_assets if asset.get("Type") == "Full"
-    ]
+    full_assets = [asset for asset in target_assets if asset.get("Type") == "Full"]
     if not full_assets:
         raise SystemExit(f"发布清单中未找到 v{version} 的完整包条目：{feed_path}")
     delta_assets: list[dict[str, object]] = []
@@ -561,9 +939,7 @@ def build_offline_packages(release_dir: Path, version: str) -> list[Path]:
     outputs = [create_offline_package(release_dir, version, include_full=True)]
     has_delta = (release_dir / f"{PACK_ID}-{version}-delta.nupkg").is_file()
     if has_delta:
-        outputs.append(
-            create_offline_package(release_dir, version, include_full=False)
-        )
+        outputs.append(create_offline_package(release_dir, version, include_full=False))
     return outputs
 
 
@@ -650,7 +1026,9 @@ def download_previous_release(
         cmd.extend(["--token", token])
     exit_code = run_command(cmd, cwd=root, check=False)
     if exit_code != 0:
-        print("提示：未能从 GitHub 下载上一版发布包，将继续打包（可能无法生成增量包）。")
+        print(
+            "提示：未能从 GitHub 下载上一版发布包，将继续打包（可能无法生成增量包）。"
+        )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -725,15 +1103,15 @@ def main() -> None:
     print(f"发布输出目录: {release_dir}")
 
     if not args.skip_build:
-        run_command([sys.executable, str(ROOT_DIR / "scripts" / "build.py")], cwd=ROOT_DIR)
+        run_command(
+            [sys.executable, str(ROOT_DIR / "scripts" / "build.py")], cwd=ROOT_DIR
+        )
     elif not (DIST_DIR / MAIN_EXE).exists():
         raise SystemExit(
             f"未找到打包产物 {DIST_DIR / MAIN_EXE}，请先运行 scripts/build.py 或去掉 --skip-build"
         )
 
-    if args.download_previous or not has_previous_release_package(
-        release_dir, version
-    ):
+    if args.download_previous or not has_previous_release_package(release_dir, version):
         release_dir.mkdir(parents=True, exist_ok=True)
         if not args.download_previous:
             print("发布目录中没有上一版本完整包，自动从 GitHub 下载以生成增量包……")
