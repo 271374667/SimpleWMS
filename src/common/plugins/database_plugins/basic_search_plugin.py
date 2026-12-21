@@ -84,7 +84,6 @@ class BasicSearchPlugin(DatabasePluginBase):
         sort_by = self.custom_widget.get_sort_column_cb().currentText()
         sort_order = self.custom_widget.get_sort_order_cb().currentText()
         sort_enable = self.custom_widget.get_sort_enable_sb().isChecked()
-        preset_view = self.custom_widget.get_preset_view()
 
         return BasicSearchParameterDataclass(
             ean13=ean13,
@@ -103,7 +102,6 @@ class BasicSearchPlugin(DatabasePluginBase):
             sort_by=sort_by,
             sort_order=sort_order,
             has_sort=sort_enable,
-            preset_view=preset_view,
         )
 
     def _query_data(

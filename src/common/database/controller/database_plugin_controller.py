@@ -12,7 +12,7 @@ from src.common.database.service.get_attribute_service import (
 )
 from src.common.database.utils import convert
 from src.common.database.utils.money import Money
-from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
+from src.core.enums import BasicSearchCombboxOperationEnum
 from src.core.wms_dataclass import (
     BasicSearchDataclass,
     BasicSearchParameterDataclass,
@@ -197,7 +197,6 @@ class DatabasePluginController:
             query = self._get_model_service.get_all_inventory()
             query = self._apply_inventory_conditions(query, parameter)
             query = self._apply_storage_days_condition(query, parameter)
-            query = self._apply_preset_filter(query, parameter, inventory_only=True)
             return query.count()
         return self._modify_query_based_on_conditions(
             parameter, apply_ordering=False
@@ -211,11 +210,6 @@ class DatabasePluginController:
         if parameter.batch_serial_number or parameter.wave_serial_number:
             return False
         if parameter.has_storage_days:
-            return False
-        if parameter.preset_view in (
-            DatabasePresetViewEnum.MonthlyInbound,
-            DatabasePresetViewEnum.MonthlyOutbound,
-        ):
             return False
         return True
 
@@ -278,35 +272,6 @@ class DatabasePluginController:
             )
         return query
 
-    def _apply_preset_filter(
-        self,
-        query: Query,
-        parameter: BasicSearchParameterDataclass,
-        *,
-        inventory_only: bool,
-    ) -> Query:
-        """应用预置视图筛选条件。"""
-        preset_view = parameter.preset_view
-        if preset_view == DatabasePresetViewEnum.InStock:
-            return query.filter(model.Inventory.is_sold == 0)
-        if preset_view in (
-            DatabasePresetViewEnum.MonthlyInbound,
-            DatabasePresetViewEnum.MonthlyOutbound,
-        ):
-            month_start, next_month_start = self._current_month_bounds()
-            if preset_view == DatabasePresetViewEnum.MonthlyInbound:
-                return query.filter(
-                    model.Batch.created_time >= month_start,
-                    model.Batch.created_time < next_month_start,
-                )
-            if not inventory_only:
-                return query.filter(
-                    model.Inventory.is_sold == 1,
-                    model.Wave.created_time >= month_start,
-                    model.Wave.created_time < next_month_start,
-                )
-        return query
-
     def _modify_query_based_on_conditions(
         self,
         parameter: BasicSearchParameterDataclass,
@@ -327,10 +292,6 @@ class DatabasePluginController:
             all_data = all_data.filter(
                 model.Wave.wave_serial_number == parameter.wave_serial_number
             )
-        preset_view = parameter.preset_view
-        all_data = self._apply_preset_filter(
-            all_data, parameter, inventory_only=False
-        )
         if not apply_ordering:
             return all_data
         if parameter.has_sort:
@@ -340,10 +301,6 @@ class DatabasePluginController:
                 all_data = all_data.order_by(sort_column_model)
             elif sort_order_qt == Qt.SortOrder.DescendingOrder:
                 all_data = all_data.order_by(sort_column_model.desc())
-        elif preset_view == DatabasePresetViewEnum.BatchDetail:
-            all_data = all_data.order_by(
-                model.Batch.batch_serial_number, model.Inventory.id
-            )
         else:
             all_data = all_data.order_by(model.Inventory.id)
         return all_data.limit(limit).offset(offset)
@@ -364,21 +321,6 @@ class DatabasePluginController:
             "是否售出": model.Inventory.is_sold,
         }
         return str2model_dict.get(sort_by)
-
-    @staticmethod
-    def _current_month_bounds() -> tuple[datetime, datetime]:
-        """返回当前自然月的起止时间（左闭右开）。
-
-        Returns:
-            本月 1 日 00:00 与下月 1 日 00:00 组成的元组。
-        """
-        today = datetime.now()
-        month_start = datetime(today.year, today.month, 1)
-        if today.month == 12:
-            next_month_start = datetime(today.year + 1, 1, 1)
-        else:
-            next_month_start = datetime(today.year, today.month + 1, 1)
-        return month_start, next_month_start
 
     def _get_sort_order(self, sort_order: str) -> Qt.SortOrder:
         """将字符串转换成sqlalchemy的列类型"""

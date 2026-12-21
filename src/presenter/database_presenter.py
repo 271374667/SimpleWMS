@@ -152,7 +152,7 @@ class DatabasePresenter:
         self._excel_handler.set_dataclass(current_plugin.table_dataclass)
 
     def _on_plugin_query_action(self) -> None:
-        """重置筛选项或切换预置视图后回到第一页并自动查询。"""
+        """重置筛选项后回到第一页并自动查询。"""
         ui = self.get_view()
         current_plugin = self._get_current_plugin(ui.get_plugin_select_comboBox())
         if not current_plugin:

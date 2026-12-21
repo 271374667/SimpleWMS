@@ -67,10 +67,10 @@ class DatabasePluginBase(PluginBase):
         cls.current_page = current_page
 
     def bind_query_action(self, callback: Callable[[], None]) -> None:
-        """绑定筛选重置或预置视图切换后的刷新回调。
+        """绑定筛选重置后的刷新回调。
 
         Args:
-            callback: 在插件筛选条件发生重置或预置切换时调用的无参函数。
+            callback: 在插件筛选条件发生重置时调用的无参函数。
         """
         self._query_action_callback = callback
 

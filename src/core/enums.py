@@ -7,16 +7,6 @@ class BasicSearchCombboxOperationEnum(Enum):
     Less = auto()
 
 
-class DatabasePresetViewEnum(Enum):
-    """数据库页基础搜索的预置视图。"""
-
-    Custom = 0
-    InStock = auto()
-    MonthlyInbound = auto()
-    MonthlyOutbound = auto()
-    BatchDetail = auto()
-
-
 class TimeFilterEnum(Enum):
     Today = 0
     Week = auto()

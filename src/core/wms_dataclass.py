@@ -11,7 +11,6 @@ from typing import Optional
 from src.core.enums import (
     AccountPermissionEnum,
     BasicSearchCombboxOperationEnum,
-    DatabasePresetViewEnum,
 )
 
 
@@ -57,7 +56,6 @@ class BasicSearchParameterDataclass(DataclassBase):
     sort_by: Optional[str] = None
     sort_order: Optional[str] = None
     has_sort: Optional[bool] = None
-    preset_view: Optional[DatabasePresetViewEnum] = None
 
 
 @dataclass(slots=True, frozen=True)
