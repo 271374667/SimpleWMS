@@ -54,6 +54,14 @@ def test_operation_pages_layout_alignment(qapp):
         assert button.x() == 16
         assert button.x() + button.width() == panel_width - 16
         assert input_widget.x() + input_widget.width() == panel_width - 16
+
+    # 出库与退货的日志输出区都应撑满操作面板剩余高度，底部留白一致
+    log_bottom_gaps = []
+    for view in (retrieval, return_page):
+        panel = view.get_operation_panel()
+        log = view.get_output_textedit()
+        log_bottom_gaps.append(panel.height() - (log.y() + log.height()))
+    assert log_bottom_gaps[0] == log_bottom_gaps[1] == 16
     for view in views:
         view.close()
 

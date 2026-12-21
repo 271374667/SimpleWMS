@@ -16,8 +16,8 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLayout,
-    QHBoxLayout, QHeaderView, QSizePolicy, QSpacerItem,
-    QTableWidgetItem, QVBoxLayout, QWidget)
+    QHBoxLayout, QHeaderView, QSizePolicy, QTableWidgetItem,
+    QVBoxLayout, QWidget)
 
 from qfluentwidgets import (BodyLabel, CardWidget, HorizontalSeparator, IconWidget,
     LargeTitleLabel, LineEdit, PlainTextEdit, PrimaryPushButton,
@@ -164,10 +164,6 @@ class Ui_Form(object):
         self.PlainTextEdit.setCenterOnScroll(False)
 
         self.verticalLayout.addWidget(self.PlainTextEdit)
-
-        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
-
-        self.verticalLayout.addItem(self.verticalSpacer)
 
 
         self.verticalLayout_3.addWidget(self.CardWidget)
