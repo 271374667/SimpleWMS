@@ -5,7 +5,9 @@
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QApplication, QWidget
+from shiboken6 import isValid
 from qfluentwidgets import MessageBox
 from qfluentwidgets.components import (
     InfoBar,
@@ -20,11 +22,13 @@ class MessageBaseView(QWidget):
     """这个类负责让其他的View继承，实现一些一些常用的信息提示的功能"""
 
     info_button_clicked = Signal()
+    state_tooltip: Optional[StateToolTip] = None
 
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self.setParent(parent)
-        self.is_state_tooltip_running = False
+        self.is_state_tooltip_running: bool = False
+        self.state_tooltip = None
 
     def show_mask_dialog(self, title: str = "Title", content: str = "Content") -> bool:
         """显示一个遮罩式的对话框
@@ -196,20 +200,41 @@ class MessageBaseView(QWidget):
 
     def finish_state_tooltip(self, title: str = None, content: str = None) -> None:
         """结束状态提示框"""
-        if not self.is_state_tooltip_running:
+        tooltip = self.state_tooltip
+        if not self.is_state_tooltip_running or tooltip is None:
+            return
+        # 提示框可能已被 Qt 销毁，访问前先校验底层 C++ 对象是否仍有效
+        if isinstance(tooltip, QWidget) and not isValid(tooltip):
+            self.state_tooltip = None
+            self.is_state_tooltip_running = False
             return
         if title:
-            self.state_tooltip.setTitle(title)
+            tooltip.setTitle(title)
         if content:
-            self.state_tooltip.setContent(content)
+            tooltip.setContent(content)
 
-        self.state_tooltip.setState(True)
+        tooltip.setState(True)
         self.is_state_tooltip_running = False
 
-    def resizeEvent(self, event):
-        # 每次窗口大小改变的时候，都要重新计算一下tooltip的位置
-        if hasattr(self, "state_tooltip"):
-            self.state_tooltip.move(self.state_tooltip.getSuitablePos())
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """窗口尺寸变化时重新计算状态提示框位置。
+
+        Args:
+            event: Qt 尺寸变化事件。
+        """
+        tooltip = self.state_tooltip
+        if tooltip is None:
+            return
+        if isinstance(tooltip, QWidget):
+            # 提示框淡出后会被 deleteLater 销毁，过期引用必须先清理
+            if not isValid(tooltip):
+                self.state_tooltip = None
+                self.is_state_tooltip_running = False
+                return
+            # 用户点击关闭按钮隐藏后无需再跟随窗口移动
+            if tooltip.isHidden():
+                return
+        tooltip.move(tooltip.getSuitablePos())
 
 
 if __name__ == "__main__":

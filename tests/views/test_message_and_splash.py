@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+import shiboken6
 from PySide6.QtWidgets import QSplashScreen
 
 from src.view import message_base_view as mb
@@ -196,6 +197,19 @@ class TestMessageBaseView:
         # 无参 finish 走 falsy 分支
         view.show_state_tooltip("处理中3", "请稍等3")
         view.finish_state_tooltip()
+        assert view.is_state_tooltip_running is False
+
+    def test_resize_clears_deleted_state_tooltip(self, qapp):
+        view = MessageBaseView()
+        view.show_state_tooltip("处理中", "请稍等")
+        tooltip = view.state_tooltip
+        assert tooltip is not None
+
+        # 模拟淡出后 deleteLater 销毁底层 C++ 对象
+        shiboken6.delete(tooltip)
+        view.resizeEvent(SimpleNamespace())
+
+        assert view.state_tooltip is None
         assert view.is_state_tooltip_running is False
 
 
