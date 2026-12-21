@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLay
     QTableWidgetItem, QVBoxLayout, QWidget)
 
 from qfluentwidgets import (BodyLabel, CardWidget, HorizontalSeparator, IconWidget,
-    LargeTitleLabel, LineEdit, PrimaryPushButton, PushButton,
-    SimpleCardWidget, SmoothScrollArea, SubtitleLabel, TableWidget,
-    TransparentPushButton, VerticalSeparator)
+    LargeTitleLabel, LineEdit, PlainTextEdit, PrimaryPushButton,
+    PushButton, SimpleCardWidget, SmoothScrollArea, SubtitleLabel,
+    TableWidget, TransparentPushButton, VerticalSeparator)
 import resource_rc
 
 class Ui_Form(object):
@@ -153,6 +153,18 @@ class Ui_Form(object):
 
         self.verticalLayout.addLayout(self.gridLayout)
 
+        self.PlainTextEdit = PlainTextEdit(self.CardWidget)
+        self.PlainTextEdit.setObjectName(u"PlainTextEdit")
+        sizePolicy2 = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        sizePolicy2.setHorizontalStretch(0)
+        sizePolicy2.setVerticalStretch(0)
+        sizePolicy2.setHeightForWidth(self.PlainTextEdit.sizePolicy().hasHeightForWidth())
+        self.PlainTextEdit.setSizePolicy(sizePolicy2)
+        self.PlainTextEdit.setReadOnly(True)
+        self.PlainTextEdit.setCenterOnScroll(False)
+
+        self.verticalLayout.addWidget(self.PlainTextEdit)
+
         self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
         self.verticalLayout.addItem(self.verticalSpacer)
@@ -240,7 +252,8 @@ class Ui_Form(object):
         self.verticalLayout_2.addWidget(self.SmoothScrollArea)
 
         QWidget.setTabOrder(self.LineEdit, self.PushButton)
-        QWidget.setTabOrder(self.PushButton, self.TransparentPushButton_4)
+        QWidget.setTabOrder(self.PushButton, self.PlainTextEdit)
+        QWidget.setTabOrder(self.PlainTextEdit, self.TransparentPushButton_4)
         QWidget.setTabOrder(self.TransparentPushButton_4, self.TransparentPushButton)
         QWidget.setTabOrder(self.TransparentPushButton, self.TransparentPushButton_3)
         QWidget.setTabOrder(self.TransparentPushButton_3, self.TableWidget_2)
@@ -267,6 +280,8 @@ class Ui_Form(object):
         self.PushButton.setToolTip(QCoreApplication.translate("Form", u"\u70b9\u51fb\u6b64\u5904\u8fdb\u884c\u9000\u8d27,\u60a8\u4e5f\u53ef\u4ee5\u5728\u4e0a\u65b9\u56de\u8f66\u6216\u8005\u4f7f\u7528\u626b\u7801\u67aa", None))
 #endif // QT_CONFIG(tooltip)
         self.PushButton.setText(QCoreApplication.translate("Form", u"\u786e\u8ba4\u9000\u8d27", None))
+        self.PlainTextEdit.setPlainText("")
+        self.PlainTextEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u60a8\u7684\u626b\u7801\u7ed3\u679c\u663e\u793a\u5728\u8fd9\u91cc(\u65e0\u8bba\u662f\u5426\u6210\u529f\u6dfb\u52a0\u90fd\u4f1a\u5728\u8fd9\u91cc\u663e\u793a\u503c)", None))
         self.TransparentPushButton_4.setText(QCoreApplication.translate("Form", u"\u5220\u9664\u5f53\u524d\u884c", None))
         self.TransparentPushButton.setText(QCoreApplication.translate("Form", u"\u6e05\u7a7a\u5168\u90e8", None))
 #if QT_CONFIG(tooltip)

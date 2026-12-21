@@ -28,6 +28,7 @@ class ReturnPresenter:
     ]
 
     def __init__(self) -> None:
+        self._count: int = 0
         self._view = ReturnView()
         self._model = ReturnModel()
         self._run_in_thread: QThreadWithReturn | None = None
@@ -115,10 +116,27 @@ class ReturnPresenter:
         """
         self._with_table_signals_blocked(lambda: self._table_handler.add_row(row))
 
+    def _append_output_textedit(self, ean13: str, text: str | None = None) -> None:
+        """向日志输出区追加一条扫码结果并滚动到最新位置。
+
+        Args:
+            ean13: 本次输入的 EAN13 文本。
+            text: 结果状态文本，为空时按成功处理。
+        """
+        number = f"No.{self._count}"
+        ean13_text = f"EAN13:{ean13}"
+        status = f"【{text}】" if text else "【成功】"
+        pte = self.get_view().get_output_textedit()
+        pte.appendPlainText(status + number + ean13_text)
+        pte.verticalScrollBar().setValue(pte.verticalScrollBar().maximum())
+
     def _on_add_button_clicked(self) -> None:
         """确认退货按钮点击或输入框回车事件：校验并添加一行退货数据。"""
+        self._count += 1
         ui = self.get_view()
-        current_text = ui.get_input_lineedit().text()
+        input_lineedit = ui.get_input_lineedit()
+        current_text = input_lineedit.text()
+        input_lineedit.clear()
         if not current_text:
             self._play_scan_error(SpeechText.ERR_BARCODE)
             ui.show_warning_infobar(
@@ -131,6 +149,7 @@ class ReturnPresenter:
             ui.show_warning_infobar(
                 title="输入类型错误", content="输入必须为数字"
             )
+            self._append_output_textedit(current_text, "失败")
             return
 
         if not self.get_model().is_real_ean13(current_text):
@@ -138,6 +157,7 @@ class ReturnPresenter:
             ui.show_warning_infobar(
                 title="输入格式错误", content="您输入的不是标准的EAN13,请检查您的输入"
             )
+            self._append_output_textedit(current_text, "失败")
             return
 
         if not self.get_model().is_inventory_sold(current_text):
@@ -146,6 +166,7 @@ class ReturnPresenter:
                 title="输入商品出错",
                 content="您输入的商品未出库或者不存在,请检查您的输入",
             )
+            self._append_output_textedit(current_text, "失败")
             return
 
         for row in range(ui.get_table_widget().rowCount()):
@@ -158,13 +179,14 @@ class ReturnPresenter:
                     title="商品已经存在",
                     content=f"EAN13为{current_text}的商品在表格中已经存在,不要重复添加",
                 )
+                self._append_output_textedit(current_text, "失败")
                 return
 
         row_data = self.get_model().get_inventory_by_ean13(current_text)
         self._add_row(row_data)
+        self._append_output_textedit(current_text, "成功")
         AudioService.instance().play_scan_result(True)
         loguru.logger.debug(f"添加了一行退货数据:{row_data}")
-        ui.get_input_lineedit().clear()
         ui.get_input_lineedit().setFocus()
         ui.show_success_infobar(title="添加成功", content="已经成功添加了一行数据")
 

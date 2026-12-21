@@ -74,7 +74,7 @@ class TestRetrievalPresenterScan:
         assert rec.has_infobar("warning", "必须是数字!")
         text = log.toPlainText()
         assert "【失败】No.2EAN13:abc" in text
-        assert "========" in text
+        assert "========" not in text
 
         _scan(presenter, "123")
         assert rec.has_infobar("warning", "EAN13长度错误")

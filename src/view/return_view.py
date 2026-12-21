@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets.components import (
     BodyLabel,
     LineEdit,
+    PlainTextEdit,
     PrimaryPushButton,
     TableWidget,
     ToolTipFilter,
@@ -40,6 +41,10 @@ class ReturnView(MessageBaseView):
     def get_confirm_return_button(self) -> PrimaryPushButton:
         """获取确认退货按钮。"""
         return self.ui.PushButton
+
+    def get_output_textedit(self) -> PlainTextEdit:
+        """获取扫码结果日志输出区。"""
+        return self.ui.PlainTextEdit
 
     def get_delete_current_row_button(self) -> TransparentPushButton:
         """获取删除当前行按钮。"""

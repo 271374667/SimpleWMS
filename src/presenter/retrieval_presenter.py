@@ -290,14 +290,13 @@ class RetrievalPresenter:
             ui.get_wave_spinbox().setValue(latest_wave_number + 1)
             return
 
-    def _append_output_textedit(self, ean13: str, text: str = None) -> None:
+    def _append_output_textedit(self, ean13: str, text: str | None = None) -> None:
         number = f"No.{self._count}"
         ean13 = f"EAN13:{ean13}"
         status = f"【{text}】" if text else "【成功】"
 
         pte = self.get_view().get_output_textedit()
         pte.appendPlainText(status + number + ean13)
-        pte.appendPlainText("=" * 8)
         # 滚动到最新的位置
         pte.verticalScrollBar().setValue(pte.verticalScrollBar().maximum())
 

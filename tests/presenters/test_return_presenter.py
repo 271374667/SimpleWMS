@@ -134,6 +134,52 @@ class TestReturnPresenterScan:
         assert "2 件" in view.get_summary_label().text()
         assert "¥30.00" in view.get_summary_label().text()
 
+    def test_log_output_area_records_success_and_failure(
+        self, return_presenter, inventory_factory, wave_factory, ean13_of
+    ):
+        presenter, rec = return_presenter
+        view = presenter.get_view()
+        log = view.get_output_textedit()
+        line = view.get_input_lineedit()
+
+        # 空输入不写日志但计数自增
+        line.returnPressed.emit()
+        assert presenter._count == 1
+        assert log.toPlainText() == ""
+
+        # 非数字失败
+        line.setText("abc")
+        line.returnPressed.emit()
+        assert "【失败】No.2EAN13:abc" in log.toPlainText()
+
+        # 格式非法失败
+        line.setText("0000000000018")
+        line.returnPressed.emit()
+        assert "【失败】No.3EAN13:0000000000018" in log.toPlainText()
+
+        # 未出库失败
+        unsold_ean = ean13_of(inventory_factory(is_sold=0).id)
+        line.setText(unsold_ean)
+        line.returnPressed.emit()
+        assert f"【失败】No.4EAN13:{unsold_ean}" in log.toPlainText()
+
+        # 已出库成功并记录日志
+        wave = wave_factory("20240101001")
+        sold_ean = ean13_of(
+            inventory_factory(item_name="退货衣", is_sold=1, wave=wave).id
+        )
+        line.setText(sold_ean)
+        line.returnPressed.emit()
+        assert f"【成功】No.5EAN13:{sold_ean}" in log.toPlainText()
+
+        # 重复录入失败
+        line.setText(sold_ean)
+        line.returnPressed.emit()
+        assert f"【失败】No.6EAN13:{sold_ean}" in log.toPlainText()
+        text = log.toPlainText()
+        assert "========" not in text
+        assert len(text.splitlines()) == 5
+
     def test_table_row_changed_refreshes_summary(self, return_presenter, qapp):
         presenter, _ = return_presenter
         presenter._table_handler.add_row(

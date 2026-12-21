@@ -252,6 +252,28 @@
                </layout>
               </item>
               <item>
+               <widget class="PlainTextEdit" name="PlainTextEdit">
+                <property name="sizePolicy">
+                 <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                 </sizepolicy>
+                </property>
+                <property name="readOnly">
+                 <bool>true</bool>
+                </property>
+                <property name="plainText">
+                 <string/>
+                </property>
+                <property name="centerOnScroll">
+                 <bool>false</bool>
+                </property>
+                <property name="placeholderText">
+                 <string>您的扫码结果显示在这里(无论是否成功添加都会在这里显示值)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <spacer name="verticalSpacer">
                 <property name="orientation">
                  <enum>Qt::Vertical</enum>
@@ -491,6 +513,11 @@
    <header>qfluentwidgets</header>
   </customwidget>
   <customwidget>
+   <class>PlainTextEdit</class>
+   <extends>QPlainTextEdit</extends>
+   <header>qfluentwidgets</header>
+  </customwidget>
+  <customwidget>
    <class>TableWidget</class>
    <extends>QTableWidget</extends>
    <header>qfluentwidgets</header>
@@ -499,6 +526,7 @@
  <tabstops>
   <tabstop>LineEdit</tabstop>
   <tabstop>PushButton</tabstop>
+  <tabstop>PlainTextEdit</tabstop>
   <tabstop>TransparentPushButton_4</tabstop>
   <tabstop>TransparentPushButton</tabstop>
   <tabstop>TransparentPushButton_3</tabstop>

@@ -18,6 +18,10 @@ class TestReturnView:
         assert view.get_input_lineedit().placeholderText() == "输入EAN13码"
         assert view.get_input_lineedit().isClearButtonEnabled()
         assert isinstance(view.get_confirm_return_button(), PrimaryPushButton)
+        assert view.get_output_textedit().isReadOnly() is True
+        assert view.get_output_textedit().placeholderText() == (
+            "您的扫码结果显示在这里(无论是否成功添加都会在这里显示值)"
+        )
         assert view.ui.gridLayout.columnStretch(0) == 0
         assert view.ui.gridLayout.columnStretch(1) == 1
         assert view.get_delete_current_row_button() is not None
