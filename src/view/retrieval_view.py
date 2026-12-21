@@ -3,6 +3,7 @@ from typing import List, Tuple
 
 from PySide6.QtWidgets import QApplication, QLCDNumber, QTableWidgetItem, QWidget
 from qfluentwidgets.components import (
+    BodyLabel,
     LineEdit,
     PlainTextEdit,
     PushButton,
@@ -31,6 +32,11 @@ class RetrievalView(MessageBaseView):
         self.ui.setupUi(self)
         self.setWindowTitle("出库")
         self.setObjectName("retrieval_view")
+        self.summary_label = BodyLabel(self)
+        self.summary_label.setObjectName("retrievalSummaryLabel")
+        self.summary_label.setText("当前待出库：0 件 · 合计 ¥0.00")
+        # 与入库/退货页面保持一致，放在右侧工具条与表格之间
+        self.ui.verticalLayout_2.insertWidget(1, self.summary_label)
         self.initialize()
         self._wave_input_guard = AutoSwitchInputGuard(
             self.get_auto_wave_switch_button(),
@@ -77,6 +83,14 @@ class RetrievalView(MessageBaseView):
 
     def get_auto_wave_switch_button(self) -> SwitchButton:
         return self.ui.SwitchButton_3
+
+    def get_summary_label(self) -> BodyLabel:
+        """获取待出库数据汇总标签。"""
+        return self.summary_label
+
+    def set_summary_text(self, text: str) -> None:
+        """设置待出库数据汇总文字。"""
+        self.summary_label.setText(text)
 
     # TODO: 将来表格操作的逻辑都会被放入到utils/table_handler.py中
     def get_data(self) -> List[Tuple[str, str, float, str, str, str]]:

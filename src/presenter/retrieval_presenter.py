@@ -4,7 +4,7 @@ from qthreadwithreturn import QThreadWithReturn
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import WaveConverter
-from src.core.dict_typing import RetrievalDict
+from src.core.dict_typing import CustomBaseDict, RetrievalDict
 from src.model.retrieval_model import RetrievalModel
 from src.table_handler import TableHandler
 from src.utils.audio_service import AudioService
@@ -27,12 +27,29 @@ class RetrievalPresenter:
 
         # 设置自动波次开关默认开启
         self.get_view().get_auto_wave_switch_button().setChecked(True)
+        self._update_summary()
 
     def get_view(self) -> RetrievalView:
         return self._view
 
     def get_model(self) -> RetrievalModel:
         return self._model
+
+    def _table_summary(self, data: list[CustomBaseDict]) -> tuple[int, float]:
+        """汇总表格中的数据件数与金额。"""
+        total = 0.0
+        for row in data:
+            try:
+                total += float(row.get("price", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+        return len(data), total
+
+    def _update_summary(self) -> None:
+        """刷新表格上方的待出库数据汇总。"""
+        data = self._table_handler.get_data()
+        count, total = self._table_summary(data)
+        self.get_view().set_summary_text(f"当前待出库：{count} 件 · 合计 ¥{total:.2f}")
 
     def _current_wave_numbers(self) -> list[int]:
         """从当前表格数据汇总波次序号列表（供播报使用）。"""
@@ -65,6 +82,7 @@ class RetrievalPresenter:
         audio.prefetch(SpeechText.SYS_CLEARED)
         if ui.show_mask_dialog(title="清空表格", content="确定要清空表格吗？"):
             self._table_handler.clear()
+            self._update_summary()
             audio.play_effect(SoundEffect.CLEAR)
             audio.speak(SpeechText.SYS_CLEARED)
 
@@ -80,6 +98,7 @@ class RetrievalPresenter:
         audio.prefetch(SpeechText.SYS_ROW_DELETED)
         if ui.show_mask_dialog(title="删除当前行", content="确定要删除当前行吗？"):
             ui.get_table_widget().removeRow(current_row)
+            self._update_summary()
             audio.play_effect(SoundEffect.DROP)
             audio.speak(SpeechText.SYS_ROW_DELETED)
             self._prefetch_confirm_speech()
@@ -178,6 +197,7 @@ class RetrievalPresenter:
 
         self._append_output_textedit(input_text, "成功")
         self._table_handler.add_row(new_data)
+        self._update_summary()
         AudioService.instance().play_scan_result(True)
         self._prefetch_confirm_speech()
         loguru.logger.debug(f"添加了一行数据:{inventory}")
@@ -225,6 +245,7 @@ class RetrievalPresenter:
             )
             ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
             ui.get_table_widget().clearContents()
+            self._update_summary()
             self.get_view().finish_state_tooltip()
             loguru.logger.debug("状态提示框已经关闭")
 
@@ -238,6 +259,7 @@ class RetrievalPresenter:
                 audio.speak(SpeechText.ERR_RETRIEVAL_EXPORT_FAIL)
                 ui.get_display_lcd().display(self.get_model().get_wave_lastest_number())
                 ui.get_table_widget().clearContents()
+                self._update_summary()
                 self.get_view().show_error_dialog("出库已写入但导出失败", message)
                 return
             audio.play_effect(SoundEffect.ERROR)
@@ -287,6 +309,7 @@ class RetrievalPresenter:
         ui.get_delete_current_row_button().clicked.connect(self._delete_current_row)
         ui.get_output_table_button().clicked.connect(self._export_data)
         ui.get_wave_spinbox().valueChanged.connect(self._on_wave_spinbox_value_changed)
+        ui.get_table_widget().itemChanged.connect(lambda _item: self._update_summary())
 
 
 if __name__ == "__main__":

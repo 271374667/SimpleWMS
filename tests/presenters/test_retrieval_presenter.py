@@ -49,6 +49,7 @@ class TestRetrievalPresenterScan:
         assert view.get_wave_spinbox().isHidden() is False
         assert view.get_wave_spinbox().isEnabled() is False
         assert view.get_wave_spinbox().toolTip() == view.AUTO_WAVE_DISABLED_TOOLTIP
+        assert view.get_summary_label().text() == "当前待出库：0 件 · 合计 ¥0.00"
         assert (
             view.get_display_lcd().value()
             == presenter.get_model().get_wave_lastest_number()
@@ -114,6 +115,7 @@ class TestRetrievalPresenterScan:
         assert rows[0][4] == "2024-01-01 12:00:00"
         assert rows[0][5] == ean
         assert "【成功】No.1EAN13:" in view.get_output_textedit().toPlainText()
+        assert view.get_summary_label().text() == "当前待出库：1 件 · 合计 ¥12.50"
 
         # 重复录入（表格中已存在）
         _scan(presenter, ean)
@@ -130,6 +132,7 @@ class TestRetrievalPresenterScan:
         rows = _table_rows(presenter)
         assert len(rows) == 2
         assert rows[1][3] == f"{now.year}{now.month:02d}{now.day:02d}002"
+        assert view.get_summary_label().text() == "当前待出库：2 件 · 合计 ¥32.50"
 
     def test_sold_duplicate_allowed_only_with_switch(
         self, retrieval_presenter, inventory_factory, wave_factory, ean13_of
@@ -191,6 +194,7 @@ class TestRetrievalPresenterTableAndExport:
         rec.dialog_result = True
         view.get_delete_current_row_button().click()
         assert len(_table_rows(presenter)) == 1
+        assert "1 件" in view.get_summary_label().text()
 
         rec.dialog_result = False
         view.get_clear_table_button().click()
@@ -199,6 +203,7 @@ class TestRetrievalPresenterTableAndExport:
         view.get_clear_table_button().click()
         assert _table_rows(presenter) == []
         assert view.get_table_widget().rowCount() == 20
+        assert view.get_summary_label().text() == "当前待出库：0 件 · 合计 ¥0.00"
 
     def test_confirm_export_flow(
         self, retrieval_presenter, inventory_factory, session, opened_paths, ean13_of

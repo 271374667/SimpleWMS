@@ -9,7 +9,34 @@ from PySide6.QtWidgets import QGridLayout, QHeaderView, QLabel
 from src.component.table_behavior import TableBehavior
 from src.view.home_view import HomeView
 from src.view.retrieval_view import RetrievalView
+from src.view.return_view import ReturnView
 from src.view.storage_view import StorageView
+
+
+def test_operation_pages_layout_alignment(qapp):
+    """入库/出库/退货三个页面的 Header、操作面板、汇总条与表格位置保持完全一致。"""
+    storage = StorageView()
+    retrieval = RetrievalView()
+    return_page = ReturnView()
+    views = (storage, retrieval, return_page)
+    panel_width = retrieval.get_operation_panel().sizeHint().width()
+    for view in views:
+        view.get_operation_panel().setFixedWidth(panel_width)
+        view.resize(1100, 800)
+        view.show()
+    qapp.processEvents()
+
+    headers = (
+        storage.ui.SimpleCardWidget,
+        retrieval.ui.SimpleCardWidget_2,
+        return_page.ui.SimpleCardWidget,
+    )
+    assert len({header.height() for header in headers}) == 1
+    assert len({view.get_operation_panel().geometry().getRect() for view in views}) == 1
+    assert len({view.get_summary_label().geometry().getRect() for view in views}) == 1
+    assert len({view.get_table_widget().geometry().getRect() for view in views}) == 1
+    for view in views:
+        view.close()
 
 
 class TestStorageView:
@@ -87,6 +114,9 @@ class TestRetrievalView:
         assert view.get_input_lineedit().isClearButtonEnabled()
         assert view.get_confirm_input_button() is not None
         assert view.get_output_textedit() is not None
+        assert view.get_summary_label().text() == "当前待出库：0 件 · 合计 ¥0.00"
+        view.set_summary_text("测试汇总")
+        assert view.get_summary_label().text() == "测试汇总"
         assert view.get_delete_current_row_button() is not None
         assert view.get_clear_table_button() is not None
         assert view.get_output_table_button() is not None

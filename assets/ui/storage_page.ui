@@ -42,19 +42,19 @@
         <widget class="SimpleCardWidget" name="SimpleCardWidget">
          <layout class="QHBoxLayout" name="horizontalLayout_3">
           <property name="spacing">
-           <number>16</number>
+           <number>6</number>
           </property>
           <property name="leftMargin">
-           <number>16</number>
+           <number>9</number>
           </property>
           <property name="topMargin">
-           <number>16</number>
+           <number>9</number>
           </property>
           <property name="rightMargin">
-           <number>16</number>
+           <number>9</number>
           </property>
           <property name="bottomMargin">
-           <number>16</number>
+           <number>9</number>
           </property>
           <item>
            <widget class="IconWidget" name="IconWidget">
