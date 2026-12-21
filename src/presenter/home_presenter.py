@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypeVar, cast
 
 import loguru
 from PySide6.QtWidgets import QWidget
@@ -7,6 +9,7 @@ from qthreadwithreturn import QThreadWithReturn
 from src.core.dict_typing import (
     BatchCardDict,
     BrandRetrievalChartDict,
+    CustomBaseDict,
     ItemQuantityCardDict,
     MoneyCardDict,
     StorageCardDict,
@@ -22,6 +25,9 @@ from src.table_handler import TableHandler
 from src.utils.background_task_control import BackgroundTaskControl
 from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
 from src.view.home_view import HomeView
+
+
+_CardDataT = TypeVar("_CardDataT")
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,9 @@ class HomePresenter:
         self._is_query_running: bool = False
         self._pending_refresh: bool = False
         self._pending_notify: bool = False
+        self._card_query_thread: QThreadWithReturn | None = None
+        self._card_query_generation: int = 0
+        self._is_card_query_running: bool = False
         self._flush_all_label()
         self._connect_signal()
 
@@ -66,9 +75,12 @@ class HomePresenter:
         return self._model
 
     def has_running_background_tasks(self) -> bool:
-        """判断主页概览后台查询是否仍在运行。"""
-        return self._is_query_running or BackgroundTaskControl.is_running(
-            self._query_thread
+        """判断主页概览或卡片速览后台查询是否仍在运行。"""
+        return (
+            self._is_query_running
+            or self._is_card_query_running
+            or BackgroundTaskControl.is_running(self._query_thread)
+            or BackgroundTaskControl.is_running(self._card_query_thread)
         )
 
     def shutdown_background_tasks(self) -> None:
@@ -77,7 +89,10 @@ class HomePresenter:
         self._pending_refresh = False
         self._pending_notify = False
         self._query_generation += 1
+        self._is_card_query_running = False
+        self._card_query_generation += 1
         BackgroundTaskControl.stop(self._query_thread)
+        BackgroundTaskControl.stop(self._card_query_thread)
 
     def _make_flyout(self, parent_widget: QWidget) -> CardFlyoutTableView:
         """创建 flyout 并追踪引用，关闭时自动从列表中移除。"""
@@ -110,173 +125,205 @@ class HomePresenter:
                 return True
         return False
 
-    def _current_batch_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_batch_card()
+    def _open_card_flyout(
+        self,
+        card: QWidget,
+        title: str,
+        content: str,
+        headers: CustomBaseDict,
+        show_headers: list[str],
+        loader: Callable[[], list[_CardDataT]],
+    ) -> None:
+        """打开卡片速览浮窗并在后台线程加载明细数据。
+
+        Args:
+            card: 被点击的卡片控件。
+            title: 浮窗标题。
+            content: 浮窗说明文本。
+            headers: 数据字典类型（提供字段名顺序）。
+            show_headers: 表格显示的列标题。
+            loader: 无参数据加载函数，将在后台线程执行。
+        """
         if self._close_active_flyout_if_any(card):
             return
+        ui = self.get_view()
+        if self._is_card_query_running:
+            ui.show_info_infobar(
+                "正在查询",
+                "当前速览数据正在加载，请等待完成后再试",
+                3000,
+            )
+            return
         flyout = self._make_flyout(card)
-        flyout.set_title("本月批次数据速览")
-        flyout.set_content("显示本月的批次数据,以及每一个批次一共有多少商品")
+        flyout.set_title(title)
+        flyout.set_content(content)
         handler = TableHandler(flyout.table)
-        handler.set_show_headers(["批次序号", "创建时间", "商品数量"])
-        handler.set_headers(BatchCardDict)
-        handler.set_data(self.get_model().get_current_batch_card_data())
+        handler.set_show_headers(show_headers)
+        handler.set_headers(headers)
         flyout.show_flyout()
+        self._start_card_query(flyout, handler, loader)
+
+    def _start_card_query(
+        self,
+        flyout: CardFlyoutTableView,
+        handler: TableHandler,
+        loader: Callable[[], list[_CardDataT]],
+    ) -> None:
+        """在后台线程执行卡片速览查询并回填表格。"""
+        self._card_query_generation += 1
+        generation = self._card_query_generation
+        self._is_card_query_running = True
+        ui = self.get_view()
+        ui.show_state_tooltip("正在加载速览数据...", "请稍候...")
+
+        def run() -> list[_CardDataT]:
+            return loader()
+
+        def finish(data: list[_CardDataT]) -> None:
+            if generation != self._card_query_generation:
+                return
+            self._is_card_query_running = False
+            ui.finish_state_tooltip()
+            if flyout not in self._active_flyouts:
+                loguru.logger.info("速览浮窗已关闭，忽略过期查询结果")
+                return
+            handler.set_data(cast(list[CustomBaseDict], list(data)))
+
+        def failed(error: Exception) -> None:
+            if generation != self._card_query_generation:
+                return
+            self._is_card_query_running = False
+            loguru.logger.error(f"主页速览查询失败:{error}")
+            ui.finish_state_tooltip()
+            ui.show_error_dialog(
+                "主页速览加载失败", f"无法加载当前卡片数据，请稍后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finish)
+        thread.add_failure_callback(failed)
+        self._card_query_thread = thread
+        thread.start()
+
+    def _current_batch_clicked(self) -> None:
+        self._open_card_flyout(
+            self.get_view().get_current_batch_card(),
+            "本月批次数据速览",
+            "显示本月的批次数据,以及每一个批次一共有多少商品",
+            cast(CustomBaseDict, BatchCardDict),
+            ["批次序号", "创建时间", "商品数量"],
+            self.get_model().get_current_batch_card_data,
+        )
 
     def _all_batch_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_batch_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部批次数据速览")
-        flyout.set_content("显示所有的的批次数据,以及每一个批次一共有多少商品")
-        handler = TableHandler(flyout.table)
-        handler.set_show_headers(["批次序号", "创建时间", "商品数量"])
-        handler.set_headers(BatchCardDict)
-        handler.set_data(self.get_model().get_all_batch_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_batch_card(),
+            "全部批次数据速览",
+            "显示所有的的批次数据,以及每一个批次一共有多少商品",
+            cast(CustomBaseDict, BatchCardDict),
+            ["批次序号", "创建时间", "商品数量"],
+            self.get_model().get_all_batch_card_data,
+        )
 
     def _current_wave_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_wave_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("本月波次数据速览")
-        flyout.set_content("显示本月的的波次数据,以及每一个波次一共有多少商品")
-        handler = TableHandler(flyout.table)
-        handler.set_show_headers(["波次序号", "创建时间", "商品数量"])
-        handler.set_headers(WaveCardDict)
-        handler.set_data(self.get_model().get_current_wave_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_current_wave_card(),
+            "本月波次数据速览",
+            "显示本月的的波次数据,以及每一个波次一共有多少商品",
+            cast(CustomBaseDict, WaveCardDict),
+            ["波次序号", "创建时间", "商品数量"],
+            self.get_model().get_current_wave_card_data,
+        )
 
     def _all_wave_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_wave_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部波次数据速览")
-        flyout.set_content("显示所有的的波次数据,以及每一个波次一共有多少商品")
-        handler = TableHandler(flyout.table)
-        handler.set_show_headers(["波次序号", "创建时间", "商品数量"])
-        handler.set_headers(WaveCardDict)
-        handler.set_data(self.get_model().get_all_wave_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_wave_card(),
+            "全部波次数据速览",
+            "显示所有的的波次数据,以及每一个波次一共有多少商品",
+            cast(CustomBaseDict, WaveCardDict),
+            ["波次序号", "创建时间", "商品数量"],
+            self.get_model().get_all_wave_card_data,
+        )
 
     def _current_item_quantity_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_item_quantity_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("本月商品数量速览")
-        flyout.set_content("显示本月的商品数量")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(ItemQuantityCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "商品数量"])
-        handler.set_data(self.get_model().get_current_item_quantity_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_current_item_quantity_card(),
+            "本月商品数量速览",
+            "显示本月的商品数量",
+            cast(CustomBaseDict, ItemQuantityCardDict),
+            ["商品名称", "商品品牌", "商品数量"],
+            self.get_model().get_current_item_quantity_card_data,
+        )
 
     def _all_item_quantity_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_item_quantity_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部商品数量速览")
-        flyout.set_content("显示所有的商品数量")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(ItemQuantityCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "商品数量"])
-        handler.set_data(self.get_model().get_all_item_quantity_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_item_quantity_card(),
+            "全部商品数量速览",
+            "显示所有的商品数量",
+            cast(CustomBaseDict, ItemQuantityCardDict),
+            ["商品名称", "商品品牌", "商品数量"],
+            self.get_model().get_all_item_quantity_card_data,
+        )
 
     def _current_money_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_money_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("本月商品金额速览")
-        flyout.set_content("显示本月的商品金额")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(MoneyCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "商品金额"])
-        handler.set_data(self.get_model().get_current_money_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_current_money_card(),
+            "本月商品金额速览",
+            "显示本月的商品金额",
+            cast(CustomBaseDict, MoneyCardDict),
+            ["商品名称", "商品品牌", "商品金额"],
+            self.get_model().get_current_money_card_data,
+        )
 
     def _all_money_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_money_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部商品金额速览")
-        flyout.set_content("显示所有的商品金额")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(MoneyCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "商品金额"])
-        handler.set_data(self.get_model().get_all_money_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_money_card(),
+            "全部商品金额速览",
+            "显示所有的商品金额",
+            cast(CustomBaseDict, MoneyCardDict),
+            ["商品名称", "商品品牌", "商品金额"],
+            self.get_model().get_all_money_card_data,
+        )
 
     def _current_storage_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_storage_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("本月商品入库信息速览")
-        flyout.set_content("显示本月的商品入库信息")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(StorageCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "入库数量"])
-        handler.set_data(self.get_model().get_current_storage_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_current_storage_card(),
+            "本月商品入库信息速览",
+            "显示本月的商品入库信息",
+            cast(CustomBaseDict, StorageCardDict),
+            ["商品名称", "商品品牌", "入库数量"],
+            self.get_model().get_current_storage_card_data,
+        )
 
     def _all_storage_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_storage_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部商品入库信息速览")
-        flyout.set_content("显示所有的商品入库信息")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(StorageCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "入库数量"])
-        handler.set_data(self.get_model().get_all_storage_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_storage_card(),
+            "全部商品入库信息速览",
+            "显示所有的商品入库信息",
+            cast(CustomBaseDict, StorageCardDict),
+            ["商品名称", "商品品牌", "入库数量"],
+            self.get_model().get_all_storage_card_data,
+        )
 
     def _current_retrieval_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_current_retrieval_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("本月商品出库信息速览")
-        flyout.set_content("显示本月的商品出库信息")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(RetrievalCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "出库数量"])
-        handler.set_data(self.get_model().get_current_retrieval_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_current_retrieval_card(),
+            "本月商品出库信息速览",
+            "显示本月的商品出库信息",
+            cast(CustomBaseDict, RetrievalCardDict),
+            ["商品名称", "商品品牌", "出库数量"],
+            self.get_model().get_current_retrieval_card_data,
+        )
 
     def _all_retrieval_clicked(self) -> None:
-        ui = self.get_view()
-        card = ui.get_all_retrieval_card()
-        if self._close_active_flyout_if_any(card):
-            return
-        flyout = self._make_flyout(card)
-        flyout.set_title("全部商品出库信息速览")
-        flyout.set_content("显示所有的商品出库信息")
-        handler = TableHandler(flyout.table)
-        handler.set_headers(RetrievalCardDict)
-        handler.set_show_headers(["商品名称", "商品品牌", "出库数量"])
-        handler.set_data(self.get_model().get_all_retrieval_card_data())
-        flyout.show_flyout()
+        self._open_card_flyout(
+            self.get_view().get_all_retrieval_card(),
+            "全部商品出库信息速览",
+            "显示所有的商品出库信息",
+            cast(CustomBaseDict, RetrievalCardDict),
+            ["商品名称", "商品品牌", "出库数量"],
+            self.get_model().get_all_retrieval_card_data,
+        )
 
     def _collect_overview_data(self, display_count: int) -> _HomeOverviewData:
         """在后台线程收集主页概览的全部查询结果。"""

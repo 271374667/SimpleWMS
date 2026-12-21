@@ -188,12 +188,47 @@ class TestHomePresenter:
     def test_background_thread_status_and_shutdown(self, home_presenter):
         presenter, _ = home_presenter
         fake_thread = FakeRunningThread()
+        fake_card_thread = FakeRunningThread()
         presenter._query_thread = fake_thread  # type: ignore[assignment]
+        presenter._card_query_thread = fake_card_thread  # type: ignore[assignment]
         presenter._is_query_running = True
+        presenter._is_card_query_running = True
         presenter._pending_refresh = True
         presenter._pending_notify = True
         assert presenter.has_running_background_tasks() is True
         presenter.shutdown_background_tasks()
         assert fake_thread.cancelled is True
+        assert fake_card_thread.cancelled is True
         assert presenter._is_query_running is False
+        assert presenter._is_card_query_running is False
         assert presenter._pending_refresh is False
+
+    def test_card_query_shows_loading_and_failure_state(
+        self, home_presenter, monkeypatch
+    ):
+        presenter, rec = home_presenter
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
+        rec.error_dialogs.clear()
+        rec.infobars.clear()
+
+        def fail_query():
+            raise RuntimeError("速览查询超时")
+
+        monkeypatch.setattr(
+            presenter.get_model(), "get_current_batch_card_data", fail_query
+        )
+        presenter.get_view().get_current_batch_card().clicked.emit()
+        assert rec.state_tooltips[-1] == ("正在加载速览数据...", "请稍候...")
+        assert rec.finish_tooltips
+        assert rec.error_dialogs[-1][0] == "主页速览加载失败"
+        assert "速览查询超时" in rec.error_dialogs[-1][1]
+        assert presenter.has_running_background_tasks() is False
+
+    def test_card_click_ignored_while_card_query_running(self, home_presenter):
+        presenter, rec = home_presenter
+        presenter._is_card_query_running = True
+        presenter.get_view().get_current_batch_card().clicked.emit()
+        assert presenter._active_flyouts == []
+        assert rec.has_infobar("info", "正在查询")
+        presenter._is_card_query_running = False
