@@ -245,7 +245,8 @@ class TestRetrievalPresenterTableAndExport:
         assert rows[0] == ("名称", "品牌", "价格", "波次名称", "入库时间", "EAN13")
         assert rows[1][0] == "衣"
         assert rows[2][0] == "裤"
-        assert opened_paths == []
+        # 出库成功后始终打开文件夹并选中导出的文件
+        assert opened_paths == [str(files[0])]
         assert rec.state_tooltips and rec.finish_tooltips
         # clearContents：行数保留，内容为空
         assert view.get_table_widget().rowCount() == 20
@@ -275,10 +276,10 @@ def test_retrieval_export_failure_shows_error_dialog_and_keeps_table(
     assert not rec.has_infobar("success", "出库成功")
 
 
-def test_retrieval_export_opens_folder_when_enabled(
+def test_retrieval_export_opens_folder_and_selects_file_even_when_setting_off(
     retrieval_presenter, inventory_factory, ean13_of, opened_paths
 ):
-    cfg.set(cfg.auto_open_export_folder, True)
+    cfg.set(cfg.auto_open_export_folder, False)
     presenter, rec = retrieval_presenter
     view = presenter.get_view()
     inv = inventory_factory(item_name="自动打开衣", brand="牌", price=10.0, is_sold=0)
@@ -286,7 +287,9 @@ def test_retrieval_export_opens_folder_when_enabled(
     rec.dialog_result = True
     view.get_output_table_button().click()
     assert rec.has_infobar("success", "出库成功")
-    assert opened_paths == [str(Path(cfg.get(cfg.retrieval_path)))]
+    files = list(Path(cfg.get(cfg.retrieval_path)).glob("出库信息*.xlsx"))
+    assert len(files) == 1
+    assert opened_paths == [str(files[0])]
 
 
 def test_retrieval_excel_failure_after_db_write_clears_table(

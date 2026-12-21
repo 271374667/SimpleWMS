@@ -6,7 +6,6 @@ from qthreadwithreturn import QThreadWithReturn
 from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import WaveConverter
-from src.config import cfg
 from src.core.dict_typing import CustomBaseDict, RetrievalDict
 from src.model.excel_export_error import ExcelExportError
 from src.model.retrieval_model import RetrievalModel
@@ -252,9 +251,7 @@ class RetrievalPresenter:
         def finish_func(export_path: Path | None) -> None:
             audio.play_effect(SoundEffect.SUCCESS)
             audio.speak(success_segments)
-            ExportFolderOpener.open_if_enabled(
-                export_path, bool(cfg.get(cfg.auto_open_export_folder))
-            )
+            ExportFolderOpener.open_and_select(export_path)
             location = f"：{export_path}" if export_path else "。"
             ui.show_success_infobar(
                 title="出库成功",

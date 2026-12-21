@@ -11,7 +11,6 @@ from src.common.audio.sound_effect import SoundEffect
 from src.common.audio.speech_text import SpeechText
 from src.common.database.utils.convert import BatchConverter
 from src.common.database.utils.serial_number import BatchSerialNumberLimitError
-from src.config import cfg
 from src.core.dict_typing import CustomBaseDict, StorageDict
 from src.model.excel_export_error import ExcelExportError
 from src.model.storage_model import StorageModel
@@ -469,9 +468,7 @@ class StoragePresenter:
             audio.speak(success_segments)
             self.get_view().finish_state_tooltip()
             loguru.logger.debug("状态提示框已经关闭")
-            ExportFolderOpener.open_if_enabled(
-                export_path, bool(cfg.get(cfg.auto_open_export_folder))
-            )
+            ExportFolderOpener.open_and_select(export_path)
             location = f"：{export_path}" if export_path else "。"
             self.get_view().show_success_infobar(
                 title="入库成功",

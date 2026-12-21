@@ -288,7 +288,8 @@ class TestReturnPresenterSubmit:
         assert _table_rows(presenter) == []
         files = list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx"))
         assert len(files) == 1
-        assert opened_paths == []
+        # 退货成功后始终打开文件夹并选中导出的文件
+        assert opened_paths == [str(files[0])]
         assert rec.state_tooltips and rec.finish_tooltips
 
     def test_return_export_empty_and_cancel(self, return_presenter):
@@ -445,7 +446,7 @@ class TestReturnPresenterSubmit:
         assert table.item(1, 0).background().color().name() == error_color
         assert table.item(0, 0).background().color().name() != error_color
 
-    def test_return_export_opens_folder_when_enabled(
+    def test_return_export_opens_folder_and_selects_file_even_when_setting_off(
         self,
         return_presenter,
         inventory_factory,
@@ -453,7 +454,7 @@ class TestReturnPresenterSubmit:
         ean13_of,
         opened_paths,
     ):
-        cfg.set(cfg.auto_open_export_folder, True)
+        cfg.set(cfg.auto_open_export_folder, False)
         presenter, rec = return_presenter
         view = presenter.get_view()
         wave = wave_factory("20240101001")
@@ -469,4 +470,6 @@ class TestReturnPresenterSubmit:
         rec.dialog_result = True
         view.get_submit_table_button().click()
         assert rec.has_infobar("success", "退货成功")
-        assert opened_paths == [str(Path(cfg.get(cfg.storage_path)))]
+        files = list(Path(cfg.get(cfg.storage_path)).glob("退货信息*.xlsx"))
+        assert len(files) == 1
+        assert opened_paths == [str(files[0])]

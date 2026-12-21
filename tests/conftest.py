@@ -51,13 +51,22 @@ _CONFIG_ITEM_NAMES = (
 
 @pytest.fixture
 def opened_paths(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """记录 os.startfile 打开的路径，避免测试时真的打开资源管理器。"""
+    """记录目录打开与资源管理器选中文件路径，避免测试真的打开资源管理器。"""
     calls: list[str] = []
 
     def _fake_startfile(path: object) -> None:
         calls.append(str(path))
 
+    def _fake_popen(
+        args: object, *unused_args: object, **unused_kwargs: object
+    ) -> None:
+        if isinstance(args, (list, tuple)) and len(args) >= 3 and args[1] == "/select,":
+            calls.append(str(args[2]))
+
+    import src.utils.export_folder_opener as opener_module
+
     monkeypatch.setattr(os, "startfile", _fake_startfile, raising=False)
+    monkeypatch.setattr(opener_module.subprocess, "Popen", _fake_popen)
     return calls
 
 

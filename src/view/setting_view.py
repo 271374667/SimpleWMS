@@ -166,7 +166,7 @@ class SettingView(MessageBaseView):
         self.auto_open_export_folder_card = SwitchSettingCard(
             Icon(FluentIcon.FOLDER),
             "导出后自动打开文件夹",
-            "开启后入库、出库、退货与数据库导出成功时自动打开所在文件夹（默认关闭）",
+            "入库、出库、退货导出后始终自动打开文件夹并选中导出文件；开启后数据库导出也会自动打开所在文件夹（默认关闭）",
             cfg.auto_open_export_folder,
             self.storage_group,
         )
@@ -292,7 +292,8 @@ class SettingView(MessageBaseView):
             "出库excel文件保存路径,默认为output/retrieval文件夹,不能与备份路径重叠"
         )
         self.auto_open_export_folder_card.setToolTip(
-            "开启后导出成功会自动打开所在文件夹，关闭时只提示导出路径不弹出资源管理器"
+            "入库、出库、退货导出成功后会自动打开所在文件夹并选中导出文件；"
+            "此开关仅控制数据库导出是否也自动打开所在文件夹"
         )
         self.email_account_card.setToolTip(
             "您需要设置您邮箱的账号和密钥(注意这里密钥不等于密码)"

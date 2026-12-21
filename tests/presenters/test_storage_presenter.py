@@ -232,8 +232,8 @@ class TestStoragePresenterTableActionsAndExport:
             "批次创建时间",
         )
         assert rows[1][1] == "导出衣"
-        # 默认关闭“导出后自动打开文件夹”，不再自动弹出资源管理器
-        assert opened_paths == []
+        # 入库成功后始终打开文件夹并选中导出的文件
+        assert opened_paths == [str(files[0])]
         assert rec.state_tooltips and rec.finish_tooltips
 
 
@@ -357,10 +357,11 @@ class TestStoragePresenterProductionEnhancements:
         assert len(_table_rows(presenter)) == 1
         assert not rec.has_infobar("success", "入库成功")
 
-    def test_normal_export_opens_folder_only_when_enabled(
+    def test_normal_export_opens_folder_and_selects_file_even_when_setting_off(
         self, storage_presenter, opened_paths
     ):
-        cfg.set(cfg.auto_open_export_folder, True)
+        # 即使“导出后自动打开文件夹”开关为关闭，入库仍会打开并选中导出文件
+        cfg.set(cfg.auto_open_export_folder, False)
         presenter, rec = storage_presenter
         view = presenter.get_view()
         view.get_clothes_name_lineedit().setText("自动打开衣")
@@ -371,7 +372,9 @@ class TestStoragePresenterProductionEnhancements:
         rec.dialog_result = True
         view.get_save_table_button().click()
         assert rec.has_infobar("success", "入库成功")
-        assert opened_paths == [str(Path(cfg.get(cfg.storage_path)))]
+        files = list(Path(cfg.get(cfg.storage_path)).glob("入库信息*.xlsx"))
+        assert len(files) == 1
+        assert opened_paths == [str(files[0])]
 
     def test_excel_failure_after_db_write_clears_table_and_warns(
         self, storage_presenter, monkeypatch
