@@ -38,6 +38,7 @@ class Pagination(QWidget):
         self.current_page = 1
 
         self.main_layout = QHBoxLayout(self)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(Theme.Spacing.S)
         self.button_layout = QHBoxLayout()
         self.button_layout.setSpacing(Theme.Spacing.S)

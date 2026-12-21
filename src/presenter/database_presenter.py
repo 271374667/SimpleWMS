@@ -274,8 +274,11 @@ class DatabasePresenter:
             return
         dialog = Ean13RangeDialog(
             selection,
-            lambda limit, offset: current_plugin.create_range_detail_task(
-                selection, limit=limit, offset=offset
+            lambda limit, offset, ean13_filter: current_plugin.create_range_detail_task(
+                selection,
+                limit=limit,
+                offset=offset,
+                ean13_filter=ean13_filter,
             ),
             current_plugin.per_page_count,
             parent=ui,

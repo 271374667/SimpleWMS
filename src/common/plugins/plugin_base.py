@@ -252,18 +252,22 @@ class HierarchicalDatabasePlugin(DatabasePluginBase):
         selection: RangeSelection,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
+        ean13_filter: str = "",
     ) -> Callable[[], DataQueryOutcome]:
         """生成展开区间后的逐件明细后台任务。"""
         start_id = selection.start_id
         end_id = selection.end_id
-        total_count = selection.count
+        filter_text = ean13_filter
 
         def run() -> DataQueryOutcome:
-            rows = self._database_plugin_controller.get_range_detail_items(
-                start_id,
-                end_id,
-                limit=limit,
-                offset=offset,
+            rows, total_count = (
+                self._database_plugin_controller.get_range_detail_page(
+                    start_id,
+                    end_id,
+                    limit=limit,
+                    offset=offset,
+                    ean13_filter=filter_text,
+                )
             )
             return DataQueryOutcome(
                 rows=rows,

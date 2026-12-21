@@ -115,6 +115,35 @@ class EAN13Converter(Converter):
         return EAN13Converter.convert_length12str_to_ean13(str(item_id).zfill(12))
 
     @staticmethod
+    def calculate_check_digit(number12length: str) -> str:
+        """按 EAN13 规则计算 12 位数字字符串的校验位。
+
+        Args:
+            number12length: 12 位数字字符串（不含校验位）。
+
+        Returns:
+            一位数字校验位字符串。
+
+        Raises:
+            ValueError: 输入并非 12 位数字。
+        """
+        if len(number12length) != 12 or not number12length.isdigit():
+            raise ValueError(
+                f"计算校验位需要 12 位数字字符串，当前输入为: {number12length}"
+            )
+        total = sum(
+            int(digit) * (1 if index % 2 == 0 else 3)
+            for index, digit in enumerate(number12length)
+        )
+        return str((10 - total % 10) % 10)
+
+    @staticmethod
+    def format_id_to_ean13(item_id: int) -> str:
+        """快速将库存 id 格式化为完整 13 位 EAN13（不依赖条码库对象）。"""
+        payload = str(item_id).zfill(12)
+        return payload + EAN13Converter.calculate_check_digit(payload)
+
+    @staticmethod
     def convert_ean13_to_id(ean13: str) -> int:
         """将EAN13条形码转换为数字"""
         return int(EAN13Converter.convert_ean13_to_length12str(ean13))

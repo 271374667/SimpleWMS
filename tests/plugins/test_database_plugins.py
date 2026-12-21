@@ -261,6 +261,12 @@ class TestInventorySummaryPlugin:
         assert [row.是否售出 for row in detail_outcome.rows] == [False, True, False]
         assert detail_outcome.total_count == 3
         assert detail_outcome.total_pages == 1
+        filtered_outcome = plugin.create_range_detail_task(
+            selection, limit=10, offset=0, ean13_filter=ean13_of(2)
+        )()
+        assert [row.EAN13码 for row in filtered_outcome.rows] == [ean13_of(2)]
+        assert filtered_outcome.total_count == 1
+        assert filtered_outcome.total_pages == 1
 
         # 切换按波次归类：已售按波次，未出库归入「未出库」并按连续性合并 5~6
         plugin.custom_widget.get_mode_combo().setCurrentIndex(1)

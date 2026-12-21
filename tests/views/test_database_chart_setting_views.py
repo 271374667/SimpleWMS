@@ -28,6 +28,12 @@ class TestDatabaseView:
         assert view.get_view_detail_button().text() == "查看明细"
         assert view.get_expand_range_button().text() == "展开区间"
         assert view.get_context_label() is not None
+        margins = view.ui.verticalLayout_2.contentsMargins()
+        assert (margins.left(), margins.right()) == (16, 16)
+        table_margins = view.get_table().layout().contentsMargins()
+        assert (table_margins.left(), table_margins.right()) == (0, 0)
+        inner_margins = view.get_table()._table.layout().contentsMargins()
+        assert (inner_margins.left(), inner_margins.right()) == (0, 0)
         view.set_navigation_state(True, False, "汇总提示")
         assert not view.get_navigation_widget().isHidden()
         assert view.get_back_button().isHidden()

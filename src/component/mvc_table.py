@@ -227,6 +227,7 @@ class MVCTable(QWidget):
         self._view.setItemDelegate(self._elide_delegate)
 
         self._main_layout = QVBoxLayout()
+        self._main_layout.setContentsMargins(0, 0, 0, 0)
         self._main_layout.setSpacing(Theme.Spacing.S)
         self._main_layout.addWidget(self._view)
         self.setLayout(self._main_layout)

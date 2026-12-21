@@ -67,6 +67,7 @@ class MVCTableWithPagination(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self._main_layout = QVBoxLayout()
+        self._main_layout.setContentsMargins(0, 0, 0, 0)
         self._main_layout.setSpacing(Theme.Spacing.S)
         self._table: MVCTable = MVCTable()
         self._pagination: Pagination = Pagination()

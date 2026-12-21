@@ -46,7 +46,7 @@ class Ui_Form(object):
         self.verticalLayout_2 = QVBoxLayout(self.scrollAreaWidgetContents)
         self.verticalLayout_2.setSpacing(16)
         self.verticalLayout_2.setObjectName(u"verticalLayout_2")
-        self.verticalLayout_2.setContentsMargins(16, 16, -1, 16)
+        self.verticalLayout_2.setContentsMargins(16, 16, 16, 16)
         self.SimpleCardWidget = SimpleCardWidget(self.scrollAreaWidgetContents)
         self.SimpleCardWidget.setObjectName(u"SimpleCardWidget")
         self.horizontalLayout_3 = QHBoxLayout(self.SimpleCardWidget)

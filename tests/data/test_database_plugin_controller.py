@@ -419,3 +419,35 @@ class TestAnalysisQueries:
         assert [item.是否售出 for item in items] == [False, True]
         assert [item.退货次数 for item in items] == [0, 1]
         assert items[1].波次编号 == "20240613001"
+
+        filtered_rows, filtered_total = ctrl.get_range_detail_page(
+            search_data["inv1"].id,
+            search_data["inv2"].id,
+            limit=10,
+            offset=0,
+            ean13_filter=ean13_of(search_data["inv2"].id),
+        )
+        assert filtered_total == 1
+        assert [item.EAN13码 for item in filtered_rows] == [
+            ean13_of(search_data["inv2"].id)
+        ]
+        partial_rows, partial_total = ctrl.get_range_detail_page(
+            search_data["inv1"].id,
+            search_data["inv2"].id,
+            limit=10,
+            offset=0,
+            ean13_filter=ean13_of(search_data["inv2"].id)[-4:],
+        )
+        assert partial_total >= 1
+        assert ean13_of(search_data["inv2"].id) in [
+            item.EAN13码 for item in partial_rows
+        ]
+        empty_rows, empty_total = ctrl.get_range_detail_page(
+            search_data["inv1"].id,
+            search_data["inv2"].id,
+            limit=10,
+            offset=0,
+            ean13_filter="not-digits",
+        )
+        assert empty_rows == []
+        assert empty_total == 0

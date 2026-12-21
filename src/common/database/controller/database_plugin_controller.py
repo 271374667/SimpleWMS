@@ -276,24 +276,84 @@ class DatabasePluginController:
             for batch_serial, batch_time, start_id, end_id, item_count, return_sum in rows
         ], total_count
 
-    def get_range_detail_items(
+    @staticmethod
+    def _matching_range_ids(
+        start_id: int,
+        end_id: int,
+        ean13_filter: str,
+    ) -> list[int]:
+        """在连续区间内筛选完整 EAN13 包含输入文本的库存 id。"""
+        if start_id > end_id or not ean13_filter or not ean13_filter.isdigit():
+            return []
+        if len(ean13_filter) == 13:
+            candidate = int(ean13_filter[:12])
+            if (
+                start_id <= candidate <= end_id
+                and convert.EAN13Converter.format_id_to_ean13(candidate)
+                == ean13_filter
+            ):
+                return [candidate]
+            return []
+        return [
+            item_id
+            for item_id in range(start_id, end_id + 1)
+            if ean13_filter
+            in convert.EAN13Converter.format_id_to_ean13(item_id)
+        ]
+
+    def get_range_detail_page(
         self,
         start_id: int,
         end_id: int,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
-    ) -> list[Ean13RangeItemDataclass]:
-        """获取 EAN13 区间展开后的逐件库存明细。"""
-        query = (
-            self._get_model_service.get_all_data()
-            .filter(model.Inventory.id >= start_id, model.Inventory.id <= end_id)
-            .order_by(model.Inventory.id)
-        )
-        if limit is not None:
-            query = query.limit(limit)
-        if offset is not None:
-            query = query.offset(offset)
-        return [
+        ean13_filter: str = "",
+    ) -> tuple[list[Ean13RangeItemDataclass], int]:
+        """获取 EAN13 区间展开后的分页明细与筛选后总件数。
+
+        Args:
+            start_id: 区间起始库存 id。
+            end_id: 区间结束库存 id。
+            limit: 返回条数上限。
+            offset: 偏移量。
+            ean13_filter: 可选的 EAN13 输入过滤文本（支持完整或部分号码）。
+
+        Returns:
+            当前页明细列表与符合过滤条件的总件数。
+        """
+        filter_text = "".join(ean13_filter.split())
+        if filter_text:
+            matching_ids = self._matching_range_ids(
+                start_id, end_id, filter_text
+            )
+            total_count = len(matching_ids)
+            page_offset = offset or 0
+            if limit is not None:
+                page_ids = matching_ids[page_offset : page_offset + limit]
+            else:
+                page_ids = matching_ids[page_offset:]
+            if not page_ids:
+                return [], total_count
+            query = (
+                self._get_model_service.get_all_data()
+                .filter(model.Inventory.id.in_(page_ids))
+                .order_by(model.Inventory.id)
+            )
+        else:
+            total_count = max(0, end_id - start_id + 1)
+            query = (
+                self._get_model_service.get_all_data()
+                .filter(
+                    model.Inventory.id >= start_id,
+                    model.Inventory.id <= end_id,
+                )
+                .order_by(model.Inventory.id)
+            )
+            if limit is not None:
+                query = query.limit(limit)
+            if offset is not None:
+                query = query.offset(offset)
+        rows = [
             Ean13RangeItemDataclass(
                 EAN13码=convert.EAN13Converter.convert_id_to_ean13(each[0].id),
                 产品名称=str(each[0].item_name),
@@ -307,6 +367,25 @@ class DatabasePluginController:
             )
             for each in query.all()
         ]
+        return rows, total_count
+
+    def get_range_detail_items(
+        self,
+        start_id: int,
+        end_id: int,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        ean13_filter: str = "",
+    ) -> list[Ean13RangeItemDataclass]:
+        """获取 EAN13 区间展开后的逐件库存明细。"""
+        rows, _ = self.get_range_detail_page(
+            start_id,
+            end_id,
+            limit=limit,
+            offset=offset,
+            ean13_filter=ean13_filter,
+        )
+        return rows
 
     def _build_return_query(
         self,
