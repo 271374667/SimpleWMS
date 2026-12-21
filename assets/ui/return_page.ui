@@ -190,7 +190,7 @@
                 <item row="0" column="0">
                  <widget class="BodyLabel" name="BodyLabel_2">
                   <property name="text">
-                   <string>EAN13 条码</string>
+                   <string>EAN13</string>
                   </property>
                  </widget>
                 </item>
@@ -212,7 +212,7 @@
                    <number>13</number>
                   </property>
                   <property name="placeholderText">
-                   <string>在此处输入退货的EAN13码</string>
+                   <string>输入EAN13码</string>
                   </property>
                   <property name="cursorMoveStyle">
                    <enum>Qt::LogicalMoveStyle</enum>
@@ -226,6 +226,9 @@
                  <widget class="BodyLabel" name="BodyLabel_3">
                   <property name="text">
                    <string>仅支持已出库商品，同一商品请勿重复添加</string>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
                   </property>
                   <property name="lightColor" stdset="0">
                    <color>

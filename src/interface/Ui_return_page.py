@@ -140,6 +140,7 @@ class Ui_Form(object):
 
         self.BodyLabel_3 = BodyLabel(self.CardWidget)
         self.BodyLabel_3.setObjectName(u"BodyLabel_3")
+        self.BodyLabel_3.setWordWrap(True)
         self.BodyLabel_3.setProperty(u"lightColor", QColor(97, 97, 97))
 
         self.gridLayout.addWidget(self.BodyLabel_3, 1, 0, 1, 2)
@@ -255,12 +256,12 @@ class Ui_Form(object):
         self.LargeTitleLabel.setText(QCoreApplication.translate("Form", u"\u9000\u8d27", None))
         self.BodyLabel_7.setText(QCoreApplication.translate("Form", u"\u626b\u63cf\u5df2\u51fa\u5e93\u5546\u54c1\u7684 EAN13 \u7801\u5e76\u9000\u56de\u5e93\u5b58\uff0c\u540c\u65f6\u751f\u6210\u9000\u8d27 Excel \u6587\u4ef6", None))
         self.SubtitleLabel.setText(QCoreApplication.translate("Form", u"\u9000\u8d27\u4fe1\u606f", None))
-        self.BodyLabel_2.setText(QCoreApplication.translate("Form", u"EAN13 \u6761\u7801", None))
+        self.BodyLabel_2.setText(QCoreApplication.translate("Form", u"EAN13", None))
 #if QT_CONFIG(tooltip)
         self.LineEdit.setToolTip(QCoreApplication.translate("Form", u"\u60a8\u53ef\u4ee5\u76f4\u63a5\u5728\u6b64\u5904\u4f7f\u7528\u626b\u7801\u67aa\u6216\u8005\u4f7f\u7528\u56de\u8f66\u8fdb\u884c\u5feb\u6377\u8f93\u5165", None))
 #endif // QT_CONFIG(tooltip)
         self.LineEdit.setInputMask("")
-        self.LineEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u5728\u6b64\u5904\u8f93\u5165\u9000\u8d27\u7684EAN13\u7801", None))
+        self.LineEdit.setPlaceholderText(QCoreApplication.translate("Form", u"\u8f93\u5165EAN13\u7801", None))
         self.BodyLabel_3.setText(QCoreApplication.translate("Form", u"\u4ec5\u652f\u6301\u5df2\u51fa\u5e93\u5546\u54c1\uff0c\u540c\u4e00\u5546\u54c1\u8bf7\u52ff\u91cd\u590d\u6dfb\u52a0", None))
 #if QT_CONFIG(tooltip)
         self.PushButton.setToolTip(QCoreApplication.translate("Form", u"\u70b9\u51fb\u6b64\u5904\u8fdb\u884c\u9000\u8d27,\u60a8\u4e5f\u53ef\u4ee5\u5728\u4e0a\u65b9\u56de\u8f66\u6216\u8005\u4f7f\u7528\u626b\u7801\u67aa", None))

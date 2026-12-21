@@ -12,6 +12,9 @@ class TestReturnView:
     def test_getters_and_table_settings(self, qapp):
         view = ReturnView()
         assert view.get_operation_panel() is view.ui.CardWidget
+        assert view.ui.BodyLabel_2.text() == "EAN13"
+        assert view.ui.BodyLabel_3.wordWrap() is True
+        assert view.get_input_lineedit().placeholderText() == "输入EAN13码"
         assert view.get_input_lineedit().isClearButtonEnabled()
         assert view.get_confirm_return_button() is not None
         assert view.get_delete_current_row_button() is not None
