@@ -263,7 +263,8 @@ class SettingView(MessageBaseView):
             "检查更新",
             QIcon(":/icons/images/icons/available_updates.svg"),
             "检查更新",
-            f"当前版本 v{__version__}，点击检查 GitHub 上是否有新版本并自动更新",
+            f"当前版本 v{__version__}，点击并行检查 GitHub / Gitee 更新源，"
+            "无法联网时可在弹窗中导入离线更新包",
             self.general_group,
         )
 
@@ -310,7 +311,9 @@ class SettingView(MessageBaseView):
         self.voice_volume_card.setToolTip("语音音量，范围 0-100，默认 100")
         self.voice_test_card.setToolTip("点击播放测试语音，用于确认语音资源与音量")
         self.check_update_card.setToolTip(
-            "从 GitHub Releases 检查新版本，发现更新后自动下载增量包并可重启完成更新"
+            "并行检查 GitHub 与 Gitee 更新源，最先连接的源生效；"
+            "发现更新后自动下载增量包并可重启完成更新，"
+            "也可在弹窗中导入离线更新包（.zip / .nupkg）"
         )
 
     def _set_up_layout(self) -> None:

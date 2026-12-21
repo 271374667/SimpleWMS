@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import QWidget
 import pytest
 
@@ -64,14 +66,19 @@ class FakeModel:
         check_error: Exception | None = None,
         download_error: Exception | None = None,
         apply_error: Exception | None = None,
+        offline_result: UpdateCheckResult | None = None,
+        offline_error: Exception | None = None,
     ) -> None:
         self.result = result
         self.check_error = check_error
         self.download_error = download_error
         self.apply_error = apply_error
+        self.offline_result = offline_result
+        self.offline_error = offline_error
         self.check_calls = 0
         self.download_calls = 0
         self.apply_calls = 0
+        self.offline_paths: list[Path] = []
 
     def check_for_updates(self) -> UpdateCheckResult:
         self.check_calls += 1
@@ -79,6 +86,13 @@ class FakeModel:
             raise self.check_error
         assert self.result is not None
         return self.result
+
+    def prepare_offline_update(self, package_path: Path) -> UpdateCheckResult:
+        self.offline_paths.append(Path(package_path))
+        if self.offline_error is not None:
+            raise self.offline_error
+        assert self.offline_result is not None
+        return self.offline_result
 
     def download_pending_update(self, progress_callback=None) -> None:
         self.download_calls += 1
@@ -184,4 +198,120 @@ class TestUpdatePresenter:
         assert first is second
         assert model.check_calls == 1
         first.close()
+        parent.close()
+
+    def _patch_file_dialog(
+        self, monkeypatch: pytest.MonkeyPatch, selected_path: str
+    ) -> None:
+        class FakeFileDialog:
+            @staticmethod
+            def getOpenFileName(*args, **kwargs) -> tuple[str, str]:
+                return selected_path, "离线更新包 (*.zip *.nupkg)"
+
+        monkeypatch.setattr(
+            update_presenter_module, "QFileDialog", FakeFileDialog
+        )
+
+    def test_offline_import_after_check_error_then_applies(
+        self, qapp, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ):
+        offline_metadata = UpdateMetadata(
+            current_version="1.0.0",
+            latest_version="1.1.0",
+            release_date="2026-12-21",
+            notes_markdown="## 更新内容\n\n- 离线更新",
+            is_delta=True,
+            download_size=12_345,
+            delta_size=12_345,
+            full_size=500_000,
+            base_version="1.0.0",
+            package_id="PythonImporter.SimpleWMS",
+            file_names=("PythonImporter.SimpleWMS-1.1.0-delta.nupkg",),
+            sha256="SHA256",
+            source="离线更新包：offline.zip",
+        )
+        model = FakeModel(
+            check_error=UpdateError("检查更新失败：无法连接 GitHub / Gitee"),
+            offline_result=UpdateCheckResult("1.0.0", offline_metadata),
+        )
+        package = tmp_path / "offline.zip"
+        self._patch_file_dialog(monkeypatch, str(package))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        assert "检查更新失败" in dialog.status_label.text()
+
+        dialog.offline_import_button.click()
+        qapp.processEvents()
+        assert model.offline_paths == [package]
+        assert dialog.title_label.text() == "离线更新"
+        assert dialog.latest_version_label.text() == "v1.1.0"
+        assert "离线更新包" in dialog.source_label.text()
+        assert model.download_calls == 1
+        assert dialog.yesButton.isEnabled() is True
+
+        dialog.yesButton.click()
+        assert model.apply_calls == 1
+        assert "正在重启" in dialog.status_label.text()
+        dialog.close()
+        parent.close()
+
+    def test_offline_import_cancel_does_not_call_model(
+        self, qapp, monkeypatch: pytest.MonkeyPatch
+    ):
+        model = FakeModel(result=UpdateCheckResult("1.0.0", None))
+        self._patch_file_dialog(monkeypatch, "")
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        dialog.offline_import_button.click()
+        qapp.processEvents()
+        assert model.offline_paths == []
+        assert model.download_calls == 0
+        dialog.close()
+        parent.close()
+
+    def test_offline_prepare_error_is_displayed(
+        self, qapp, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ):
+        model = FakeModel(
+            result=UpdateCheckResult("1.0.0", None),
+            offline_error=UpdateError("导入离线更新包失败：校验失败"),
+        )
+        self._patch_file_dialog(monkeypatch, str(tmp_path / "bad.zip"))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        dialog.offline_import_button.click()
+        qapp.processEvents()
+        assert model.offline_paths == [tmp_path / "bad.zip"]
+        assert dialog.title_label.text() == "离线更新"
+        assert "导入离线更新包失败" in dialog.status_label.text()
+        assert dialog.offline_import_button.isEnabled() is True
+        assert dialog.yesButton.isEnabled() is False
+        dialog.close()
+        parent.close()
+
+    def test_offline_download_error_is_displayed_as_offline(
+        self, qapp, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ):
+        model = FakeModel(
+            result=UpdateCheckResult("1.0.0", None),
+            offline_result=UpdateCheckResult("1.0.0", _metadata()),
+            download_error=UpdateError("下载更新失败：文件校验失败"),
+        )
+        self._patch_file_dialog(monkeypatch, str(tmp_path / "offline.zip"))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        dialog.offline_import_button.click()
+        qapp.processEvents()
+        assert dialog.title_label.text() == "离线更新"
+        assert "下载更新失败" in dialog.status_label.text()
+        assert dialog.yesButton.isEnabled() is False
+        dialog.close()
         parent.close()

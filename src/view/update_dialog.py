@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QApplication, QGridLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QSizePolicy,
+    QWidget,
+)
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     MessageBoxBase,
     ProgressBar,
+    PushButton,
     StrongBodyLabel,
     SubtitleLabel,
     TextBrowser,
@@ -23,9 +30,11 @@ class UpdateDialog(MessageBoxBase):
 
     Attributes:
         apply_requested: 用户确认立即重启应用更新时发出的信号。
+        import_offline_requested: 用户点击“导入离线更新包”时发出的信号。
     """
 
     apply_requested = Signal()
+    import_offline_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -34,6 +43,24 @@ class UpdateDialog(MessageBoxBase):
         self.title_label = SubtitleLabel("检查更新", self.widget)
         self.status_label = BodyLabel("正在检查更新，请稍候……", self.widget)
         self.status_label.setWordWrap(True)
+
+        self.offline_widget = QWidget(self.widget)
+        offline_layout = QHBoxLayout(self.offline_widget)
+        offline_layout.setContentsMargins(0, 0, 0, 0)
+        offline_layout.setSpacing(8)
+        self.offline_hint_label = CaptionLabel(
+            "无法连接更新源？可导入离线更新包", self.offline_widget
+        )
+        self.offline_hint_label.setWordWrap(True)
+        self.offline_import_button = PushButton(
+            "导入离线更新包", self.offline_widget
+        )
+        self.offline_import_button.setToolTip(
+            "支持 SimpleWMS 离线更新包（.zip，含 releases.win.json 与 .nupkg）"
+            "或 Velopack 更新包（.nupkg）"
+        )
+        offline_layout.addWidget(self.offline_hint_label, 1)
+        offline_layout.addWidget(self.offline_import_button)
 
         self.info_widget = QWidget(self.widget)
         self.info_layout = QGridLayout(self.info_widget)
@@ -84,11 +111,15 @@ class UpdateDialog(MessageBoxBase):
 
         self.viewLayout.addWidget(self.title_label)
         self.viewLayout.addWidget(self.status_label)
+        self.viewLayout.addWidget(self.offline_widget)
         self.viewLayout.addWidget(self.info_widget)
         self.viewLayout.addWidget(self.notes_title_label)
         self.viewLayout.addWidget(self.notes_browser, 1)
         self.viewLayout.addWidget(self.progress_bar)
 
+        self.offline_import_button.clicked.connect(
+            self._on_offline_import_clicked
+        )
         self.yesButton.setText("立即重启更新")
         self.yesButton.setEnabled(False)
         self.cancelButton.setText("关闭")
@@ -105,6 +136,7 @@ class UpdateDialog(MessageBoxBase):
         self.progress_bar.hide()
         self.progress_bar.setVal(0)
         self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
         self._fit_to_window()
 
     def show_latest(self, current_version: str) -> None:
@@ -121,6 +153,7 @@ class UpdateDialog(MessageBoxBase):
         self.notes_browser.setPlainText("当前没有可用的更新。")
         self.progress_bar.hide()
         self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
         self._fit_to_window()
 
     def show_error(self, message: str) -> None:
@@ -135,6 +168,43 @@ class UpdateDialog(MessageBoxBase):
         self.notes_browser.setPlainText("更新流程未能完成，请稍后重试。")
         self.progress_bar.hide()
         self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
+        self._fit_to_window()
+
+    def show_importing_offline(self, file_name: str) -> None:
+        """显示正在解析离线更新包的状态。
+
+        Args:
+            file_name: 用户选择的离线更新包文件名。
+        """
+        self._is_ready = False
+        self.title_label.setText("离线更新")
+        self.status_label.setText(
+            f"正在读取离线更新包“{file_name}”，请稍候……"
+        )
+        self._reset_metadata()
+        self.notes_browser.setPlainText("正在解析离线更新包……")
+        self.progress_bar.hide()
+        self.progress_bar.setVal(0)
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(False)
+        self._fit_to_window()
+
+    def show_offline_error(self, message: str) -> None:
+        """显示离线更新包导入或准备失败的信息。
+
+        Args:
+            message: 面向用户的错误描述。
+        """
+        self._is_ready = False
+        self.title_label.setText("离线更新")
+        self.status_label.setText(message)
+        self.notes_browser.setPlainText(
+            "离线更新包未能应用，请检查文件后重试，或重新导出离线更新包。"
+        )
+        self.progress_bar.hide()
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
         self._fit_to_window()
 
     def show_update(self, metadata: UpdateMetadata) -> None:
@@ -149,27 +219,29 @@ class UpdateDialog(MessageBoxBase):
             f"发现新版本 v{metadata.latest_version}，正在自动下载"
             f"{'增量更新' if metadata.is_delta else '完整更新'}……"
         )
-
-        self.current_version_label.setText(f"v{metadata.current_version}")
-        self.latest_version_label.setText(f"v{metadata.latest_version}")
-        self.release_date_label.setText(metadata.release_date)
-        self.update_type_label.setText(
-            "增量更新" if metadata.is_delta else "完整更新"
-        )
-        self.download_size_label.setText(
-            UpdateMetadata.format_size(metadata.download_size)
-        )
-        self.full_size_label.setText(UpdateMetadata.format_size(metadata.full_size))
-        self.source_label.setText(metadata.source)
-
-        if metadata.notes_markdown:
-            self.notes_browser.setMarkdown(metadata.notes_markdown)
-        else:
-            self.notes_browser.setPlainText("暂无更新说明")
-
+        self._apply_metadata(metadata)
         self.progress_bar.show()
         self.progress_bar.setVal(0)
         self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
+        self._fit_to_window()
+
+    def show_offline_update(self, metadata: UpdateMetadata) -> None:
+        """展示已导入的离线更新包元数据并进入准备状态。
+
+        Args:
+            metadata: 离线更新包的展示元数据。
+        """
+        self._is_ready = False
+        self.title_label.setText("离线更新")
+        self.status_label.setText(
+            f"已导入离线更新包 v{metadata.latest_version}，正在准备更新……"
+        )
+        self._apply_metadata(metadata)
+        self.progress_bar.show()
+        self.progress_bar.setVal(0)
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
         self._fit_to_window()
 
     def show_download_progress(self, percent: int) -> None:
@@ -195,12 +267,14 @@ class UpdateDialog(MessageBoxBase):
         self.progress_bar.show()
         self.progress_bar.setVal(100)
         self.yesButton.setEnabled(True)
+        self.offline_import_button.setEnabled(True)
 
     def show_applying(self) -> None:
         """显示正在重启应用更新的状态。"""
         self._is_ready = False
         self.status_label.setText("正在重启应用并安装更新……")
         self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(False)
 
     def validate(self) -> bool:
         """拦截默认的确认关闭行为，改为发出应用更新请求。"""
@@ -224,6 +298,7 @@ class UpdateDialog(MessageBoxBase):
         visible_widgets: list[QWidget] = [
             self.title_label,
             self.status_label,
+            self.offline_widget,
             self.info_widget,
             self.notes_title_label,
         ]
@@ -243,6 +318,28 @@ class UpdateDialog(MessageBoxBase):
             min(chrome_height + 360, available_height),
         )
         self.widget.setFixedHeight(target_height)
+
+    def _on_offline_import_clicked(self, *_args: object) -> None:
+        """点击“导入离线更新包”时向 Presenter 发出请求。"""
+        self.import_offline_requested.emit()
+
+    def _apply_metadata(self, metadata: UpdateMetadata) -> None:
+        """把更新元数据填入信息标签与更新说明区域。"""
+        self.current_version_label.setText(f"v{metadata.current_version}")
+        self.latest_version_label.setText(f"v{metadata.latest_version}")
+        self.release_date_label.setText(metadata.release_date)
+        self.update_type_label.setText(
+            "增量更新" if metadata.is_delta else "完整更新"
+        )
+        self.download_size_label.setText(
+            UpdateMetadata.format_size(metadata.download_size)
+        )
+        self.full_size_label.setText(UpdateMetadata.format_size(metadata.full_size))
+        self.source_label.setText(metadata.source)
+        if metadata.notes_markdown:
+            self.notes_browser.setMarkdown(metadata.notes_markdown)
+        else:
+            self.notes_browser.setPlainText("暂无更新说明")
 
     def _reset_metadata(self) -> None:
         """把元数据标签恢复为占位符。"""

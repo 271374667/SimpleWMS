@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -67,3 +68,67 @@ class UpdateCheckResult:
 
     current_version: str
     metadata: UpdateMetadata | None
+
+
+@dataclass(frozen=True)
+class UpdateSourceSpec:
+    """一个候选更新源的描述。
+
+    Attributes:
+        kind: 更新源类型，可取 ``github``、``gitee``、``http``、``local``。
+        display_name: 面向用户展示的更新源名称。
+        value: 更新源地址、本地目录路径或 Gitee 仓库地址。
+    """
+
+    kind: str
+    display_name: str
+    value: str
+
+
+@dataclass(frozen=True)
+class OfflinePackageInfo:
+    """离线更新包解包后的暂存目录信息。
+
+    Attributes:
+        staging_dir: 已解包并生成本地 feed 的暂存目录。
+        package_id: 离线更新包的包 ID。
+        target_version: 离线更新包内的目标版本。
+        source_name: 用户导入的离线更新包文件名。
+    """
+
+    staging_dir: Path
+    package_id: str
+    target_version: str
+    source_name: str
+
+
+@dataclass(frozen=True)
+class GiteeFeedInfo:
+    """Gitee 更新源下载到本地的 feed 与资产地址信息。
+
+    Attributes:
+        staging_dir: 暂存本地 feed 与待下载更新包的目录。
+        feed_path: 已写入暂存目录的 feed 文件路径。
+        asset_urls: 文件名到 Gitee 下载地址的映射。
+    """
+
+    staging_dir: Path
+    feed_path: Path
+    asset_urls: dict[str, str]
+
+
+@dataclass(frozen=True)
+class UpdatePackageAsset:
+    """从更新源下载单个更新包文件所需的元数据。
+
+    Attributes:
+        file_name: 保存到离线/镜像暂存目录的文件名。
+        size: 期望字节数，未知时为 0。
+        sha1: 期望 SHA1 校验值，未知时为空字符串。
+        sha256: 期望 SHA256 校验值，未知时为空字符串。
+    """
+
+    file_name: str
+    size: int = 0
+    sha1: str = ""
+    sha256: str = ""

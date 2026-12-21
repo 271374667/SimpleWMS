@@ -108,3 +108,46 @@ class TestUpdateDialog:
         assert dialog.download_size_label.text() == "488.3 KB"
         dialog.close()
         parent.close()
+
+    def test_offline_import_button_and_states(self, qapp):
+        parent = QWidget()
+        parent.resize(1100, 800)
+        dialog = UpdateDialog(parent)
+        emitted: list[bool] = []
+        dialog.import_offline_requested.connect(lambda: emitted.append(True))
+
+        dialog.show_checking()
+        assert dialog.offline_import_button.text() == "导入离线更新包"
+        assert dialog.offline_import_button.isEnabled() is True
+        dialog.offline_import_button.click()
+        assert emitted == [True]
+
+        dialog.show_importing_offline("SimpleWMS-v1.0.1-offline-delta.zip")
+        assert dialog.title_label.text() == "离线更新"
+        assert "正在读取离线更新包" in dialog.status_label.text()
+        assert "SimpleWMS-v1.0.1-offline-delta.zip" in dialog.status_label.text()
+        assert dialog.offline_import_button.isEnabled() is False
+        assert dialog.yesButton.isEnabled() is False
+
+        metadata = _metadata(is_delta=True)
+        dialog.show_offline_update(metadata)
+        assert dialog.title_label.text() == "离线更新"
+        assert "已导入离线更新包" in dialog.status_label.text()
+        assert dialog.latest_version_label.text() == "v0.1.0"
+        assert dialog.progress_bar.isHidden() is False
+        assert dialog.offline_import_button.isEnabled() is True
+        assert dialog.yesButton.isEnabled() is False
+
+        dialog.show_download_ready(metadata)
+        assert dialog.yesButton.isEnabled() is True
+
+        dialog.show_offline_error("导入离线更新包失败：格式错误")
+        assert dialog.title_label.text() == "离线更新"
+        assert dialog.status_label.text() == "导入离线更新包失败：格式错误"
+        assert dialog.offline_import_button.isEnabled() is True
+        assert dialog.yesButton.isEnabled() is False
+
+        dialog.show_applying()
+        assert dialog.offline_import_button.isEnabled() is False
+        dialog.close()
+        parent.close()

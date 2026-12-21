@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import importlib.metadata
+import json
 import os
 import re
 import shutil
@@ -35,6 +36,7 @@ RELEASE_DIR = OUTPUTS_DIR / "03_发布包"
 VPK_CACHE_ROOT = ROOT_DIR / "bin" / "vpk"
 
 GITHUB_REPO_URL = "https://github.com/271374667/SimpleWMS"
+OFFLINE_FEED_NAME = "releases.win.json"
 PACK_ID = "PythonImporter.SimpleWMS"
 CHANNEL = "win"
 RUNTIME = "win-x64"
@@ -407,6 +409,110 @@ def pack_release(
     run_command(cmd, cwd=root)
 
 
+def create_offline_package(
+    release_dir: Path,
+    version: str,
+    *,
+    include_full: bool,
+) -> Path:
+    """为指定版本创建离线更新包 zip。
+
+    Args:
+        release_dir: 发布产物目录（包含 releases.win.json 与 nupkg）。
+        version: 目标版本号。
+        include_full: 是否把完整包 nupkg 一起放进离线包；为 False 时仅在
+            当前版本存在增量包时生成只含增量包的离线包。
+
+    Returns:
+        生成的离线更新包路径。
+
+    Raises:
+        SystemExit: 发布清单或更新包文件缺失。
+    """
+    feed_path = release_dir / OFFLINE_FEED_NAME
+    if not feed_path.exists():
+        raise SystemExit(f"未找到发布清单：{feed_path}")
+    try:
+        payload = json.loads(feed_path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"发布清单不是有效 JSON：{feed_path}") from exc
+    raw_assets = payload.get("Assets") if isinstance(payload, dict) else None
+    if not isinstance(raw_assets, list):
+        raise SystemExit(f"发布清单格式无效（缺少 Assets）：{feed_path}")
+    target_assets = [
+        asset
+        for asset in raw_assets
+        if isinstance(asset, dict)
+        and str(asset.get("Version")) == version
+        and asset.get("Type") in ("Full", "Delta")
+    ]
+    full_assets = [
+        asset for asset in target_assets if asset.get("Type") == "Full"
+    ]
+    if not full_assets:
+        raise SystemExit(f"发布清单中未找到 v{version} 的完整包条目：{feed_path}")
+    delta_assets: list[dict[str, object]] = []
+    for asset in target_assets:
+        if asset.get("Type") != "Delta":
+            continue
+        file_name = str(asset.get("FileName", ""))
+        if file_name and (release_dir / file_name).is_file():
+            delta_assets.append(asset)
+
+    include_full_package = include_full or not delta_assets
+    files_to_pack: list[Path] = []
+    if include_full_package:
+        full_file_name = str(full_assets[0].get("FileName", ""))
+        full_file = release_dir / full_file_name
+        if not full_file.is_file():
+            raise SystemExit(f"未找到完整包文件：{full_file}")
+        files_to_pack.append(full_file)
+    for delta_asset in delta_assets:
+        delta_file = release_dir / str(delta_asset.get("FileName", ""))
+        if delta_file.is_file() and delta_file not in files_to_pack:
+            files_to_pack.append(delta_file)
+
+    feed_assets = [*full_assets, *delta_assets]
+    variant = "full" if include_full_package else "delta"
+    output_path = release_dir / f"{PACK_TITLE}-v{version}-offline-{variant}.zip"
+    with zipfile.ZipFile(output_path, "w") as archive:
+        archive.writestr(
+            OFFLINE_FEED_NAME,
+            json.dumps(
+                {"Assets": feed_assets},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            compress_type=zipfile.ZIP_DEFLATED,
+        )
+        for file_path in files_to_pack:
+            archive.write(
+                file_path,
+                arcname=file_path.name,
+                compress_type=zipfile.ZIP_STORED,
+            )
+    return output_path
+
+
+def build_offline_packages(release_dir: Path, version: str) -> list[Path]:
+    """生成指定版本的离线完整包与（存在增量包时的）离线增量包。
+
+    Args:
+        release_dir: 发布产物目录。
+        version: 目标版本号。
+
+    Returns:
+        生成的离线更新包路径列表。
+    """
+    outputs = [create_offline_package(release_dir, version, include_full=True)]
+    has_delta = (release_dir / f"{PACK_ID}-{version}-delta.nupkg").is_file()
+    if has_delta:
+        outputs.append(
+            create_offline_package(release_dir, version, include_full=False)
+        )
+    return outputs
+
+
 def upload_to_github(
     root: Path,
     *,
@@ -511,6 +617,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="打包前先从 GitHub 下载上一版发布包，以便生成增量包",
     )
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="额外生成离线更新包 zip（含完整包与增量包两个版本）",
+    )
+    parser.add_argument(
         "--upload",
         action="store_true",
         help="打包后上传到 GitHub Releases（读取 GITHUB_TOKEN/VPK_TOKEN）",
@@ -579,6 +690,9 @@ def main() -> None:
         output_dir=release_dir,
         no_portable=args.no_portable,
     )
+    offline_files: list[Path] = []
+    if args.offline:
+        offline_files = build_offline_packages(release_dir, version)
 
     if args.upload:
         if token is None:
@@ -604,6 +718,11 @@ def main() -> None:
             )
     else:
         print("  未生成增量包（输出目录中没有可用的历史版本，或本次为首次发布）")
+    if offline_files:
+        print("\n离线更新包：")
+        for offline_file in offline_files:
+            size_mb = offline_file.stat().st_size / 1024 / 1024
+            print(f"  {offline_file.name} ({size_mb:.2f} MB)")
 
 
 if __name__ == "__main__":

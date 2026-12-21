@@ -36,6 +36,9 @@ DATA_DIR = DATA_ROOT / "data"
 OUTPUT_DIR = DATA_DIR / "output"
 RETRIEVE_DIR = OUTPUT_DIR / "retrieval"
 STORAGE_DIR = OUTPUT_DIR / "storage"
+UPDATE_CACHE_DIR = DATA_DIR / "cache" / "update"
+OFFLINE_UPDATE_CACHE_DIR = UPDATE_CACHE_DIR / "offline"
+GITEE_UPDATE_CACHE_DIR = UPDATE_CACHE_DIR / "gitee"
 DATABASE_PLUGINS_DIR = SRC_DIR / "common" / "plugins" / "database_plugins"
 PYECHART_ASSETS = ASSETS_DIR / "pyecharts_assets"  # 打包的时候需要将这个文件夹打包进去
 

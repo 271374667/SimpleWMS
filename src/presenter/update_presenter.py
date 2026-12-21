@@ -1,12 +1,13 @@
-"""检查更新交互协调层：驱动弹窗状态、后台检查/下载与重启更新。"""
+"""检查更新交互协调层：驱动弹窗状态、后台检查/下载、离线导入与重启更新。"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import loguru
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QFileDialog, QWidget
 from qthreadwithreturn import QThreadWithReturn
 
 from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
@@ -33,10 +34,11 @@ class UpdatePresenter(QObject):
     """协调检查更新弹窗与后台更新任务。
 
     Attributes:
-        download_progress_signal: 下载进度信号（0-100），由后台线程发出并排队投递到界面线程。
+        download_progress_signal: 下载进度信号（任务序号, 0-100 百分比），
+            由后台线程发出并排队投递到界面线程。
     """
 
-    download_progress_signal = Signal(int)
+    download_progress_signal = Signal(int, int)
 
     def __init__(self, model: UpdateModel | None = None) -> None:
         super().__init__()
@@ -44,7 +46,10 @@ class UpdatePresenter(QObject):
         self._dialog: UpdateDialog | None = None
         self._check_thread: QThreadWithReturn | None = None
         self._download_thread: QThreadWithReturn | None = None
+        self._offline_thread: QThreadWithReturn | None = None
         self._metadata: UpdateMetadata | None = None
+        self._operation_id: int = 0
+        self._is_offline: bool = False
         self.download_progress_signal.connect(
             self._on_download_progress,
             Qt.ConnectionType.QueuedConnection,
@@ -66,6 +71,7 @@ class UpdatePresenter(QObject):
 
         dialog = UpdateDialog(parent)
         dialog.apply_requested.connect(self._apply_update)
+        dialog.import_offline_requested.connect(self._choose_offline_package)
         dialog.finished.connect(self._on_dialog_finished)
         dialog.setModal(True)
         self._dialog = dialog
@@ -75,7 +81,11 @@ class UpdatePresenter(QObject):
         return dialog
 
     def _start_check(self) -> None:
-        """在后台线程检查更新。"""
+        """在后台线程并行检查所有更新源。"""
+        self._operation_id += 1
+        generation = self._operation_id
+        self._is_offline = False
+        self._metadata = None
 
         def run_check() -> _CheckOutcome:
             try:
@@ -88,30 +98,42 @@ class UpdatePresenter(QObject):
                 loguru.logger.exception("检查更新发生未预期错误")
                 return _CheckOutcome(result=None, error=f"检查更新失败：{exc}")
 
+        def on_done(outcome: _CheckOutcome) -> None:
+            self._on_check_finished(generation, outcome)
+
+        def on_failure(error: Exception) -> None:
+            self._on_check_failed(generation, error)
+
         thread = QThreadWithReturn(run_check)
-        thread.add_done_callback(self._on_check_finished)
-        thread.add_failure_callback(self._on_check_failed)
+        thread.add_done_callback(on_done)
+        thread.add_failure_callback(on_failure)
         self._check_thread = thread
         thread.start()
 
-    def _on_check_failed(self, error: Exception) -> None:
+    def _on_check_failed(self, generation: int, error: Exception) -> None:
         """处理后台检查更新的未预期异常。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的检查更新异常")
+            return
         loguru.logger.error(f"检查更新线程异常：{error}")
-        dialog = self._dialog
-        if dialog is not None:
-            dialog.show_error(f"检查更新失败：{error}")
+        self._show_error(f"检查更新失败：{error}")
 
-    def _on_check_finished(self, outcome: _CheckOutcome) -> None:
+    def _on_check_finished(
+        self, generation: int, outcome: _CheckOutcome
+    ) -> None:
         """处理检查更新结果。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的检查更新结果")
+            return
         dialog = self._dialog
         if dialog is None:
             loguru.logger.info("检查更新完成时弹窗已关闭，忽略界面更新")
             return
         if outcome.error is not None:
-            dialog.show_error(outcome.error)
+            self._show_error(outcome.error)
             return
         if outcome.result is None:
-            dialog.show_error("检查更新失败：未返回检查结果")
+            self._show_error("检查更新失败：未返回检查结果")
             return
         metadata = outcome.result.metadata
         if metadata is None:
@@ -121,13 +143,100 @@ class UpdatePresenter(QObject):
         dialog.show_update(metadata)
         self._start_download()
 
+    def _choose_offline_package(self) -> None:
+        """选择离线更新包文件并开始后台导入。"""
+        dialog = self._dialog
+        if dialog is None:
+            return
+        file_path, _selected_filter = QFileDialog.getOpenFileName(
+            dialog,
+            "导入离线更新包",
+            "",
+            "离线更新包 (*.zip *.nupkg);;所有文件 (*)",
+        )
+        if not file_path:
+            return
+        self._start_offline_import(Path(file_path))
+
+    def _start_offline_import(self, package_path: Path) -> None:
+        """在后台线程解析并导入离线更新包。"""
+        self._operation_id += 1
+        generation = self._operation_id
+        self._is_offline = True
+        self._metadata = None
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.show_importing_offline(package_path.name)
+
+        def run_import() -> _CheckOutcome:
+            try:
+                result = self._model.prepare_offline_update(package_path)
+                return _CheckOutcome(result=result, error=None)
+            except UpdateError as exc:
+                loguru.logger.error(f"导入离线更新包失败：{exc}")
+                return _CheckOutcome(result=None, error=str(exc))
+            except Exception as exc:
+                loguru.logger.exception("导入离线更新包发生未预期错误")
+                return _CheckOutcome(
+                    result=None,
+                    error=f"导入离线更新包失败：{exc}",
+                )
+
+        def on_done(outcome: _CheckOutcome) -> None:
+            self._on_offline_prepare_finished(generation, outcome)
+
+        def on_failure(error: Exception) -> None:
+            self._on_offline_prepare_failed(generation, error)
+
+        thread = QThreadWithReturn(run_import)
+        thread.add_done_callback(on_done)
+        thread.add_failure_callback(on_failure)
+        self._offline_thread = thread
+        thread.start()
+
+    def _on_offline_prepare_failed(
+        self, generation: int, error: Exception
+    ) -> None:
+        """处理离线更新包解析线程的未预期异常。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的离线更新包异常")
+            return
+        loguru.logger.error(f"离线更新包解析线程异常：{error}")
+        self._show_offline_error(f"导入离线更新包失败：{error}")
+
+    def _on_offline_prepare_finished(
+        self, generation: int, outcome: _CheckOutcome
+    ) -> None:
+        """处理离线更新包导入结果。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的离线更新包解析结果")
+            return
+        dialog = self._dialog
+        if dialog is None:
+            loguru.logger.info("离线更新包解析完成时弹窗已关闭，忽略界面更新")
+            return
+        if outcome.error is not None:
+            dialog.show_offline_error(outcome.error)
+            return
+        if outcome.result is None:
+            dialog.show_offline_error("导入离线更新包失败：未返回检查结果")
+            return
+        metadata = outcome.result.metadata
+        if metadata is None:
+            dialog.show_offline_error("离线更新包中没有可用的更新。")
+            return
+        self._metadata = metadata
+        dialog.show_offline_update(metadata)
+        self._start_download()
+
     def _start_download(self) -> None:
         """在后台线程自动下载更新包（优先增量包）。"""
         if self._metadata is None:
             return
+        generation = self._operation_id
 
         def on_progress(percent: int) -> None:
-            self.download_progress_signal.emit(int(percent))
+            self.download_progress_signal.emit(generation, int(percent))
 
         def run_download() -> _DownloadOutcome:
             try:
@@ -140,33 +249,47 @@ class UpdatePresenter(QObject):
                 loguru.logger.exception("下载更新发生未预期错误")
                 return _DownloadOutcome(error=f"下载更新失败：{exc}")
 
+        def on_done(outcome: _DownloadOutcome) -> None:
+            self._on_download_finished(generation, outcome)
+
+        def on_failure(error: Exception) -> None:
+            self._on_download_failed(generation, error)
+
         thread = QThreadWithReturn(run_download)
-        thread.add_done_callback(self._on_download_finished)
-        thread.add_failure_callback(self._on_download_failed)
+        thread.add_done_callback(on_done)
+        thread.add_failure_callback(on_failure)
         self._download_thread = thread
         thread.start()
 
-    def _on_download_failed(self, error: Exception) -> None:
+    def _on_download_failed(self, generation: int, error: Exception) -> None:
         """处理后台下载更新的未预期异常。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的下载更新异常")
+            return
         loguru.logger.error(f"下载更新线程异常：{error}")
-        dialog = self._dialog
-        if dialog is not None:
-            dialog.show_error(f"下载更新失败：{error}")
+        self._show_error(f"下载更新失败：{error}")
 
-    def _on_download_progress(self, percent: int) -> None:
+    def _on_download_progress(self, generation: int, percent: int) -> None:
         """把后台下载进度同步到弹窗。"""
+        if generation != self._operation_id:
+            return
         dialog = self._dialog
         if dialog is not None:
             dialog.show_download_progress(percent)
 
-    def _on_download_finished(self, outcome: _DownloadOutcome) -> None:
+    def _on_download_finished(
+        self, generation: int, outcome: _DownloadOutcome
+    ) -> None:
         """处理下载更新结果。"""
+        if generation != self._operation_id:
+            loguru.logger.info("忽略已过期的下载更新结果")
+            return
         dialog = self._dialog
         if dialog is None:
             loguru.logger.info("更新下载完成时弹窗已关闭，忽略界面更新")
             return
         if outcome.error is not None:
-            dialog.show_error(outcome.error)
+            self._show_error(outcome.error)
             return
         if self._metadata is not None:
             dialog.show_download_ready(self._metadata)
@@ -178,13 +301,29 @@ class UpdatePresenter(QObject):
             loguru.logger.info("已请求 Velopack 应用更新并重启")
         except UpdateError as exc:
             loguru.logger.error(f"应用更新失败：{exc}")
-            if self._dialog is not None:
-                self._dialog.show_error(str(exc))
+            self._show_error(str(exc))
         except Exception as exc:
             loguru.logger.exception("应用更新发生未预期错误")
-            if self._dialog is not None:
-                self._dialog.show_error(f"应用更新失败：{exc}")
+            self._show_error(f"应用更新失败：{exc}")
+
+    def _show_error(self, message: str) -> None:
+        """按当前流程来源在弹窗中显示错误。"""
+        dialog = self._dialog
+        if dialog is None:
+            return
+        if self._is_offline:
+            dialog.show_offline_error(message)
+        else:
+            dialog.show_error(message)
+
+    def _show_offline_error(self, message: str) -> None:
+        """在弹窗中显示离线更新错误。"""
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.show_offline_error(message)
 
     def _on_dialog_finished(self, result: int) -> None:
-        """弹窗关闭时清理引用。"""
+        """弹窗关闭时清理引用并让过期后台任务失效。"""
+        self._operation_id += 1
         self._dialog = None
+        self._is_offline = False
