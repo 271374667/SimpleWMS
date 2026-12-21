@@ -278,9 +278,14 @@ class TestDatabasePresenterQueryAndExport:
         assert all(row.是否售出 is False for row in rows)
         assert view.get_page_info_label().text() == "共 2 条，第 1/1 页"
 
-        # 重置筛选项回到自定义视图，同样回到第一页并自动查询
+        # 重置筛选项回到自定义视图，同样回到第一页、清空排序并自动查询
+        from PySide6.QtCore import Qt
+
+        view.get_table().get_table().sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        assert view.get_table()._table.get_sort_column_value() is not None
         widget.get_retype_btn().click()
         assert type(plugin).current_page == 1
+        assert view.get_table()._table.get_sort_column_value() is None
         assert len(view.get_table().get_data()) == 2
         assert view.get_page_info_label().text() == "共 3 条，第 1/2 页"
 
@@ -402,6 +407,92 @@ class TestDatabasePresenterQueryAndExport:
             SpeechText.SYS_EXPORT_START,
             SpeechText.SYS_EXPORT_FAIL,
         ]
+
+    def test_export_all_filtered_results_exports_every_matching_row(
+        self,
+        database_presenter,
+        seeded_search_data,
+        tmp_path: Path,
+        monkeypatch,
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin.per_page_count = 2
+        view.get_submit_button().click()
+        assert len(view.get_table().get_data()) == 2
+
+        class FakeDialog:
+            result = ("", "")
+
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return FakeDialog.result
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+        target = tmp_path / "all_filtered.xlsx"
+        FakeDialog.result = (str(target), "Excel Files (*.xlsx)")
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
+        view.get_export_all_action().trigger()
+        assert target.exists()
+        rows = list(openpyxl.load_workbook(target).active.iter_rows(values_only=True))
+        assert rows[0] == tuple(BasicSearchDataclass.__annotations__.keys())
+        assert len(rows) == 4
+        assert rec.state_tooltips[-1] == (
+            "正在导出全部筛选结果...",
+            f"正在查询并导出到{target}",
+        )
+        assert rec.finish_tooltips[-1][0] == "成功"
+        assert f"已导出 3 条全部筛选结果到{target}" in rec.finish_tooltips[-1][1]
+
+    def test_export_all_filtered_results_failure_shows_error_dialog(
+        self,
+        database_presenter,
+        seeded_search_data,
+        tmp_path: Path,
+        monkeypatch,
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+
+        class FakeDialog:
+            result = (str(tmp_path / "all_fail.xlsx"), "Excel Files (*.xlsx)")
+
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return FakeDialog.result
+
+        def fail_export(_handler, _path):
+            raise RuntimeError("磁盘已满")
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+        monkeypatch.setattr(dp.ExcelHandler, "export2excel", fail_export)
+        rec.error_dialogs.clear()
+        view.get_export_all_action().trigger()
+        assert rec.error_dialogs[-1][0] == "导出失败"
+        assert "全部筛选结果没有导出到文件" in rec.error_dialogs[-1][1]
+        assert "磁盘已满" in rec.error_dialogs[-1][1]
+        assert not FakeDialog.result[0] or not Path(FakeDialog.result[0]).exists()
+        assert rec.finish_tooltips
+
+    def test_export_all_cancel_does_not_start_export(
+        self, database_presenter, seeded_search_data, tmp_path: Path, monkeypatch
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+
+        class FakeDialog:
+            @staticmethod
+            def getSaveFileName(*args, **kwargs):
+                return ("", "")
+
+        monkeypatch.setattr(dp, "QFileDialog", FakeDialog)
+        rec.state_tooltips.clear()
+        rec.finish_tooltips.clear()
+        view.get_export_all_action().trigger()
+        assert rec.state_tooltips == []
+        assert rec.finish_tooltips == []
 
     def test_getters(self, database_presenter):
         presenter, _ = database_presenter

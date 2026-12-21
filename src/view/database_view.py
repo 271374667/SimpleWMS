@@ -69,7 +69,16 @@ class DatabaseView(MessageBaseView):
         return self._refresh_action
 
     def get_export_action(self) -> QAction:
-        return self._export_action
+        """获取导出当前页的菜单动作（兼容旧调用）。"""
+        return self._export_current_page_action
+
+    def get_export_current_page_action(self) -> QAction:
+        """获取导出当前页的菜单动作。"""
+        return self._export_current_page_action
+
+    def get_export_all_action(self) -> QAction:
+        """获取导出全部筛选结果的菜单动作。"""
+        return self._export_all_action
 
     def initialize(self) -> None:
         self.get_table().customContextMenuRequested.connect(self._show_menu)
@@ -87,9 +96,13 @@ class DatabaseView(MessageBaseView):
         self._refresh_action.setIcon(Icon(FluentIcon.SYNC))
         self._round_menu.addAction(self._refresh_action)
 
-        self._export_action = QAction("导出")
-        self._export_action.setIcon(Icon(FluentIcon.EMBED))
-        self._round_menu.addAction(self._export_action)
+        self._export_current_page_action = QAction("导出当前页")
+        self._export_current_page_action.setIcon(Icon(FluentIcon.EMBED))
+        self._round_menu.addAction(self._export_current_page_action)
+
+        self._export_all_action = QAction("导出全部筛选结果")
+        self._export_all_action.setIcon(Icon(FluentIcon.EMBED))
+        self._round_menu.addAction(self._export_all_action)
 
     def _show_menu(self, pos):
         self._round_menu.exec(QCursor.pos(), aniType=MenuAnimationType.DROP_DOWN)

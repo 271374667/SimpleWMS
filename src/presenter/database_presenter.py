@@ -247,6 +247,10 @@ class DatabasePresenter:
         thread.start()
 
     def _export_table(self) -> None:
+        """在后台线程导出当前页表格数据到 Excel。"""
+        if self.has_running_background_tasks():
+            loguru.logger.info("已有数据库后台任务在运行，忽略本次导出当前页请求")
+            return
         file_path, _ = QFileDialog.getSaveFileName(
             self.get_view(), "保存文件", "", "Excel Files (*.xlsx)"
         )
@@ -254,6 +258,9 @@ class DatabasePresenter:
             return
 
         loguru.logger.debug(f"当前选择的文件路径为{file_path}")
+        # 在主线程读取当前页数据快照，后台线程只负责写 Excel
+        current_page_data = list(self.get_view().get_table().get_data())
+        self._excel_handler.set_data(current_page_data)
         self.get_view().show_state_tooltip(
             "正在导出数据...", f"正在导出数据到{file_path}"
         )
@@ -263,7 +270,6 @@ class DatabasePresenter:
         audio.speak(SpeechText.SYS_EXPORT_START)
 
         def run() -> None:
-            self._excel_handler.set_data(self.get_view().get_table().get_data())
             self._excel_handler.export2excel(file_path)
 
         def finish() -> None:
@@ -280,6 +286,74 @@ class DatabasePresenter:
             self.get_view().finish_state_tooltip()
             self.get_view().show_error_dialog(
                 "导出失败", f"数据没有导出到文件，请检查后重试。\n原因：{error}"
+            )
+
+        thread = QThreadWithReturn(run)
+        thread.add_done_callback(finish)
+        thread.add_failure_callback(failed)
+        self._run_in_thread = thread
+        thread.start()
+
+    def _export_all_filtered_data(self) -> None:
+        """在后台线程按当前筛选条件查询并导出全部匹配结果到 Excel。"""
+        view = self.get_view()
+        if self.has_running_background_tasks():
+            loguru.logger.info("已有数据库后台任务在运行，忽略本次导出全部结果请求")
+            return
+        current_plugin = self._get_current_plugin(view.get_plugin_select_comboBox())
+        if not current_plugin:
+            view.show_error_infobar(
+                "插件初始化失败",
+                f"插件{view.get_plugin_select_comboBox().currentText()}初始化失败",
+                10,
+            )
+            return
+        default_name = f"{current_plugin.plugin_name}_全部筛选结果.xlsx"
+        file_path, _ = QFileDialog.getSaveFileName(
+            view,
+            "导出全部筛选结果",
+            default_name,
+            "Excel Files (*.xlsx)",
+        )
+        if not file_path:
+            return
+
+        # 在主线程采集当前筛选条件与表头类型，后台线程负责查询全部结果与写文件
+        export_task = current_plugin.create_query_task(limit=None, offset=None)
+        export_dataclass = current_plugin.table_dataclass
+        loguru.logger.debug(f"当前选择的全部筛选结果导出路径为{file_path}")
+        view.show_state_tooltip(
+            "正在导出全部筛选结果...", f"正在查询并导出到{file_path}"
+        )
+        audio = AudioService.instance()
+        audio.prefetch(SpeechText.SYS_EXPORT_SUCCESS)
+        audio.prefetch(SpeechText.SYS_EXPORT_FAIL)
+        audio.speak(SpeechText.SYS_EXPORT_START)
+
+        def run() -> int:
+            outcome = export_task()
+            handler = ExcelHandler()
+            handler.set_dataclass(export_dataclass)
+            handler.set_data(list(outcome.rows))
+            handler.export2excel(file_path)
+            return len(outcome.rows)
+
+        def finish(row_count: int) -> None:
+            audio.play_effect(SoundEffect.SUCCESS)
+            audio.speak(SpeechText.SYS_EXPORT_SUCCESS)
+            view.finish_state_tooltip(
+                "成功",
+                f"已导出 {row_count} 条全部筛选结果到{file_path}",
+            )
+
+        def failed(error: Exception) -> None:
+            loguru.logger.error(f"导出全部筛选结果失败:{error}")
+            audio.play_effect(SoundEffect.ERROR)
+            audio.speak(SpeechText.SYS_EXPORT_FAIL)
+            view.finish_state_tooltip()
+            view.show_error_dialog(
+                "导出失败",
+                f"全部筛选结果没有导出到文件，请检查后重试。\n原因：{error}",
             )
 
         thread = QThreadWithReturn(run)
@@ -316,6 +390,7 @@ class DatabasePresenter:
         ui.get_table().get_edit_rejected_signal().connect(self._on_cell_edit_rejected)
         ui.get_refresh_action().triggered.connect(self._reflesh)
         ui.get_export_action().triggered.connect(self._export_table)
+        ui.get_export_all_action().triggered.connect(self._export_all_filtered_data)
 
 
 if __name__ == "__main__":

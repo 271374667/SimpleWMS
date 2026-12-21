@@ -25,7 +25,9 @@ class TestDatabaseView:
         assert view.get_description_label() is not None
         assert view.get_submit_button() is not None
         assert view.get_refresh_action().text() == "刷新"
-        assert view.get_export_action().text() == "导出"
+        assert view.get_export_action().text() == "导出当前页"
+        assert view.get_export_current_page_action().text() == "导出当前页"
+        assert view.get_export_all_action().text() == "导出全部筛选结果"
         from PySide6.QtCore import Qt
 
         assert (
