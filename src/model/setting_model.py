@@ -110,6 +110,6 @@ class SettingModel:
 if __name__ == "__main__":
     s = SettingModel()
     # s.export_database(Path(r'E:\load\即将删除\文档\一些测试\新建文件夹\新建文件夹1.xlsx'))
-    s.import_database(
-        Path(r"E:\load\即将删除\文档\一些测试\新建文件夹\新建文件夹1.xlsx")
-    )
+    # s.import_database(
+    #     Path(r"E:\load\即将删除\文档\一些测试\新建文件夹\新建文件夹1.xlsx")
+    # )

@@ -44,7 +44,7 @@ class SendEmail:
 if __name__ == "__main__":
     email = SendEmail()
     email.set_content(["测试邮件"])
-    email.add_pic(
-        Path(r"E:\load\python\Project\Left4DeadLogAnalysis\data\most_popular_map.png")
-    )
+    # email.add_pic(
+    #     Path(r"E:\load\python\Project\Left4DeadLogAnalysis\data\most_popular_map.png")
+    # )
     email.send()
