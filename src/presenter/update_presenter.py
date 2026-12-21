@@ -12,7 +12,11 @@ from qthreadwithreturn import QThreadWithReturn
 
 from src.common.backup_manager import BackupManager
 from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
-from src.model.update_model import UpdateError, UpdateModel
+from src.model.update_model import (
+    UPDATE_CHECK_FAILED_MESSAGE,
+    UpdateError,
+    UpdateModel,
+)
 from src.utils.background_task_control import BackgroundTaskControl
 from src.view.update_dialog import UpdateDialog
 
@@ -120,11 +124,15 @@ class UpdatePresenter(QObject):
                 result = self._model.check_for_updates()
                 return _CheckOutcome(result=result, error=None)
             except UpdateError as exc:
-                loguru.logger.error(f"检查更新失败：{exc}")
+                loguru.logger.warning(str(exc))
                 return _CheckOutcome(result=None, error=str(exc))
             except Exception as exc:
-                loguru.logger.exception("检查更新发生未预期错误")
-                return _CheckOutcome(result=None, error=f"检查更新失败：{exc}")
+                # 顶层兜底：未预期异常同样转换为简短的连接超时提示
+                loguru.logger.error(f"检查更新发生未预期错误：{exc}")
+                return _CheckOutcome(
+                    result=None,
+                    error=UPDATE_CHECK_FAILED_MESSAGE,
+                )
 
         def on_done(outcome: _CheckOutcome) -> None:
             self._on_check_finished(generation, outcome)
@@ -144,7 +152,7 @@ class UpdatePresenter(QObject):
             loguru.logger.info("忽略已过期的检查更新异常")
             return
         loguru.logger.error(f"检查更新线程异常：{error}")
-        self._show_error(f"检查更新失败：{error}")
+        self._show_error(UPDATE_CHECK_FAILED_MESSAGE)
 
     def _on_check_finished(self, generation: int, outcome: _CheckOutcome) -> None:
         """处理检查更新结果。"""

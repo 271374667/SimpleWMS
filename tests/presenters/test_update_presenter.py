@@ -159,6 +159,18 @@ class TestUpdatePresenter:
         dialog.close()
         parent.close()
 
+    def test_unexpected_check_exception_shows_timeout_message(self, qapp):
+        model = FakeModel(check_error=RuntimeError("HTTP Error 404: Not Found"))
+        presenter = UpdatePresenter(model)  # type: ignore[arg-type]
+        parent = QWidget()
+        dialog = presenter.open(parent)
+        qapp.processEvents()
+        assert "连接超时" in dialog.status_label.text()
+        assert "404" not in dialog.status_label.text()
+        assert model.download_calls == 0
+        dialog.close()
+        parent.close()
+
     def test_download_error_is_displayed(self, qapp):
         model = FakeModel(
             result=UpdateCheckResult("1.0.0", _metadata()),

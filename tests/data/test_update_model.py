@@ -295,7 +295,7 @@ class TestUpdateModel:
 
         fake = FakeVelopack(broken_factory)
         _install_fake(monkeypatch, fake)
-        with pytest.raises(UpdateError, match="Velopack"):
+        with pytest.raises(UpdateError, match="连接超时"):
             UpdateModel().check_for_updates()
 
     def test_check_download_apply_errors_are_wrapped(
@@ -309,7 +309,7 @@ class TestUpdateModel:
             )
         )
         _install_fake(monkeypatch, fake)
-        with pytest.raises(UpdateError, match="检查更新失败"):
+        with pytest.raises(UpdateError, match="检查更新失败：连接超时"):
             UpdateModel().check_for_updates()
 
         fake = FakeVelopack(
@@ -780,7 +780,7 @@ class TestMultiSourceUpdateModel:
         assert result.metadata is not None
         assert result.metadata.source == "好源：http://good"
 
-    def test_all_sources_fail_raises_combined_error(
+    def test_all_sources_fail_shows_timeout_message(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         fake = _RoutingVelopack(
@@ -804,11 +804,11 @@ class TestMultiSourceUpdateModel:
         with pytest.raises(UpdateError) as error_info:
             model.check_for_updates()
         message = str(error_info.value)
-        assert "所有更新源均不可用" in message
-        assert "源 A" in message
-        assert "源 B" in message
-        assert "A 失败" in message
-        assert "B 失败" in message
+        assert "连接超时" in message
+        assert "源 A" not in message
+        assert "源 B" not in message
+        assert "A 失败" not in message
+        assert "B 失败" not in message
 
     def test_parallel_check_timeout_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

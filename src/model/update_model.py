@@ -33,6 +33,7 @@ from src.model.update_sources import (
 __all__ = [
     "GITEE_REPO_ENV",
     "GITHUB_REPO_URL",
+    "UPDATE_CHECK_FAILED_MESSAGE",
     "UPDATE_CHECK_TIMEOUT_SEC",
     "UPDATE_SOURCE_ENV",
     "UpdateError",
@@ -41,6 +42,8 @@ __all__ = [
 
 # 多更新源并行检查时等待首个成功响应的最长时间（秒）
 UPDATE_CHECK_TIMEOUT_SEC = 15.0
+# 检查更新失败时统一展示给用户的提示（不暴露底层异常细节）
+UPDATE_CHECK_FAILED_MESSAGE = "检查更新失败：连接超时，请检查网络后重试"
 
 _RELEASE_DATE_PATTERN = re.compile(
     r"^\s*发布日期\s*[:：]\s*(\d{4}-\d{2}-\d{2})\s*$",
@@ -105,16 +108,23 @@ class UpdateModel:
             当前版本与可选更新元数据。
 
         Raises:
-            UpdateError: 当前程序未通过 Velopack 安装，或所有更新源均检查失败。
+            UpdateError: 没有可用的更新源，或所有更新源均检查失败（统一提示连接超时）。
         """
         self._reset_pending_state()
         sources = self._resolve_sources()
         if not sources:
             raise UpdateError("检查更新失败：没有可用的更新源")
-        if len(sources) == 1:
-            outcome = self._check_single_source(sources[0])
-            return self._consume_outcome(outcome)
-        return self._check_sources_parallel(sources)
+        try:
+            if len(sources) == 1:
+                outcome = self._check_single_source(sources[0])
+                return self._consume_outcome(outcome)
+            return self._check_sources_parallel(sources)
+        except UpdateError as exc:
+            # 顶层统一收口检查失败，避免底层异常细节直接暴露到界面与日志
+            raise UpdateError(UPDATE_CHECK_FAILED_MESSAGE) from exc
+        except Exception as exc:
+            loguru.logger.error(f"检查更新发生未预期错误：{exc}")
+            raise UpdateError(UPDATE_CHECK_FAILED_MESSAGE) from exc
 
     def prepare_offline_update(
         self, package_path: Path | str
@@ -273,11 +283,13 @@ class UpdateModel:
         while remaining_count > 0:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                loguru.logger.warning(f"等待 {remaining_count} 个更新源响应超时")
                 failures.append(f"等待 {remaining_count} 个更新源响应超时")
                 break
             try:
                 outcome = result_queue.get(timeout=remaining)
             except queue.Empty:
+                loguru.logger.warning(f"等待 {remaining_count} 个更新源响应超时")
                 failures.append(f"等待 {remaining_count} 个更新源响应超时")
                 break
             remaining_count -= 1
@@ -312,7 +324,7 @@ class UpdateModel:
             current_version = manager.get_current_version()
             update_info = manager.check_for_updates()
         except UpdateError as exc:
-            loguru.logger.error(
+            loguru.logger.warning(
                 f"更新源 {source.display_name} 检查失败：{exc}"
             )
             return _SourceCheckOutcome(
@@ -321,13 +333,14 @@ class UpdateModel:
                 error=str(exc),
             )
         except Exception as exc:
-            loguru.logger.exception(
-                f"更新源 {source.display_name} 检查发生未预期错误"
+            # 单源失败属于可通过其他源兜底的常规情况，只记简短原因不打印整段调用栈
+            loguru.logger.warning(
+                f"更新源 {source.display_name} 检查失败：{exc}"
             )
             return _SourceCheckOutcome(
                 source=source,
                 result=None,
-                error=f"检查更新失败：{exc}",
+                error=str(exc),
             )
 
         if update_info is None:
