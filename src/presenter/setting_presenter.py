@@ -11,6 +11,7 @@ from src.common.backup_manager import BackupError, BackupManager
 from src.component.email_setting_component import EmailSettingComponent
 from src.component.user_manager_component import UserManagerComponent
 from src.config import cfg
+from src.model.migration_model import MigrationModel
 from src.model.setting_model import SettingModel
 from src.presenter.update_presenter import UpdatePresenter
 from src.utils.app_restarter import AppRestarter
@@ -18,19 +19,22 @@ from src.utils.audio_service import AudioService
 from src.utils.background_task_control import BackgroundTaskControl
 from src.utils.export_folder_opener import ExportFolderOpener
 from src.view.backup_dialog import BackupDialog
+from src.view.schema_info_dialog import SchemaInfoDialog
 from src.view.setting_view import SettingView
 
 
 class SettingPresenter:
-    def __init__(self):
+    def __init__(self, operator: str = "系统"):
         self._view = SettingView()
-        self._model = SettingModel()
+        self._model = SettingModel(operator=operator)
+        self._migration_model = MigrationModel()
         self._backup_manager = BackupManager()
         self._backup_dialog: BackupDialog | None = None
         self._user_manager_component = UserManagerComponent()
         self._update_presenter = UpdatePresenter()
         self._run_in_thread: QThreadWithReturn | None = None
         self._connect_singal()
+        self._refresh_schema_version_card()
         self._view.set_audio_output_devices(AudioService.list_audio_output_devices())
         self._view.set_audio_output_device(str(cfg.get(cfg.audio_output_device) or ""))
         if AudioService.instance().is_audio_device_missing:
@@ -53,6 +57,53 @@ class SettingPresenter:
         """关闭窗口或退出时有序停止设置页与更新检查后台任务。"""
         BackgroundTaskControl.stop(self._run_in_thread)
         self._update_presenter.shutdown_background_tasks()
+
+    def _refresh_schema_version_card(self) -> None:
+        """读取数据库结构状态并刷新设置页卡片文案。"""
+        try:
+            info = self._migration_model.get_status()
+        except Exception as error:
+            loguru.logger.error(f"读取数据库结构版本失败：{error}")
+            self._view.set_schema_version_info(f"读取失败：{error}")
+            return
+        current = (
+            "未初始化"
+            if info.current_version is None
+            else f"v{info.current_version}"
+        )
+        if info.is_legacy:
+            state = f"{current}（旧版，待升级到 v{info.target_version}）"
+        elif info.is_up_to_date:
+            state = f"v{info.target_version}（最新）"
+        else:
+            state = f"{current} → v{info.target_version}（待升级）"
+        last_upgrade = info.history[-1].applied_at if info.history else "无"
+        self._view.set_schema_version_info(f"{state} · 最近升级：{last_upgrade}")
+
+    def _schema_version_card_clicked(self) -> None:
+        """打开数据库结构版本与迁移历史弹窗。"""
+        try:
+            info = self._migration_model.get_status()
+        except Exception as error:
+            loguru.logger.error(f"读取数据库结构历史失败：{error}")
+            self.get_view().show_error_dialog(
+                "读取失败", f"无法读取数据库结构版本信息：{error}"
+            )
+            return
+        dialog = SchemaInfoDialog(info, self.get_view())
+        dialog.open_backup_button.clicked.connect(
+            lambda: self._open_schema_backup_folder(dialog)
+        )
+        dialog.exec()
+
+    def _open_schema_backup_folder(self, dialog: SchemaInfoDialog) -> None:
+        """从结构版本弹窗打开备份目录。"""
+        try:
+            directory = self._backup_manager.ensure_backup_dir()
+            os.startfile(directory)
+        except Exception as error:
+            loguru.logger.error(f"打开备份目录失败：{error}")
+            self.get_view().show_error_dialog("打开失败", f"无法打开备份目录：{error}")
 
     def _backup_path_card_clicked(self) -> None:
         """打开备份与恢复管理弹窗。"""
@@ -157,6 +208,7 @@ class SettingPresenter:
             "确认恢复备份",
             "恢复会用所选备份覆盖当前数据库，当前数据将回到该备份的时间点。"
             "恢复前会自动备份当前数据库。\n"
+            "如果所选备份来自旧版数据库，重启软件时会自动升级数据库结构并再次备份。\n"
             f"所选备份：{backup_path.name}\n是否继续？",
         )
         if not confirmed:
@@ -423,6 +475,7 @@ class SettingPresenter:
         ui.auto_open_export_folder_card.checkedChanged.connect(
             self._auto_open_export_folder_changed
         )
+        ui.schema_version_card.clicked.connect(self._schema_version_card_clicked)
         ui.log_rotation_days_card.valueChanged.connect(
             self._log_rotation_days_card_value_changed
         )

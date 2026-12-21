@@ -29,9 +29,14 @@ class _BackgroundTaskAware(Protocol):
 
 
 class MainPresenter(QObject):
-    def __init__(self, account_permission: AccountPermissionEnum):
+    def __init__(
+        self,
+        account_permission: AccountPermissionEnum,
+        username: str = "系统",
+    ):
         super().__init__()
         account_permission = AccountPermissionEnum(account_permission)
+        self._username = username or "系统"
         self._splash_view = SplashView()
 
         # 所有子 Presenter 属性提前声明，按权限只实例化需要的模块
@@ -50,14 +55,18 @@ class MainPresenter(QObject):
                 self._splash_view.show_message("正在加载出库模块...(1/9)")
                 self._retrieval_presenter = retrieval_presenter.RetrievalPresenter()
                 self._splash_view.show_message("正在加载入库模块...(2/9)")
-                self._storage_presenter = storage_presenter.StoragePresenter()
+                self._storage_presenter = storage_presenter.StoragePresenter(
+                    operator=self._username
+                )
                 self._splash_view.show_message("正在加载退货模块...(3/9)")
                 self._return_presenter = return_presenter.ReturnPresenter()
                 self._unify_operation_panel_width()
                 self._splash_view.show_message("正在加载主页模块...(4/9)")
                 self._home_presenter = home_presenter.HomePresenter()
                 self._splash_view.show_message("正在加载设置模块...(5/9)")
-                self._setting_presenter = setting_presenter.SettingPresenter()
+                self._setting_presenter = setting_presenter.SettingPresenter(
+                    operator=self._username
+                )
                 self._splash_view.show_message("正在加载数据库模块...(6/9)")
                 self._database_presenter = database_presenter.DatabasePresenter()
                 self._splash_view.show_message("正在加载图表模块...(7/9)")
@@ -91,7 +100,9 @@ class MainPresenter(QObject):
                 self._splash_view.show_message("正在加载出库模块...")
                 self._retrieval_presenter = retrieval_presenter.RetrievalPresenter()
                 self._splash_view.show_message("正在加载入库模块...")
-                self._storage_presenter = storage_presenter.StoragePresenter()
+                self._storage_presenter = storage_presenter.StoragePresenter(
+                    operator=self._username
+                )
                 self._splash_view.show_message("正在加载退货模块...")
                 self._return_presenter = return_presenter.ReturnPresenter()
                 self._unify_operation_panel_width()

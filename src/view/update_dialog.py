@@ -269,6 +269,18 @@ class UpdateDialog(MessageBoxBase):
         self.yesButton.setEnabled(True)
         self.offline_import_button.setEnabled(True)
 
+    def show_backup_status(self, message: str) -> None:
+        """显示应用更新前的数据库备份阶段状态。
+
+        Args:
+            message: 备份阶段提示文案。
+        """
+        self._is_ready = False
+        self.status_label.setText(message)
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(False)
+        self._fit_to_window()
+
     def show_applying(self) -> None:
         """显示正在重启应用更新的状态。"""
         self._is_ready = False
@@ -276,11 +288,26 @@ class UpdateDialog(MessageBoxBase):
         self.yesButton.setEnabled(False)
         self.offline_import_button.setEnabled(False)
 
+    def show_apply_error(self, message: str) -> None:
+        """显示应用更新前的备份或安装失败信息。
+
+        Args:
+            message: 面向用户的失败原因。
+        """
+        self._is_ready = False
+        self.status_label.setText(message)
+        self.notes_browser.setPlainText("更新流程未能完成，请稍后重试。")
+        self.progress_bar.hide()
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(True)
+        self._fit_to_window()
+
     def validate(self) -> bool:
         """拦截默认的确认关闭行为，改为发出应用更新请求。"""
         if not self._is_ready:
             return False
-        self.show_applying()
+        self.yesButton.setEnabled(False)
+        self.offline_import_button.setEnabled(False)
         self.apply_requested.emit()
         return False
 

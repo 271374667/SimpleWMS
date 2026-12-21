@@ -6,6 +6,7 @@ import polars as pl
 
 from src.common.database.controller.storage_controller import StorageController
 from src.common.database.utils import convert
+from src.common.database.utils.time_basis import TimeBasis
 from src.config import cfg
 from src.core.dict_typing import ReStorageDict
 from src.model.excel_export_error import ExcelExportError
@@ -28,11 +29,14 @@ class ReturnModel:
             包含名称、品牌、价格、入库时间、退货次数、批次号、波次号与 EAN13 的行数据。
         """
         data = self._db_controller.get_inventory_by_ean13(ean13)
+        storage_time = (
+            data.created_at if TimeBasis.uses_item_time() else data.batch.created_time
+        )
         row: ReStorageDict = {
             "name": str(data.item_name),
             "brand": str(data.brand),
             "price": float(data.price),
-            "storage_time": data.batch.created_time,
+            "storage_time": storage_time,
             "return_times": int(data.return_times),
             "batch_serial_number": data.batch.batch_serial_number,
             "wave_serial_number": data.wave.wave_serial_number if data.wave else "",

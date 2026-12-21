@@ -35,6 +35,8 @@ class BackupManager:
         "auto": "启动自动备份",
         "before_import": "导入前自动备份",
         "before_restore": "恢复前自动备份",
+        "before_migrate": "数据库升级前自动备份",
+        "before_update": "应用更新前自动备份",
     }
     _FILENAME_PATTERN: re.Pattern[str] = re.compile(
         r"^SimpleWMS_backup_(\d{8})_(\d{6})_(.+?)(?:_\d+)?\.db$"
@@ -260,6 +262,7 @@ class BackupManager:
                     "所选的备份文件不是有效的 SimpleWMS 数据库，缺少数据表："
                     + "、".join(sorted(missing))
                 )
+            self._validate_backup_schema_version(conn)
         except BackupError:
             raise
         except sqlite3.DatabaseError as error:
@@ -269,6 +272,33 @@ class BackupManager:
         finally:
             if conn is not None:
                 conn.close()
+
+    @staticmethod
+    def _validate_backup_schema_version(conn: sqlite3.Connection) -> None:
+        """校验备份数据库的结构版本不高于当前软件支持版本。
+
+        Args:
+            conn: 已打开的备份文件连接。
+
+        Raises:
+            BackupError: 备份结构版本高于当前软件支持的最高版本。
+        """
+        try:
+            row = conn.execute(
+                "SELECT version FROM schema_version WHERE id = 1"
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return
+        if row is None:
+            return
+        from src.common.database.migrate.schema_version import CURRENT_SCHEMA_VERSION
+
+        version = row[0]
+        if isinstance(version, int) and version > CURRENT_SCHEMA_VERSION:
+            raise BackupError(
+                f"该备份来自更新版本的软件（数据库结构版本 v{version}），"
+                f"当前软件仅支持到 v{CURRENT_SCHEMA_VERSION}，无法恢复。"
+            )
 
     @staticmethod
     def _close_database_connections() -> None:

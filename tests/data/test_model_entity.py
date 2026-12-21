@@ -1,4 +1,4 @@
-"""ORM 实体 repr 与建表副作用测试。"""
+"""ORM 实体 repr、金额属性与建表职责测试。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import sys
 import types
 from pathlib import Path
 
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import inspect
 
 
 class TestModelEntity:
@@ -17,17 +17,23 @@ class TestModelEntity:
         assert "Batch(" in repr(batch)
         assert "Wave(" in repr(wave)
         assert "Inventory(" in repr(inv)
+        assert "created_by=" in repr(inv)
 
-    def test_import_creates_tables_when_database_file_missing(
+    def test_money_property_rounds_to_cents(self, inventory_factory):
+        inv = inventory_factory(price=12.345)
+        assert inv.price_cents == 1235
+        assert inv.price == 12.35
+        inv.price = "9.9"
+        assert inv.price_cents == 990
+        assert inv.price == 9.9
+
+    def test_import_does_not_create_tables_when_database_file_missing(
         self, tmp_path: Path, monkeypatch
     ):
-        import src.common.database as db_module
         import src.common.database.entity.model as model_module
         import src.core.constant as constant_module
 
         db_file = tmp_path / "brand_new.db"
-        engine = create_engine(f"sqlite+pysqlite:///{db_file}")
-        monkeypatch.setattr(db_module, "engine", engine)
         monkeypatch.setattr(constant_module, "DATABASE_FILE", db_file)
         source = Path(model_module.__file__).read_text(encoding="utf-8")
         copy_name = "src.common.database.entity.model_copy"
@@ -37,6 +43,24 @@ class TestModelEntity:
         namespace = fake_module.__dict__
         namespace.update({"__name__": copy_name, "__file__": model_module.__file__})
         exec(compile(source, model_module.__file__, "exec"), namespace)
-        assert db_file.exists()
-        tables = set(inspect(engine).get_table_names())
-        assert {"batch", "wave", "inventory"}.issubset(tables)
+        assert not db_file.exists()
+
+    def test_migrate_creates_latest_schema_for_fresh_database(self, tmp_path: Path):
+        from src.common.database.migrate import CURRENT_SCHEMA_VERSION, Migrate
+
+        db_file = tmp_path / "fresh.db"
+        result = Migrate(database_file=db_file).ensure_ready()
+        assert result.status == "created"
+        assert result.current_version == CURRENT_SCHEMA_VERSION
+        engine = __import__("sqlalchemy").create_engine(f"sqlite:///{db_file}")
+        try:
+            tables = set(inspect(engine).get_table_names())
+        finally:
+            engine.dispose()
+        assert {
+            "batch",
+            "wave",
+            "inventory",
+            "schema_version",
+            "schema_migration_history",
+        }.issubset(tables)

@@ -64,8 +64,9 @@ class FakeMainPresenter:
     instances = []
     shutdown_calls = 0
 
-    def __init__(self, permission):
+    def __init__(self, permission, username="系统"):
         self.permission = permission
+        self.username = username
         self.window = FakeWindow()
         FakeMainPresenter.instances.append(self)
 
@@ -106,6 +107,7 @@ class FakeLoginView:
 
 class FakeLoginPresenter:
     instances = []
+    username = "viewer"
 
     def __init__(self):
         self.user_permission_signal = FakeSignal()
@@ -114,6 +116,28 @@ class FakeLoginPresenter:
 
     def get_view(self):
         return self.view
+
+    def get_current_username(self):
+        return FakeLoginPresenter.username
+
+
+class FakeMigrationOutcome:
+    def __init__(self, succeeded=True, message=None):
+        self.succeeded = succeeded
+        self.error_message = message
+        self.notice = None
+        self.result = None
+
+
+class FakeMigrationPresenter:
+    instances = []
+    outcome = FakeMigrationOutcome()
+
+    def __init__(self):
+        FakeMigrationPresenter.instances.append(self)
+
+    def run_startup_if_needed(self):
+        return FakeMigrationPresenter.outcome
 
 
 class FakeSingleInstance:
@@ -156,6 +180,9 @@ def _patch_common(monkeypatch):
     FakeMainPresenter.shutdown_calls = 0
     FakeSplashView.instances = []
     FakeLoginPresenter.instances = []
+    FakeLoginPresenter.username = "viewer"
+    FakeMigrationPresenter.instances = []
+    FakeMigrationPresenter.outcome = FakeMigrationOutcome()
     FakeSingleInstance.acquire_result = True
     FakeSingleInstance.acquire_calls = 0
     FakeSingleInstance.release_calls = 0
@@ -167,6 +194,7 @@ def _patch_common(monkeypatch):
     monkeypatch.setattr(entry, "MainPresenter", FakeMainPresenter)
     monkeypatch.setattr(entry, "SplashView", FakeSplashView)
     monkeypatch.setattr(entry, "LoginPresenter", FakeLoginPresenter)
+    monkeypatch.setattr(entry, "MigrationPresenter", FakeMigrationPresenter)
     monkeypatch.setattr(entry, "SingleInstance", FakeSingleInstance)
     monkeypatch.setattr(entry, "QMessageBox", FakeMessageBox)
     monkeypatch.setattr(entry, "BackupManager", FakeBackupManager)
@@ -215,6 +243,7 @@ class TestEntry:
             FakeMainPresenter.instances[0].permission
             == AccountPermissionEnum.Viewer.value
         )
+        assert FakeMainPresenter.instances[0].username == "viewer"
         assert FakeMainPresenter.instances[0].window.shown
         assert FakeMainPresenter.instances[0].window.raised
         assert FakeApp.instances[0].exec_count == 1

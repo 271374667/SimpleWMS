@@ -34,6 +34,12 @@ class Config(QConfig):
         5,
         OptionsValidator([5, 10]),
     )
+    statistics_time_basis = OptionsConfigItem(
+        "General",
+        "统计时间口径",
+        "batch",
+        OptionsValidator(["batch", "item"]),
+    )
 
     # 日志
     log_rotation_days = RangeConfigItem(

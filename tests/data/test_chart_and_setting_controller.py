@@ -71,6 +71,8 @@ class TestSettingController:
             "is_sold",
             "return_times",
             "is_inventory_active",
+            "created_at",
+            "created_by",
             "batch_id",
             "batch_name",
             "batch_serial_number",

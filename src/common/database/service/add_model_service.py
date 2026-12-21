@@ -46,17 +46,23 @@ class AddModelService:
             self._session.rollback()
             raise
 
-    def add_inventory_batch(self, rows: list[tuple[str, str, float, str, str]]) -> None:
+    def add_inventory_batch(
+        self,
+        rows: list[tuple[str, str, float, str, str]],
+        operator: str = "系统",
+    ) -> None:
         """在单个事务中批量创建库存记录及所需批次。
 
         Args:
             rows: 每行格式为 ``(商品名称, 品牌, 价格, 批次序号, 批次名称)``。
+            operator: 本次入库的操作人名称。
 
         Raises:
             Exception: 任意一行写入失败时整体回滚并重新抛出原始异常。
         """
         if not rows:
             return
+        created_at = datetime.now()
         try:
             serials = {row[3] for row in rows}
             batch_map = {
@@ -84,6 +90,8 @@ class AddModelService:
                         brand=brand,
                         price=price,
                         batch_id=batch_map[serial].id,
+                        created_at=created_at,
+                        created_by=operator,
                     )
                 )
             self._session.commit()

@@ -13,7 +13,8 @@ from src.model.excel_export_error import ExcelExportError
 
 
 class StorageModel:
-    def __init__(self):
+    def __init__(self, operator: str = "系统"):
+        self._operator = operator
         self._db_controller = StorageController()
 
     def get_newest_batch_serial_number(self) -> str:
@@ -76,7 +77,7 @@ class StorageModel:
             )
             for each in data
         ]
-        self._db_controller.export_to_database(data_list)
+        self._db_controller.export_to_database(data_list, operator=self._operator)
 
         try:
             new_data = self._db_controller.get_all_inventory_and_batch_greater_than_id(

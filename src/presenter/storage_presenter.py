@@ -22,9 +22,9 @@ from src.view.storage_view import StorageView
 
 
 class StoragePresenter:
-    def __init__(self):
+    def __init__(self, operator: str = "系统"):
         self._view = StorageView()
-        self._model = StorageModel()
+        self._model = StorageModel(operator=operator)
         self._run_in_thread: QThreadWithReturn | None = None
         self._product_history: list[tuple[str, str, float]] = []
         self._name_completer: QCompleter | None = None

@@ -10,6 +10,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QFileDialog, QWidget
 from qthreadwithreturn import QThreadWithReturn
 
+from src.common.backup_manager import BackupManager
 from src.core.update_metadata import UpdateCheckResult, UpdateMetadata
 from src.model.update_model import UpdateError, UpdateModel
 from src.utils.background_task_control import BackgroundTaskControl
@@ -41,9 +42,14 @@ class UpdatePresenter(QObject):
 
     download_progress_signal = Signal(int, int)
 
-    def __init__(self, model: UpdateModel | None = None) -> None:
+    def __init__(
+        self,
+        model: UpdateModel | None = None,
+        backup_manager: BackupManager | None = None,
+    ) -> None:
         super().__init__()
         self._model: UpdateModel = model or UpdateModel()
+        self._backup_manager: BackupManager = backup_manager or BackupManager()
         self._dialog: UpdateDialog | None = None
         self._check_thread: QThreadWithReturn | None = None
         self._download_thread: QThreadWithReturn | None = None
@@ -311,16 +317,40 @@ class UpdatePresenter(QObject):
             dialog.show_download_ready(self._metadata)
 
     def _apply_update(self) -> None:
-        """应用已下载的更新并重启应用。"""
+        """备份当前数据库后应用已下载的更新并重启应用。"""
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.show_backup_status("正在备份当前数据库...")
+        try:
+            backup_info = self._backup_manager.create_backup("before_update")
+            loguru.logger.info(f"应用更新前已备份数据库：{backup_info.path}")
+        except Exception as exc:
+            loguru.logger.error(f"应用更新前备份失败：{exc}")
+            message = f"应用更新前备份失败，已取消更新：{exc}"
+            if dialog is not None:
+                dialog.show_apply_error(message)
+            else:
+                self._show_error(message)
+            return
+
+        if dialog is not None:
+            dialog.show_applying()
         try:
             self._model.apply_pending_update_and_restart()
             loguru.logger.info("已请求 Velopack 应用更新并重启")
         except UpdateError as exc:
             loguru.logger.error(f"应用更新失败：{exc}")
-            self._show_error(str(exc))
+            if dialog is not None:
+                dialog.show_apply_error(str(exc))
+            else:
+                self._show_error(str(exc))
         except Exception as exc:
             loguru.logger.exception("应用更新发生未预期错误")
-            self._show_error(f"应用更新失败：{exc}")
+            message = f"应用更新失败：{exc}"
+            if dialog is not None:
+                dialog.show_apply_error(message)
+            else:
+                self._show_error(message)
 
     def _show_error(self, message: str) -> None:
         """按当前流程来源在弹窗中显示错误。"""

@@ -11,8 +11,9 @@ from src.core.dict_typing import AllInventoryDict
 
 
 class SettingModel:
-    def __init__(self):
+    def __init__(self, operator: str = "导入"):
         self._cfg = cfg
+        self._operator = operator
         self._setting_controller = SettingController()
 
     def get_progress_signal(self) -> Signal:
@@ -96,7 +97,9 @@ class SettingModel:
         # polars to_dicts() 返回的值中：空值为 None，datetime 列已为 Python datetime
         data: List[AllInventoryDict] = result.to_dicts()
 
-        self._setting_controller.import_database(data, clear_existing=clear_existing)
+        self._setting_controller.import_database(
+            data, clear_existing=clear_existing, operator=self._operator
+        )
         loguru.logger.debug("导入数据库完成")
 
     def clear_database(self) -> None:

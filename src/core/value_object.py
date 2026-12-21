@@ -13,7 +13,8 @@ class BackupInfo:
         path: 备份文件完整路径。
         created_at: 备份创建时间（从文件名解析，异常时回退文件修改时间）。
         size_bytes: 备份文件大小（字节）。
-        reason: 备份原因标识（manual / auto / before_import / before_restore）。
+        reason: 备份原因标识
+            （manual / auto / before_import / before_restore / before_migrate / before_update）。
     """
 
     path: Path
@@ -25,6 +26,52 @@ class BackupInfo:
     def name(self) -> str:
         """备份文件名。"""
         return self.path.name
+
+
+@dataclass(frozen=True)
+class MigrationHistoryItem:
+    """一条数据库结构迁移历史记录（供界面展示）。
+
+    Attributes:
+        from_version: 起始结构版本。
+        to_version: 目标结构版本。
+        description: 迁移说明。
+        applied_at: 执行时间文本。
+        app_version: 执行迁移时的软件版本。
+        duration_ms: 单步耗时（毫秒）。
+        backup_path: 升级前备份路径文本。
+    """
+
+    from_version: int
+    to_version: int
+    description: str
+    applied_at: str
+    app_version: str
+    duration_ms: int
+    backup_path: str | None
+
+
+@dataclass(frozen=True)
+class MigrationStatusInfo:
+    """数据库结构版本状态与迁移历史（供设置页展示）。
+
+    Attributes:
+        database_file: 数据库文件路径。
+        current_version: 当前结构版本（全新库为 None）。
+        target_version: 当前软件支持的最高结构版本。
+        pending_count: 待迁移步骤数量。
+        is_legacy: 是否为缺少版本表的旧库。
+        is_up_to_date: 是否已是最新结构版本。
+        history: 迁移历史记录列表。
+    """
+
+    database_file: Path
+    current_version: int | None
+    target_version: int
+    pending_count: int
+    is_legacy: bool
+    is_up_to_date: bool
+    history: tuple[MigrationHistoryItem, ...]
 
 
 @dataclass(frozen=True)

@@ -67,6 +67,14 @@ class SettingView(MessageBaseView):
         """滚动到存储的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.storage_group.y())
 
+    def set_schema_version_info(self, content: str) -> None:
+        """刷新数据库结构版本卡片内容。
+
+        Args:
+            content: 展示给用户的版本状态文本。
+        """
+        self.schema_version_card.setContent(content)
+
     def set_audio_settings_enabled(self, enabled: bool) -> None:
         """统一启用或禁用声音分组的所有设置卡片。
 
@@ -170,6 +178,13 @@ class SettingView(MessageBaseView):
             cfg.auto_open_export_folder,
             self.storage_group,
         )
+        self.schema_version_card = PushSettingCard(
+            "查看详情",
+            Icon(FluentIcon.INFO),
+            "数据库结构版本",
+            "正在读取数据库结构版本...",
+            self.storage_group,
+        )
 
         self.email_account_card = PrimaryPushSettingCard(
             "邮箱设置",
@@ -208,6 +223,14 @@ class SettingView(MessageBaseView):
             "首页出库品牌排行",
             "设置首页柱状图展示前五或前十个品牌",
             ["前五个品牌", "前十个品牌"],
+            self.general_group,
+        )
+        self.statistics_time_basis_card: OptionsSettingCard = OptionsSettingCard(
+            cfg.statistics_time_basis,
+            Icon(FluentIcon.CALENDAR),
+            "统计时间口径",
+            "入库、库存与滞销统计使用批次时间还是逐件入库时间；出库统计仍按波次时间",
+            ["批次时间", "逐件时间"],
             self.general_group,
         )
 
@@ -350,6 +373,7 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.log_retention_days_card)
         self.general_group.addSettingCard(self.max_table_rows_card)
         self.general_group.addSettingCard(self.home_retrieval_brand_count_card)
+        self.general_group.addSettingCard(self.statistics_time_basis_card)
         self.general_group.addSettingCard(self.user_manager_card)
         self.general_group.addSettingCard(self.check_update_card)
 
@@ -364,6 +388,7 @@ class SettingView(MessageBaseView):
         self.storage_group.addSettingCard(self.storage_path_card)
         self.storage_group.addSettingCard(self.retrieval_path_card)
         self.storage_group.addSettingCard(self.auto_open_export_folder_card)
+        self.storage_group.addSettingCard(self.schema_version_card)
         self.storage_group.addSettingCard(self.export_database_card)
         self.storage_group.addSettingCard(self.progress_bar)
         self.storage_group.addSettingCard(self.import_database_card)
@@ -379,6 +404,7 @@ class SettingView(MessageBaseView):
             self.storage_path_card,
             self.retrieval_path_card,
             self.auto_open_export_folder_card,
+            self.schema_version_card,
             self.email_account_card,
             self.export_database_card,
             self.import_database_card,
@@ -394,6 +420,9 @@ class SettingView(MessageBaseView):
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.home_retrieval_brand_count_card.card.setIconSize(
+            Theme.Icon.BODY, Theme.Icon.BODY
+        )
+        self.statistics_time_basis_card.card.setIconSize(
             Theme.Icon.BODY, Theme.Icon.BODY
         )
 

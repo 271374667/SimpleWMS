@@ -13,6 +13,7 @@ class LoginPresenter(QObject):
         super().__init__()
         self._login_view = LoginView()
         self._login_model = LoginModel()
+        self._current_username: str = ""
 
         self._connect_signals()
 
@@ -22,6 +23,10 @@ class LoginPresenter(QObject):
     def get_model(self) -> LoginModel:
         return self._login_model
 
+    def get_current_username(self) -> str:
+        """返回最近一次登录成功的用户名（未登录时为空字符串）。"""
+        return self._current_username
+
     def login(self, username: str, password: str) -> bool:
         if not self._login_model.check_password(username, password):
             self._login_view.show_login_failed()
@@ -29,6 +34,7 @@ class LoginPresenter(QObject):
             return False
 
         account = self._login_model.get_user(username)
+        self._current_username = str(account.username)
         # 经过我的观察有的时候关闭不及时,所以先隐藏再关闭{
         self._login_view.hide()
         self._login_view.close()

@@ -34,6 +34,7 @@ class BasicSearchDataclass(DataclassBase):
     是否售出: bool
     波次编号: Optional[str] = "无波次"
     出库时间: Optional[datetime] = None
+    操作人: str = ""
 
 
 @dataclass(slots=True, frozen=True)

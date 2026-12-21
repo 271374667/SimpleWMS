@@ -9,7 +9,9 @@ from src.common.database.query_filter import AttrFilter, TimeFilter, TimeFilterE
 from src.common.database.service.get_attribute_service import GetAttributeService
 from src.common.database.service.get_model_service import GetModelService
 from src.common.database.utils import convert
+from src.common.database.utils.money import Money
 from src.common.database.utils.serial_number import BatchSerialNumberLimitError
+from src.common.database.utils.time_basis import TimeBasis
 
 
 class HomeController:
@@ -43,16 +45,22 @@ class HomeController:
         query = self._get_unsold_inventory_this_month_query()
         return len(query.all())
 
-    def get_current_money(self) -> int:
+    def get_current_money(self) -> float:
         query = self._get_unsold_inventory_this_month_query()
         inventory_this_month = query.all()
-        return sum(x.price for x in inventory_this_month)
+        total_cents = sum(int(x.price_cents) for x in inventory_this_month)
+        return Money.from_cents(total_cents)
 
     def get_current_storage(self) -> int:
         query = self._get_model_service.get_all_inventory()
-        query = TimeFilter.inventory_created_time(
-            query, time_filter_enum=TimeFilterEnum.Month
-        )
+        if TimeBasis.uses_item_time():
+            query = query.filter(
+                model.Inventory.created_at >= TimeBasis.current_month_start()
+            )
+        else:
+            query = TimeFilter.inventory_created_time(
+                query, time_filter_enum=TimeFilterEnum.Month
+            )
         return query.count()
 
     def get_current_retrieval(self) -> int:
@@ -89,9 +97,10 @@ class HomeController:
     def get_all_item_quantity(self) -> int:
         return len(self._get_model_service.get_all_inventory().all())
 
-    def get_all_money(self) -> int:
+    def get_all_money(self) -> float:
         data = self._get_model_service.get_all_inventory().all()
-        return sum(x.price for x in data)
+        total_cents = sum(int(x.price_cents) for x in data)
+        return Money.from_cents(total_cents)
 
     def get_all_storage(self) -> int:
         return self._get_model_service.get_all_inventory().count()
@@ -139,24 +148,26 @@ class HomeController:
 
     # 下面是点击 card 之后出现的表格的数据
     def get_current_batch_card_data(self) -> list[dict_typing.BatchCardDict]:
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
-        result = (
-            (
-                self._get_model_service.get_custom_query(
-                    model.Batch.batch_serial_number,
-                    model.Batch.created_time,
-                    func.count(model.Inventory.id),
-                )
-                .join(
-                    model.Inventory,
-                    model.Inventory.batch_id == model.Batch.id,
-                    isouter=True,
-                )
-                .where(model.Batch.created_time >= month_begin)
-                .where(model.Inventory.is_sold == 0)
-                .group_by(model.Batch.id)
+        month_begin = TimeBasis.current_month_start()
+        query = (
+            self._get_model_service.get_custom_query(
+                model.Batch.batch_serial_number,
+                model.Batch.created_time,
+                func.count(model.Inventory.id),
             )
+            .join(
+                model.Inventory,
+                model.Inventory.batch_id == model.Batch.id,
+                isouter=True,
+            )
+        )
+        if TimeBasis.uses_item_time():
+            query = query.where(model.Inventory.created_at >= month_begin)
+        else:
+            query = query.where(model.Batch.created_time >= month_begin)
+        result = (
+            query.where(model.Inventory.is_sold == 0)
+            .group_by(model.Batch.id)
             .order_by(model.Batch.created_time.desc())
             .all()
         )
@@ -255,16 +266,19 @@ class HomeController:
     def get_current_item_quantity_card_data(
         self,
     ) -> list[dict_typing.ItemQuantityCardDict]:
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
-
-        result = (
+        month_begin = TimeBasis.current_month_start()
+        query = (
             self._get_model_service.get_custom_query(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
             .join(model.Batch, isouter=True)
-            .where(model.Batch.created_time >= month_begin)
-            .where(model.Inventory.is_sold == 0)
+        )
+        if TimeBasis.uses_item_time():
+            query = query.where(model.Inventory.created_at >= month_begin)
+        else:
+            query = query.where(model.Batch.created_time >= month_begin)
+        result = (
+            query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
@@ -292,23 +306,30 @@ class HomeController:
         return result_dict
 
     def get_current_money_card_data(self) -> list[dict_typing.MoneyCardDict]:
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
-        result = (
+        month_begin = TimeBasis.current_month_start()
+        query = (
             self._get_model_service.get_custom_query(
                 model.Inventory.item_name,
                 model.Inventory.brand,
-                func.sum(model.Inventory.price),
+                func.sum(model.Inventory.price_cents),
             )
             .join(model.Batch, isouter=True)
-            .where(model.Batch.created_time >= month_begin)
-            .where(model.Inventory.is_sold == 0)
+        )
+        if TimeBasis.uses_item_time():
+            query = query.where(model.Inventory.created_at >= month_begin)
+        else:
+            query = query.where(model.Batch.created_time >= month_begin)
+        result = (
+            query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
-            .order_by(func.sum(model.Inventory.price).desc())
+            .order_by(func.sum(model.Inventory.price_cents).desc())
             .all()
         )
         result_dict: list[dict_typing.MoneyCardDict] = [
-            dict_typing.MoneyCardDict(name=r[0], brand=r[1], price=r[2]) for r in result
+            dict_typing.MoneyCardDict(
+                name=r[0], brand=r[1], price=Money.from_cents(int(r[2] or 0))
+            )
+            for r in result
         ]
         return result_dict
 
@@ -317,28 +338,35 @@ class HomeController:
             self._get_model_service.get_custom_query(
                 model.Inventory.item_name,
                 model.Inventory.brand,
-                func.sum(model.Inventory.price),
+                func.sum(model.Inventory.price_cents),
             )
             .join(model.Batch, isouter=True)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
-            .order_by(func.sum(model.Inventory.price).desc())
+            .order_by(func.sum(model.Inventory.price_cents).desc())
             .all()
         )
         result_dict: list[dict_typing.MoneyCardDict] = [
-            dict_typing.MoneyCardDict(name=r[0], brand=r[1], price=r[2]) for r in result
+            dict_typing.MoneyCardDict(
+                name=r[0], brand=r[1], price=Money.from_cents(int(r[2] or 0))
+            )
+            for r in result
         ]
         return result_dict
 
     def get_current_storage_card_data(self) -> list[dict_typing.StorageCardDict]:
-        today = datetime.now()
-        month_begin = datetime(today.year, today.month, 1)
-        result = (
+        month_begin = TimeBasis.current_month_start()
+        query = (
             self._get_model_service.get_custom_query(
                 model.Inventory.item_name, model.Inventory.brand, func.count(1)
             )
             .join(model.Batch, isouter=True)
-            .where(model.Batch.created_time >= month_begin)
-            .where(model.Inventory.is_sold == 0)
+        )
+        if TimeBasis.uses_item_time():
+            query = query.where(model.Inventory.created_at >= month_begin)
+        else:
+            query = query.where(model.Batch.created_time >= month_begin)
+        result = (
+            query.where(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.item_name, model.Inventory.brand)
             .order_by(func.count(1).desc())
             .all()
@@ -406,9 +434,14 @@ class HomeController:
 
     def _get_unsold_inventory_this_month_query(self) -> Query:
         result = self._get_model_service.get_all_inventory()
-        result = TimeFilter.inventory_created_time(
-            result, time_filter_enum=TimeFilterEnum.Month
-        )
+        if TimeBasis.uses_item_time():
+            result = result.filter(
+                model.Inventory.created_at >= TimeBasis.current_month_start()
+            )
+        else:
+            result = TimeFilter.inventory_created_time(
+                result, time_filter_enum=TimeFilterEnum.Month
+            )
         result = AttrFilter.inventory_is_sold(result, 0)
         return result
 

@@ -33,6 +33,7 @@ _CONFIG_ITEM_NAMES = (
     "email_secret_key",
     "max_table_rows",
     "home_retrieval_brand_count",
+    "statistics_time_basis",
     "log_rotation_days",
     "log_retention_days",
     "backup_path",
@@ -104,15 +105,27 @@ def isolated_runtime(
     monkeypatch.setattr(login_model_module, "ACCOUNT_FILE", account_file)
 
     # 3. 为当前测试创建独立 SQLite 数据库，并将全局 Session 重新绑定
+    import sqlite3
+
+    from src.common.database.migrate.schema_version import (
+        CURRENT_SCHEMA_VERSION,
+        SchemaVersion,
+    )
+
     db_file = tmp_path / "test.db"
     engine = create_engine(f"sqlite+pysqlite:///{db_file}", future=True)
     _model.Base.metadata.create_all(engine)
+    metadata_conn = sqlite3.connect(str(db_file))
+    try:
+        SchemaVersion.ensure_metadata_tables(metadata_conn)
+        SchemaVersion.write_version(metadata_conn, CURRENT_SCHEMA_VERSION)
+        metadata_conn.commit()
+    finally:
+        metadata_conn.close()
     _db.Session.close()
     _db.Session.expunge_all()
     _db.Session.bind = engine
     monkeypatch.setattr(_db, "engine", engine)
-    monkeypatch.setattr(_model, "engine", engine)
-    monkeypatch.setattr(_model, "DATABASE_FILE", db_file)
     import src.core.constant as _constant_module
 
     monkeypatch.setattr(_constant_module, "DATABASE_FILE", db_file)

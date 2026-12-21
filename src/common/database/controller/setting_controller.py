@@ -32,6 +32,8 @@ class SettingController(QObject):
                     "is_sold": inventory.is_sold,
                     "return_times": inventory.return_times,
                     "is_inventory_active": inventory.is_active,
+                    "created_at": inventory.created_at,
+                    "created_by": inventory.created_by,
                     "batch_id": batch.id,
                     "batch_name": batch.batch_name,
                     "batch_serial_number": batch.batch_serial_number,
@@ -47,13 +49,17 @@ class SettingController(QObject):
         return result
 
     def import_database(
-        self, data: List[AllInventoryDict], clear_existing: bool = False
+        self,
+        data: List[AllInventoryDict],
+        clear_existing: bool = False,
+        operator: str = "导入",
     ) -> None:
         """导入数据库记录。
 
         Args:
             data: 待导入的库存、批次、波次行数据。
             clear_existing: 是否在同一事务中先清空现有数据，用于“导入替换数据库”。
+            operator: 旧版 Excel 未包含操作人字段时使用的默认操作人。
 
         Raises:
             Exception: 任意一行导入失败时整体回滚并重新抛出原始异常。
@@ -68,17 +74,25 @@ class SettingController(QObject):
         for item in data:
             count += 1
             self.import_database_progress.emit(count / data_length * 100)
+            batch_created_time = self._parse_datetime(item["batch_created_time"])
             batch = Batch(
                 id=item["batch_id"],
                 batch_name=item["batch_name"],
                 batch_serial_number=item["batch_serial_number"],
-                created_time=self._parse_datetime(item["batch_created_time"]),
+                created_time=batch_created_time,
                 is_active=item["is_batch_active"],
             )
 
             if item["batch_serial_number"] not in batch_cache:
                 batch_cache[item["batch_serial_number"]] = batch
 
+            raw_created_at = item.get("created_at")
+            created_at = (
+                self._parse_datetime(raw_created_at)
+                if raw_created_at is not None and str(raw_created_at).strip() != ""
+                else batch_created_time
+            )
+            created_by = str(item.get("created_by") or operator)
             inventory = Inventory(
                 id=convert.EAN13Converter.convert_ean13_to_id(item["ean13"]),
                 item_name=item["name"],
@@ -88,6 +102,8 @@ class SettingController(QObject):
                 return_times=item["return_times"],
                 is_active=item["is_inventory_active"],
                 batch_id=item["batch_id"],
+                created_at=created_at,
+                created_by=created_by,
             )
 
             if item["wave_id"]:

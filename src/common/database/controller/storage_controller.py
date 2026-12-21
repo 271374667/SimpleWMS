@@ -36,11 +36,16 @@ class StorageController:
         query = IdFilter.inventory_ean13(query, ean13)
         return query.first()
 
-    def export_to_database(self, data: List[Tuple[str, str, float, str]]) -> None:
+    def export_to_database(
+        self,
+        data: List[Tuple[str, str, float, str]],
+        operator: str = "系统",
+    ) -> None:
         """在单个事务中批量写入入库数据。
 
         Args:
             data: 每行格式为 ``(商品名称, 品牌, 价格, 批次序号)``。
+            operator: 本次入库的操作人名称。
         """
         rows: list[tuple[str, str, float, str, str]] = []
         for item_name, brand, price, batch_serial_number in data:
@@ -52,7 +57,7 @@ class StorageController:
             rows.append(
                 (item_name, brand, float(price), batch_serial_number, batch_name)
             )
-        self._add_model_service.add_inventory_batch(rows)
+        self._add_model_service.add_inventory_batch(rows, operator=operator)
 
     def get_latest_batch_serial_number(self) -> str:
         """计算当前应使用的批次序号，不创建批次记录。"""

@@ -70,6 +70,8 @@ class TestSettingModel:
             "is_sold",
             "return_times",
             "is_inventory_active",
+            "created_at",
+            "created_by",
             "batch_id",
             "batch_name",
             "batch_serial_number",
@@ -158,6 +160,9 @@ class TestSettingModel:
         assert [i.id for i in items] == [1, 2]
         assert items[0].item_name == "衣"
         assert items[0].wave_id is None
+        assert items[0].price_cents == 1050
+        assert items[0].created_at == datetime(2024, 1, 1, 12, 0, 0)
+        assert items[0].created_by == "导入"
         assert items[1].item_name == "裤"
         assert items[1].wave is not None
         assert items[1].wave.created_time == datetime(2024, 1, 1, 13, 0, 0)

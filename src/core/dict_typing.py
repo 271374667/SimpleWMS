@@ -50,6 +50,8 @@ class AllInventoryDict(CustomBaseDict):
     is_sold: Required[int]
     return_times: Required[int]
     is_inventory_active: Required[int]
+    created_at: NotRequired[datetime]
+    created_by: NotRequired[str]
     batch_id: Required[int]
     batch_name: Required[str]
     batch_serial_number: Required[str]

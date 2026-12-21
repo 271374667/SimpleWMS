@@ -11,6 +11,8 @@ from src.common.database.service.get_attribute_service import (
     GetModelService,
 )
 from src.common.database.utils import convert
+from src.common.database.utils.money import Money
+from src.common.database.utils.time_basis import TimeBasis
 from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
 from src.core.wms_dataclass import (
     BasicSearchDataclass,
@@ -34,11 +36,12 @@ class DatabasePluginController:
             list[UnsalableDataclass]: 滞销数据
                 [UnsalableDataclass(物品名称, 品牌, 批次, 在仓库中停留的天数, 存货数量, 总共进货, 存货率)]
         """
+        use_item_time = TimeBasis.uses_item_time()
         total_data_after_group = self._get_attribute_service.get_all_inventory_and_count_group_by_batch_brand_name(
-            limit=limit, offset=offset
+            limit=limit, offset=offset, use_item_time=use_item_time
         )
         unsold_data_after_group = self._get_attribute_service.get_unsold_inventory_and_count_group_by_batch_brand_name(
-            limit=limit, offset=offset
+            limit=limit, offset=offset, use_item_time=use_item_time
         )
         today = datetime.now()
 
@@ -75,11 +78,12 @@ class DatabasePluginController:
             list[UnsalableDataclass]: 脱销数据
                 [UnsalableDataclass(物品名称, 品牌, 批次, 在仓库中停留的天数, 存货数量, 总共进货, 存货率)]
         """
+        use_item_time = TimeBasis.uses_item_time()
         total_data_after_group = self._get_attribute_service.get_all_inventory_and_count_group_by_batch_brand_name(
-            limit=limit, offset=offset
+            limit=limit, offset=offset, use_item_time=use_item_time
         )
         out_of_stock_data_after_group = self._get_attribute_service.get_unsold_inventory_and_count_group_by_batch_brand_name(
-            limit=limit, offset=offset
+            limit=limit, offset=offset, use_item_time=use_item_time
         )
         today = datetime.now()
 
@@ -114,12 +118,17 @@ class DatabasePluginController:
         # 获取所有数据
         # ['id', '商品名称', '品牌', '批次号', '入库时间', '退货次数', '退货率']
 
+        time_column = (
+            model.Inventory.created_at
+            if TimeBasis.uses_item_time()
+            else model.Batch.created_time
+        )
         query = self._get_model_service.get_custom_query(
             model.Inventory.id,
             model.Inventory.item_name,
             model.Inventory.brand,
             model.Batch.batch_serial_number,
-            model.Batch.created_time,
+            time_column,
             model.Inventory.return_times,
         )
         query = query.join(model.Batch, model.Inventory.batch_id == model.Batch.id)
@@ -159,6 +168,13 @@ class DatabasePluginController:
         ).all()
 
         today = datetime.now()
+        use_item_time = TimeBasis.uses_item_time()
+
+        def storage_time_of(each) -> datetime:
+            """按统计口径返回商品入库时间。"""
+            if use_item_time:
+                return each[0].created_at
+            return each[1].created_time
 
         return [
             BasicSearchDataclass(
@@ -167,12 +183,13 @@ class DatabasePluginController:
                 品牌名称=str(each[0].brand),
                 价格=each[0].price,
                 批次编号=str(each[1].batch_serial_number),
-                入库时间=each[1].created_time,
-                入库天数=(today - each[1].created_time).days,
+                入库时间=storage_time_of(each),
+                入库天数=(today - storage_time_of(each)).days,
                 退货次数=each[0].return_times,
                 波次编号=str(each[2].wave_serial_number if each[2] else ""),
                 出库时间=each[2].created_time if each[2] else None,
                 是否售出=bool(each[0].is_sold),
+                操作人=each[0].created_by,
             )
             for each in all_data
         ]
@@ -203,15 +220,14 @@ class DatabasePluginController:
             )
         if parameter.brand:
             all_data = all_data.filter(model.Inventory.brand == parameter.brand)
-        if parameter.price_operation == BasicSearchCombboxOperationEnum.Equal:
-            if parameter.has_price:
-                all_data = all_data.filter(model.Inventory.price == parameter.price)
-        elif parameter.price_operation == BasicSearchCombboxOperationEnum.Greater:
-            if parameter.has_price:
-                all_data = all_data.filter(model.Inventory.price > parameter.price)
-        elif parameter.price_operation == BasicSearchCombboxOperationEnum.Less:
-            if parameter.has_price:
-                all_data = all_data.filter(model.Inventory.price < parameter.price)
+        if parameter.has_price and parameter.price is not None:
+            price_cents = Money.to_cents(parameter.price)
+            if parameter.price_operation == BasicSearchCombboxOperationEnum.Equal:
+                all_data = all_data.filter(model.Inventory.price_cents == price_cents)
+            elif parameter.price_operation == BasicSearchCombboxOperationEnum.Greater:
+                all_data = all_data.filter(model.Inventory.price_cents > price_cents)
+            elif parameter.price_operation == BasicSearchCombboxOperationEnum.Less:
+                all_data = all_data.filter(model.Inventory.price_cents < price_cents)
         if parameter.batch_serial_number:
             all_data = all_data.filter(
                 model.Inventory.batch_id == model.Batch.id
@@ -226,6 +242,11 @@ class DatabasePluginController:
         # 这里的逻辑比较复杂,因为create_time这个属性没有办法调用他的date(),所以只能提前获取今天的时间然后做比较
         if has_storage_days:
             today = datetime.now()
+            storage_time_column = (
+                model.Inventory.created_at
+                if TimeBasis.uses_item_time()
+                else model.Batch.created_time
+            )
             storage_days_operation = parameter.storage_days_operation
             if storage_days_operation == BasicSearchCombboxOperationEnum.Equal:
                 storage_days += (
@@ -237,8 +258,8 @@ class DatabasePluginController:
                 end_day = start_day.replace(hour=23, minute=59, second=59)
                 all_data = (
                     all_data.filter(model.Inventory.batch_id == model.Batch.id)
-                    .filter(start_day < model.Batch.created_time)
-                    .filter(model.Batch.created_time < end_day)
+                    .filter(start_day < storage_time_column)
+                    .filter(storage_time_column < end_day)
                 )
 
             elif storage_days_operation == BasicSearchCombboxOperationEnum.Greater:
@@ -248,14 +269,14 @@ class DatabasePluginController:
                 all_data = all_data.filter(
                     model.Inventory.batch_id == model.Batch.id
                 ).filter(
-                    model.Batch.created_time < today - timedelta(days=storage_days)
+                    storage_time_column < today - timedelta(days=storage_days)
                 )
 
             elif storage_days_operation == BasicSearchCombboxOperationEnum.Less:
                 all_data = all_data.filter(
                     model.Inventory.batch_id == model.Batch.id
                 ).filter(
-                    model.Batch.created_time > today - timedelta(days=storage_days)
+                    storage_time_column > today - timedelta(days=storage_days)
                 )
         # 预置视图筛选
         preset_view = parameter.preset_view
@@ -267,9 +288,14 @@ class DatabasePluginController:
         ):
             month_start, next_month_start = self._current_month_bounds()
             if preset_view == DatabasePresetViewEnum.MonthlyInbound:
+                inbound_time_column = (
+                    model.Inventory.created_at
+                    if TimeBasis.uses_item_time()
+                    else model.Batch.created_time
+                )
                 all_data = all_data.filter(
-                    model.Batch.created_time >= month_start,
-                    model.Batch.created_time < next_month_start,
+                    inbound_time_column >= month_start,
+                    inbound_time_column < next_month_start,
                 )
             else:
                 all_data = all_data.filter(
@@ -294,6 +320,9 @@ class DatabasePluginController:
                 all_data = all_data.order_by(sort_column_model)
             elif sort_order_qt == Qt.SortOrder.DescendingOrder:
                 all_data = all_data.order_by(sort_column_model.desc())
+        elif preset_view != DatabasePresetViewEnum.BatchDetail:
+            # 未指定排序时按库存主键稳定排序，避免新增索引改变 SQLite 返回顺序
+            all_data = all_data.order_by(model.Inventory.id)
         # 根据是否隐藏售出
         if parameter.hide_sold_item:
             all_data = all_data.filter(model.Inventory.is_sold == 0)
@@ -306,14 +335,19 @@ class DatabasePluginController:
 
     def _get_sort_column(self, sort_by: str) -> sqltypes:
         """将字符串转换成sqlalchemy的列类型"""
+        inbound_time_column = (
+            model.Inventory.created_at
+            if TimeBasis.uses_item_time()
+            else model.Batch.created_time
+        )
         str2model_dict = {
             "Ean13码": model.Inventory.id,
             "商品名称": model.Inventory.item_name,
             "品牌名称": model.Inventory.brand,
-            "价格": model.Inventory.price,
+            "价格": model.Inventory.price_cents,
             "批次编号": model.Batch.batch_serial_number,
-            "入库时间": model.Batch.created_time,
-            "入库天数": model.Batch.created_time,
+            "入库时间": inbound_time_column,
+            "入库天数": inbound_time_column,
             "退货次数": model.Inventory.return_times,
             "波次编号": model.Wave.wave_serial_number,
             "出库时间": model.Wave.created_time,
