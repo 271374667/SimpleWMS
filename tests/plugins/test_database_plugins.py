@@ -102,6 +102,7 @@ class TestBasicSearchPlugin:
         outcome = task()
         assert [row.商品名称 for row in outcome.rows] == ["甲衣"]
         assert outcome.total_pages == 1
+        assert outcome.total_count == 1
 
 
 class TestUnsalablePlugin:
@@ -135,11 +136,22 @@ class TestUnsalablePlugin:
         monkeypatch.setattr(
             plugin._database_plugin_controller, "get_unsalable_data", lambda: rows
         )
-        result = plugin.get_data(limit=1, offset=0)
-        assert {r.商品名称 for r in result} == {"轻", "中", "重"}
+        plugin.per_page_count = 2
+        result = plugin.get_data(limit=2, offset=0)
+        assert [r.商品名称 for r in result] == ["轻", "中"]
+        assert plugin.total_count == 3
+        assert plugin.total_pages == 2
+
+        second_page = plugin.get_data(limit=2, offset=2)
+        assert [r.商品名称 for r in second_page] == ["重"]
+
+        # 导出全部结果时不传分页参数，返回全部匹配项
+        outcome = plugin.create_query_task(limit=None, offset=None)()
+        assert [r.商品名称 for r in outcome.rows] == ["轻", "中", "重"]
+        assert outcome.total_count == 3
+        assert outcome.total_pages == 2
         assert "滞销商品" in plugin.get_description()
         assert plugin.get_custom_widget() is not None
-        assert plugin.total_pages == 1
 
 
 class TestOutOfStockPlugin:
@@ -172,8 +184,16 @@ class TestOutOfStockPlugin:
         monkeypatch.setattr(
             plugin._database_plugin_controller, "get_out_of_stock_data", lambda: rows
         )
+        plugin.per_page_count = 1
         result = plugin.get_data(limit=1, offset=0)
-        assert {r.商品名称 for r in result} == {"一", "二"}
+        assert [r.商品名称 for r in result] == ["一"]
+        assert plugin.total_count == 2
+        assert plugin.total_pages == 2
+        second_page = plugin.get_data(limit=1, offset=1)
+        assert [r.商品名称 for r in second_page] == ["二"]
+        outcome = plugin.create_query_task(limit=None, offset=None)()
+        assert [r.商品名称 for r in outcome.rows] == ["一", "二"]
+        assert outcome.total_count == 2
         assert "脱销商品" in plugin.get_description()
         assert plugin.get_custom_widget() is not None
 
@@ -232,3 +252,16 @@ class TestReturnTimesPlugin:
         result3 = plugin.get_data()
         assert isinstance(result3, list)
         assert [r.商品名称 for r in result3] == ["B", "A"]
+
+        # 分页与导出全部
+        plugin.per_page_count = 1
+        page1 = plugin.get_data(limit=1, offset=0)
+        assert [r.商品名称 for r in page1] == ["B"]
+        assert plugin.total_count == 2
+        assert plugin.total_pages == 2
+        page2 = plugin.get_data(limit=1, offset=1)
+        assert [r.商品名称 for r in page2] == ["A"]
+        outcome = plugin.create_query_task(limit=None, offset=None)()
+        assert [r.商品名称 for r in outcome.rows] == ["B", "A"]
+        assert outcome.total_count == 2
+        assert outcome.total_pages == 2

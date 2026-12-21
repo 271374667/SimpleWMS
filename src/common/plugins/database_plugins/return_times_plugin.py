@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Optional
@@ -87,7 +88,7 @@ class ReturnTimesPlugin(DatabasePluginBase):
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> list[ReturnTimesDataclass]:
         start_date, end_date = self._capture_date_range()
-        return self._query_data(start_date, end_date)
+        return self._query_data(start_date, end_date, limit=limit, offset=offset)
 
     def create_query_task(
         self, limit: Optional[int] = None, offset: Optional[int] = None
@@ -96,8 +97,12 @@ class ReturnTimesPlugin(DatabasePluginBase):
         start_date, end_date = self._capture_date_range()
 
         def run() -> DataQueryOutcome:
-            rows = self._query_data(start_date, end_date)
-            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+            rows = self._query_data(start_date, end_date, limit=limit, offset=offset)
+            return DataQueryOutcome(
+                rows=rows,
+                total_pages=self.total_pages,
+                total_count=self.total_count,
+            )
 
         return run
 
@@ -113,15 +118,27 @@ class ReturnTimesPlugin(DatabasePluginBase):
         )
 
     def _query_data(
-        self, start_date: date | None, end_date: date | None
+        self,
+        start_date: date | None,
+        end_date: date | None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
     ) -> list[ReturnTimesDataclass]:
-        """按采集到的日期区间执行数据库查询并过滤。"""
+        """按采集到的日期区间执行数据库查询、过滤与分页。"""
         data = self._database_plugin_controller.get_return_data()
-        if start_date is None or end_date is None:
-            return data
-        if start_date >= end_date:
-            start_date, end_date = end_date, start_date
-        return [i for i in data if start_date <= i.入库时间.date() <= end_date]
+        if start_date is not None and end_date is not None:
+            if start_date >= end_date:
+                start_date, end_date = end_date, start_date
+            result = [i for i in data if start_date <= i.入库时间.date() <= end_date]
+        else:
+            result = list(data)
+        self.total_count = len(result)
+        self.total_pages = max(1, math.ceil(self.total_count / self.per_page_count))
+        if offset:
+            result = result[offset:]
+        if limit is not None:
+            result = result[:limit]
+        return result
 
     def get_description(self) -> str:
         return (

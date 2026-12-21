@@ -112,6 +112,10 @@ class MVCTableWithPagination(QWidget):
     def reset_current_page(self) -> None:
         self._pagination.reset_current_page()
 
+    def reset_sort(self) -> None:
+        """清除表格排序状态与表头排序指示器。"""
+        self._table.reset_sort()
+
     def set_data(self, data: list[dataclass]) -> None:
         self._table.set_data(data)
 

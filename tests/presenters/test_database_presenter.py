@@ -82,6 +82,7 @@ class TestDatabasePresenterInitAndPlugins:
         assert layout is not None and layout.count() >= 1
         table = view.get_table()
         assert table.get_data() == []
+        assert view.get_page_info_label().text() == "共 0 条，第 1/1 页"
         assert table.get_table().model().columnCount() == len(
             BasicSearchDataclass.__annotations__
         )
@@ -95,13 +96,18 @@ class TestDatabasePresenterInitAndPlugins:
         table = view.get_table()
         # 初始无数据
         assert table.get_data() == []
+        expected_counts = [1, 1, 2, 3]
         for index, name in enumerate(["滞销商品", "脱销商品", "查看退货", "基础搜索"]):
             combo.setCurrentIndex((index + 1) % 4 if index < 3 else 0)
             plugin = presenter._database_plugin_manager.get_plugin_by_name(
                 combo.currentText()
             )
             assert view.get_description_label().text() == plugin.get_description()
-            assert table.get_data() == []
+            # 切换插件后自动执行查询并刷新分页信息
+            assert len(table.get_data()) == expected_counts[index]
+            assert view.get_page_info_label().text() == (
+                f"共 {expected_counts[index]} 条，第 1/1 页"
+            )
             assert table._pagination.isHidden()
 
     def test_plugin_changed_invalid_plugin_shows_error(
@@ -216,12 +222,62 @@ class TestDatabasePresenterQueryAndExport:
         assert len(table.get_data()) == 2
         assert table._pagination.get_total_pages() == 2
         assert not table._pagination.isHidden()
+        assert view.get_page_info_label().text() == "共 3 条，第 1/2 页"
 
         # 分页信号 → 插件 set_current_page + presenter._submit
         table.get_pagination_current_page_signal().emit(2)
         assert type(plugin).current_page == 2
         assert len(table.get_data()) == 1
         assert table.get_data()[0].商品名称 == "帽"
+        assert view.get_page_info_label().text() == "共 3 条，第 2/2 页"
+
+    def test_auto_query_on_init_reads_existing_data(
+        self, qapp, monkeypatch, batch_factory, inventory_factory
+    ):
+        batch = batch_factory("202401001")
+        inventory_factory(item_name="启动查询衣", brand="牌", price=10.0, batch=batch)
+        monkeypatch.setattr(dp, "QThreadWithReturn", ImmediateQThreadWithReturn)
+        presenter = DatabasePresenter()
+        view = presenter.get_view()
+        assert [row.商品名称 for row in view.get_table().get_data()] == ["启动查询衣"]
+        assert view.get_page_info_label().text() == "共 1 条，第 1/1 页"
+
+    def test_pagination_invalid_input_shows_visible_warning(
+        self, database_presenter, seeded_search_data
+    ):
+        presenter, rec = database_presenter
+        view = presenter.get_view()
+        plugin = presenter._database_plugin_manager.get_plugin_by_name("基础搜索")
+        plugin.per_page_count = 2
+        view.get_submit_button().click()
+        pagination = view.get_table()._pagination
+        pagination.lineEdit.setText("99")
+        pagination._on_line_edit_return_pressed()
+        assert rec.has_infobar("warning", "页码输入错误", "输入的页码超出范围")
+        pagination.lineEdit.setText("abc")
+        pagination._on_line_edit_return_pressed()
+        assert rec.has_infobar("warning", "页码输入错误", "输入的页码不是数字")
+
+    def test_plugin_switch_and_refresh_reset_sort_state(
+        self, database_presenter, seeded_search_data
+    ):
+        from PySide6.QtCore import Qt
+
+        presenter, _ = database_presenter
+        view = presenter.get_view()
+        combo = view.get_plugin_select_comboBox()
+        table = view.get_table()
+        view.get_submit_button().click()
+        table.get_table().sortByColumn(1, Qt.SortOrder.AscendingOrder)
+        assert table._table.get_sort_column_value() == (
+            "商品名称",
+            Qt.SortOrder.AscendingOrder,
+        )
+        view.get_refresh_action().trigger()
+        # 刷新只重新查询，不清除当前排序状态
+        assert table._table.get_sort_column_value() is not None
+        combo.setCurrentIndex(1)
+        assert table._table.get_sort_column_value() is None
 
     def test_refresh_action_refreshes_data(
         self, database_presenter, seeded_search_data

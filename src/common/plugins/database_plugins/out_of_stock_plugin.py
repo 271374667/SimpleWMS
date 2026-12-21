@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 from typing import Optional
 
@@ -143,7 +144,7 @@ class OutOfStockPlugin(DatabasePluginBase):
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> list[OutOfStockDataclass]:
         settings = self._capture_thresholds()
-        return self._query_data(settings)
+        return self._query_data(settings, limit=limit, offset=offset)
 
     def create_query_task(
         self, limit: Optional[int] = None, offset: Optional[int] = None
@@ -152,8 +153,12 @@ class OutOfStockPlugin(DatabasePluginBase):
         settings = self._capture_thresholds()
 
         def run() -> DataQueryOutcome:
-            rows = self._query_data(settings)
-            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+            rows = self._query_data(settings, limit=limit, offset=offset)
+            return DataQueryOutcome(
+                rows=rows,
+                total_pages=self.total_pages,
+                total_count=self.total_count,
+            )
 
         return run
 
@@ -167,9 +172,12 @@ class OutOfStockPlugin(DatabasePluginBase):
         )
 
     def _query_data(
-        self, settings: tuple[int, int, int, int]
+        self,
+        settings: tuple[int, int, int, int],
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
     ) -> list[OutOfStockDataclass]:
-        """按采集到的阈值执行数据库查询与脱销筛选。"""
+        """按采集到的阈值执行数据库查询、脱销筛选与分页。"""
         outofstock_data = self._database_plugin_controller.get_out_of_stock_data()
         level_1_day, level_1_value, level_2_day, level_2_value = settings
 
@@ -185,6 +193,12 @@ class OutOfStockPlugin(DatabasePluginBase):
             )
             if level_1_condition or level_2_condition:
                 result.append(each)
+        self.total_count = len(result)
+        self.total_pages = max(1, math.ceil(self.total_count / self.per_page_count))
+        if offset:
+            result = result[offset:]
+        if limit is not None:
+            result = result[:limit]
         return result
 
     get_data.__doc__ = DatabasePluginBase.get_data.__doc__

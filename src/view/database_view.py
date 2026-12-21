@@ -3,11 +3,12 @@ from PySide6.QtGui import QAction, QCursor
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import FluentIcon, Icon, MenuAnimationType, RoundMenu
 from qfluentwidgets.components import (
+    BodyLabel,
     ComboBox,
     PrimaryPushButton,
     StrongBodyLabel,
     ToolTipFilter,
-    )
+)
 
 from src.component.mvc_table_with_pagination import MVCTableWithPagination
 from src.interface.Ui_database_page import Ui_Form
@@ -21,6 +22,12 @@ class DatabaseView(MessageBaseView):
         self.ui.setupUi(self)
         self.setWindowTitle("数据库")
         self.setObjectName("database_view")
+        self.page_info_label = BodyLabel("共 0 条，第 1/1 页", self)
+        self.page_info_label.setObjectName("pageInfoLabel")
+        self.ui.verticalLayout_2.insertWidget(
+            self.ui.verticalLayout_2.indexOf(self.ui.widget_2),
+            self.page_info_label,
+        )
         self.initialize()
 
         self._create_menu()
@@ -39,6 +46,24 @@ class DatabaseView(MessageBaseView):
 
     def get_submit_button(self) -> PrimaryPushButton:
         return self.ui.PrimaryPushButton
+
+    def get_page_info_label(self) -> BodyLabel:
+        """获取显示记录总数与页码信息的标签。"""
+        return self.page_info_label
+
+    def set_page_info(
+        self, total_count: int, current_page: int, total_pages: int
+    ) -> None:
+        """更新记录总数与当前页/总页数显示。
+
+        Args:
+            total_count: 符合条件的记录总数。
+            current_page: 当前页码。
+            total_pages: 总页数，最小按 1 显示。
+        """
+        self.page_info_label.setText(
+            f"共 {total_count} 条，第 {current_page}/{max(1, total_pages)} 页"
+        )
 
     def get_refresh_action(self) -> QAction:
         return self._refresh_action

@@ -50,7 +50,11 @@ class BasicSearchPlugin(DatabasePluginBase):
 
         def run() -> DataQueryOutcome:
             rows = self._query_data(parameter, limit=limit, offset=offset)
-            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+            return DataQueryOutcome(
+                rows=rows,
+                total_pages=self.total_pages,
+                total_count=self.total_count,
+            )
 
         return run
 
@@ -110,7 +114,8 @@ class BasicSearchPlugin(DatabasePluginBase):
         record_count = self._database_plugin_controller.get_basic_search_total(
             parameter
         )
-        self.total_pages = math.ceil(record_count / self.per_page_count)
+        self.total_count = record_count
+        self.total_pages = max(1, math.ceil(record_count / self.per_page_count))
         return self._database_plugin_controller.get_basic_search_data(
             parameter, limit=limit, offset=offset
         )

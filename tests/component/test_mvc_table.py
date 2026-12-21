@@ -341,3 +341,15 @@ class TestMVCTable:
         assert table.get_data() == [SimpleData("x", 9)]
         table.clear()
         assert table.get_data() == []
+
+    def test_reset_sort_clears_state_and_indicator(self, qapp):
+        table = MVCTable()
+        table.set_dataclass(SimpleData)
+        table._column_sort_changed("column0", Qt.SortOrder.DescendingOrder)
+        assert table.get_sort_column_value() == (
+            "column0",
+            Qt.SortOrder.DescendingOrder,
+        )
+        table.reset_sort()
+        assert table.get_sort_column_value() is None
+        assert table.get_view().horizontalHeader().sortIndicatorSection() == -1

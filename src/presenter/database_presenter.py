@@ -33,6 +33,8 @@ class DatabasePresenter:
         # 初始化插件
         self._init_plugins()
         self._connect_signal()
+        # 进入页面后自动执行一次查询
+        self._submit()
 
     def get_view(self):
         return self._view
@@ -114,10 +116,15 @@ class DatabasePresenter:
 
         self._init_table(current_plugin)
 
-        # 切换插件时重置页码并清空分页器
+        # 切换插件时重置页码、排序状态并清空分页器
         current_plugin.set_current_page(1)
-        self.get_view().get_table().reset_current_page()
-        self.get_view().get_table().set_total_pages(1)
+        table = self.get_view().get_table()
+        table.reset_current_page()
+        table.reset_sort()
+        table.set_total_pages(1)
+        self.get_view().set_page_info(0, 1, 1)
+        # 切换插件后自动执行一次查询
+        self._submit()
 
     def _invalidate_running_query(self) -> None:
         """切换插件时让旧查询结果失效并停止未完成查询。"""
@@ -179,7 +186,8 @@ class DatabasePresenter:
             return
 
         limit = current_plugin.per_page_count
-        offset = (current_plugin.current_page - 1) * limit
+        page = current_plugin.current_page
+        offset = (page - 1) * limit
         # 在主线程采集控件条件，只把纯数据库查询放进后台线程
         query_task = current_plugin.create_query_task(limit=limit, offset=offset)
         self._query_generation += 1
@@ -194,9 +202,13 @@ class DatabasePresenter:
                 return
             view.finish_state_tooltip()
             table = view.get_table()
-            table.set_total_pages(outcome.total_pages)
+            total_pages = max(1, outcome.total_pages)
+            table.set_total_pages(total_pages)
             table.set_data(list(outcome.rows))
             table.get_table().scrollToTop()
+            view.set_page_info(
+                outcome.total_count, min(max(1, page), total_pages), total_pages
+            )
             if refresh_notice:
                 view.show_success_infobar(
                     "刷新成功", "所有的数据已经重新从数据库获取", 3000
@@ -263,6 +275,14 @@ class DatabasePresenter:
         """表格单元格尝试修改时播放报错音效，单元格本身保持原值。"""
         AudioService.instance().play_effect(SoundEffect.ERROR)
 
+    def _on_pagination_error(self, message: str) -> None:
+        """分页器输入非法页码时显示用户可见提示。
+
+        Args:
+            message: 分页器发出的错误提示文本。
+        """
+        self.get_view().show_warning_infobar(title="页码输入错误", content=message)
+
     def _connect_signal(self) -> None:
         ui = self.get_view()
         submit_btn = ui.get_submit_button()
@@ -272,6 +292,9 @@ class DatabasePresenter:
         )
         ui.get_table().get_pagination_current_page_signal().connect(
             self._on_pagination_changed
+        )
+        ui.get_table().get_pagination_error_message_signal().connect(
+            self._on_pagination_error
         )
         ui.get_table().get_edit_rejected_signal().connect(self._on_cell_edit_rejected)
         ui.get_refresh_action().triggered.connect(self._reflesh)

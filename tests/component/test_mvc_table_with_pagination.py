@@ -32,3 +32,5 @@ class TestMVCTableWithPagination:
 
         widget.set_total_pages(3)
         assert widget._pagination.get_total_pages() == 3
+        widget.reset_sort()
+        assert widget._table.get_sort_column_value() is None

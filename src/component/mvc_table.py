@@ -258,6 +258,16 @@ class MVCTable(QWidget):
         """获取上一次点击的排序的列名和排序方式, 如果没有则返回None"""
         return self._sort_column_value
 
+    def reset_sort(self) -> None:
+        """清除表格排序状态与表头排序指示器，不触发重新排序。"""
+        self._sort_column_value = None
+        header = self._view.horizontalHeader()
+        previous_blocked = header.blockSignals(True)
+        try:
+            header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        finally:
+            header.blockSignals(previous_blocked)
+
     def get_current_page_data(self) -> list[dataclass]:
         return self.get_model().get_data()
 

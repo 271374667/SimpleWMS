@@ -16,11 +16,13 @@ class DataQueryOutcome:
 
     Attributes:
         rows: 当前页的查询结果行。
-        total_pages: 查询结果总页数。
+        total_pages: 查询结果总页数（至少为 1）。
+        total_count: 符合条件的记录总数。
     """
 
     rows: Sequence[DataclassBase]
     total_pages: int
+    total_count: int = 0
 
 
 class PluginBase:
@@ -46,8 +48,10 @@ class DatabasePluginBase(PluginBase):
     table_dataclass: DataclassBase
     # 用于控制分页
     total_pages: int = 1
+    total_count: int = 0
     current_page: int = 1
     per_page_count: int = cfg.get(cfg.max_table_rows)
+    _query_action_callback: Optional[Callable[[], None]] = None
 
     def __init__(self):
         super().__init__()
@@ -61,6 +65,19 @@ class DatabasePluginBase(PluginBase):
     def set_current_page(cls, current_page: int) -> None:
         """设置当前页"""
         cls.current_page = current_page
+
+    def bind_query_action(self, callback: Callable[[], None]) -> None:
+        """绑定筛选重置或预置视图切换后的刷新回调。
+
+        Args:
+            callback: 在插件筛选条件发生重置或预置切换时调用的无参函数。
+        """
+        self._query_action_callback = callback
+
+    def _notify_query_action(self) -> None:
+        """通知外部筛选条件已变化，需要回到第一页重新查询。"""
+        if self._query_action_callback is not None:
+            self._query_action_callback()
 
     def get_data(
         self, limit: Optional[int] = None, offset: Optional[int] = None
@@ -83,7 +100,11 @@ class DatabasePluginBase(PluginBase):
 
         def run() -> DataQueryOutcome:
             rows = self.get_data(limit=limit, offset=offset)
-            return DataQueryOutcome(rows=rows, total_pages=self.total_pages)
+            return DataQueryOutcome(
+                rows=rows,
+                total_pages=self.total_pages,
+                total_count=self.total_count,
+            )
 
         return run
 
