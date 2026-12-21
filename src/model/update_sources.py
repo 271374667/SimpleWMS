@@ -22,7 +22,7 @@ from src.core.update_metadata import (
 )
 
 GITHUB_REPO_URL = "https://github.com/271374667/SimpleWMS"
-DEFAULT_GITEE_REPO_URL = "https://gitee.com/271374667/SimpleWMS"
+DEFAULT_GITEE_REPO_URL = "https://gitee.com/sun-programing/simple-wms"
 UPDATE_SOURCE_ENV = "SIMPLEWMS_UPDATE_SOURCE"
 GITEE_REPO_ENV = "SIMPLEWMS_GITEE_REPO"
 _GITEE_TOKEN_ENVS = (
