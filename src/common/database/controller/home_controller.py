@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import false, func
 from sqlalchemy.orm import Query
 
@@ -9,7 +11,6 @@ from src.common.database.service.get_model_service import GetModelService
 from src.common.database.utils import convert
 from src.common.database.utils.money import Money
 from src.common.database.utils.serial_number import BatchSerialNumberLimitError
-from src.common.database.utils.time_basis import TimeBasis
 
 
 class HomeController:
@@ -50,15 +51,10 @@ class HomeController:
         return Money.from_cents(int(total_cents or 0))
 
     def get_current_storage(self) -> int:
-        query = self._get_model_service.get_all_inventory()
-        if TimeBasis.uses_item_time():
-            query = query.filter(
-                model.Inventory.created_at >= TimeBasis.current_month_start()
-            )
-        else:
-            query = TimeFilter.inventory_created_time(
-                query, time_filter_enum=TimeFilterEnum.Month
-            )
+        query = TimeFilter.inventory_created_time(
+            self._get_model_service.get_all_inventory(),
+            time_filter_enum=TimeFilterEnum.Month,
+        )
         return query.count()
 
     def get_current_retrieval(self) -> int:
@@ -154,19 +150,14 @@ class HomeController:
 
     # 下面是点击 card 之后出现的表格的数据
     def get_current_batch_card_data(self) -> list[dict_typing.BatchCardDict]:
-        month_begin = TimeBasis.current_month_start()
-        counts_query = self._get_model_service.get_all_inventory().with_entities(
-            model.Inventory.batch_id, func.count(model.Inventory.id)
+        batch_ids = self._current_month_batch_ids()
+        if not batch_ids:
+            return []
+        counts_query = (
+            self._get_model_service.get_all_inventory()
+            .with_entities(model.Inventory.batch_id, func.count(model.Inventory.id))
+            .filter(model.Inventory.batch_id.in_(batch_ids))
         )
-        if TimeBasis.uses_item_time():
-            counts_query = counts_query.filter(
-                model.Inventory.created_at >= month_begin
-            )
-        else:
-            batch_ids = self._current_month_batch_ids()
-            if not batch_ids:
-                return []
-            counts_query = counts_query.filter(model.Inventory.batch_id.in_(batch_ids))
         counts = dict(
             counts_query.filter(model.Inventory.is_sold == 0)
             .group_by(model.Inventory.batch_id)
@@ -443,12 +434,18 @@ class HomeController:
             for r in result
         ]
 
+    @staticmethod
+    def _current_month_start() -> datetime:
+        """返回当前自然月 1 日 00:00:00。"""
+        today = datetime.now()
+        return datetime(today.year, today.month, 1)
+
     def _current_month_batch_ids(self) -> list[int]:
         """查询本月创建的批次 id 列表（数量很小，避免子查询导致规划器选错索引）。"""
         rows = (
             self._get_model_service.get_all_batch()
             .with_entities(model.Batch.id)
-            .filter(model.Batch.created_time >= TimeBasis.current_month_start())
+            .filter(model.Batch.created_time >= self._current_month_start())
             .all()
         )
         return [int(row[0]) for row in rows]
@@ -458,31 +455,23 @@ class HomeController:
         rows = (
             self._get_model_service.get_all_wave()
             .with_entities(model.Wave.id)
-            .filter(model.Wave.created_time >= TimeBasis.current_month_start())
+            .filter(model.Wave.created_time >= self._current_month_start())
             .all()
         )
         return [int(row[0]) for row in rows]
 
     def _apply_current_inbound_filter(self, query: Query) -> Query:
-        """按当前统计口径筛选本月入库的库存。"""
-        month_begin = TimeBasis.current_month_start()
-        if TimeBasis.uses_item_time():
-            return query.where(model.Inventory.created_at >= month_begin)
+        """按批次时间筛选本月入库的库存。"""
         batch_ids = self._current_month_batch_ids()
         if not batch_ids:
             return query.where(false())
         return query.where(model.Inventory.batch_id.in_(batch_ids))
 
     def _get_unsold_inventory_this_month_query(self) -> Query:
-        result = self._get_model_service.get_all_inventory()
-        if TimeBasis.uses_item_time():
-            result = result.filter(
-                model.Inventory.created_at >= TimeBasis.current_month_start()
-            )
-        else:
-            result = TimeFilter.inventory_created_time(
-                result, time_filter_enum=TimeFilterEnum.Month
-            )
+        result = TimeFilter.inventory_created_time(
+            self._get_model_service.get_all_inventory(),
+            time_filter_enum=TimeFilterEnum.Month,
+        )
         result = AttrFilter.inventory_is_sold(result, 0)
         return result
 

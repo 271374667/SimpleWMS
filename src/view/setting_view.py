@@ -225,14 +225,6 @@ class SettingView(MessageBaseView):
             ["前五个品牌", "前十个品牌"],
             self.general_group,
         )
-        self.statistics_time_basis_card: OptionsSettingCard = OptionsSettingCard(
-            cfg.statistics_time_basis,
-            Icon(FluentIcon.CALENDAR),
-            "统计时间口径",
-            "入库、库存与滞销统计使用批次时间还是逐件入库时间；出库统计仍按波次时间",
-            ["批次时间", "逐件时间"],
-            self.general_group,
-        )
 
         self.user_manager_card = PushSettingCard(
             "用户管理",
@@ -373,7 +365,6 @@ class SettingView(MessageBaseView):
         self.general_group.addSettingCard(self.log_retention_days_card)
         self.general_group.addSettingCard(self.max_table_rows_card)
         self.general_group.addSettingCard(self.home_retrieval_brand_count_card)
-        self.general_group.addSettingCard(self.statistics_time_basis_card)
         self.general_group.addSettingCard(self.user_manager_card)
         self.general_group.addSettingCard(self.check_update_card)
 
@@ -420,9 +411,6 @@ class SettingView(MessageBaseView):
         ):
             card.setIconSize(Theme.Icon.BODY, Theme.Icon.BODY)
         self.home_retrieval_brand_count_card.card.setIconSize(
-            Theme.Icon.BODY, Theme.Icon.BODY
-        )
-        self.statistics_time_basis_card.card.setIconSize(
             Theme.Icon.BODY, Theme.Icon.BODY
         )
 

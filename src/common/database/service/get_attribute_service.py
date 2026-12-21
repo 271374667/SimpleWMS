@@ -155,18 +155,10 @@ class GetAttributeService:
             for item_name, brand, price_cents, _latest_id in rows
         ]
 
-    @staticmethod
-    def _group_time_expression(use_item_time: bool):
-        """返回分组统计使用的入库时间列表达式。"""
-        if use_item_time:
-            return func.min(model.Inventory.created_at)
-        return model.Batch.created_time
-
     def get_sale_summary_group_by_batch_brand_name(
         self,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
-        use_item_time: bool = False,
     ) -> list[tuple[str, str, str, datetime, int, int]]:
         """一次 SQL 汇总每个（批次、品牌、商品）分组的销售与库存数量。
 
@@ -182,7 +174,7 @@ class GetAttributeService:
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 model.Batch.batch_serial_number,
-                self._group_time_expression(use_item_time),
+                model.Batch.created_time,
                 func.count(1),
                 unsold_count,
             )
@@ -205,7 +197,7 @@ class GetAttributeService:
 
     # 分组获取
     def get_sold_inventory_and_count_group_by_batch_brand_name(
-        self, use_item_time: bool = False
+        self,
     ) -> list[tuple[str, str, str, datetime, int, int]]:
         """获取已售出的商品数量"""
         return (
@@ -213,7 +205,7 @@ class GetAttributeService:
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 model.Batch.batch_serial_number,
-                self._group_time_expression(use_item_time),
+                model.Batch.created_time,
                 func.count(1),
                 model.Inventory.return_times,
             )
@@ -231,7 +223,6 @@ class GetAttributeService:
         self,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
-        use_item_time: bool = False,
     ) -> list[Tuple[str, str, str, datetime, int, int]]:
         """获取未售出的商品数量"""
         return (
@@ -239,7 +230,7 @@ class GetAttributeService:
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 model.Batch.batch_serial_number,
-                self._group_time_expression(use_item_time),
+                model.Batch.created_time,
                 func.count(1),
                 model.Inventory.return_times,
             )
@@ -259,7 +250,6 @@ class GetAttributeService:
         self,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
-        use_item_time: bool = False,
     ) -> list[tuple[str, str, str, datetime, int, int]]:
         """获取所有的商品数量"""
         return (
@@ -267,7 +257,7 @@ class GetAttributeService:
                 model.Inventory.item_name,
                 model.Inventory.brand,
                 model.Batch.batch_serial_number,
-                self._group_time_expression(use_item_time),
+                model.Batch.created_time,
                 func.count(1),
                 model.Inventory.return_times,
             )

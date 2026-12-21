@@ -12,7 +12,6 @@ from src.common.database.service.get_attribute_service import (
 )
 from src.common.database.utils import convert
 from src.common.database.utils.money import Money
-from src.common.database.utils.time_basis import TimeBasis
 from src.core.enums import BasicSearchCombboxOperationEnum, DatabasePresetViewEnum
 from src.core.wms_dataclass import (
     BasicSearchDataclass,
@@ -32,9 +31,8 @@ class DatabasePluginController:
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> list[tuple[str, str, str, int, int, int, float]]:
         """从一次 SQL 分组汇总结果生成 (名称, 品牌, 批次, 入库天数, 库存量, 总数, 存货率)。"""
-        use_item_time = TimeBasis.uses_item_time()
         rows = self._get_attribute_service.get_sale_summary_group_by_batch_brand_name(
-            limit=limit, offset=offset, use_item_time=use_item_time
+            limit=limit, offset=offset
         )
         today = datetime.now().date()
         summary: list[tuple[str, str, str, int, int, int, float]] = []
@@ -106,11 +104,7 @@ class DatabasePluginController:
         end_date: date | None = None,
     ) -> Query:
         """构建退货数据查询并应用可选日期范围（含起止日期）。"""
-        time_column = (
-            model.Inventory.created_at
-            if TimeBasis.uses_item_time()
-            else model.Batch.created_time
-        )
+        time_column = model.Batch.created_time
         query = self._get_model_service.get_custom_query(
             model.Inventory.id,
             model.Inventory.item_name,
@@ -179,14 +173,6 @@ class DatabasePluginController:
         ).all()
 
         today = datetime.now()
-        use_item_time = TimeBasis.uses_item_time()
-
-        def storage_time_of(each) -> datetime:
-            """按统计口径返回商品入库时间。"""
-            if use_item_time:
-                return each[0].created_at
-            return each[1].created_time
-
         return [
             BasicSearchDataclass(
                 Ean13码=convert.EAN13Converter.convert_id_to_ean13(each[0].id),
@@ -194,8 +180,8 @@ class DatabasePluginController:
                 品牌名称=str(each[0].brand),
                 价格=each[0].price,
                 批次编号=str(each[1].batch_serial_number),
-                入库时间=storage_time_of(each),
-                入库天数=(today - storage_time_of(each)).days,
+                入库时间=each[1].created_time,
+                入库天数=(today - each[1].created_time).days,
                 退货次数=each[0].return_times,
                 波次编号=str(each[2].wave_serial_number if each[2] else ""),
                 出库时间=each[2].created_time if each[2] else None,
@@ -224,13 +210,11 @@ class DatabasePluginController:
         """判断计数查询是否可以省略 batch/wave 联表。"""
         if parameter.batch_serial_number or parameter.wave_serial_number:
             return False
-        if parameter.has_storage_days and not TimeBasis.uses_item_time():
+        if parameter.has_storage_days:
             return False
-        if parameter.preset_view == DatabasePresetViewEnum.MonthlyOutbound:
-            return False
-        if (
-            parameter.preset_view == DatabasePresetViewEnum.MonthlyInbound
-            and not TimeBasis.uses_item_time()
+        if parameter.preset_view in (
+            DatabasePresetViewEnum.MonthlyInbound,
+            DatabasePresetViewEnum.MonthlyOutbound,
         ):
             return False
         return True
@@ -271,11 +255,7 @@ class DatabasePluginController:
         if not parameter.has_storage_days:
             return query
         today = datetime.now()
-        storage_time_column = (
-            model.Inventory.created_at
-            if TimeBasis.uses_item_time()
-            else model.Batch.created_time
-        )
+        storage_time_column = model.Batch.created_time
         storage_days = int(parameter.storage_days or 0)
         storage_days_operation = parameter.storage_days_operation
         if storage_days_operation == BasicSearchCombboxOperationEnum.Equal:
@@ -315,14 +295,9 @@ class DatabasePluginController:
         ):
             month_start, next_month_start = self._current_month_bounds()
             if preset_view == DatabasePresetViewEnum.MonthlyInbound:
-                inbound_time_column = (
-                    model.Inventory.created_at
-                    if TimeBasis.uses_item_time()
-                    else model.Batch.created_time
-                )
                 return query.filter(
-                    inbound_time_column >= month_start,
-                    inbound_time_column < next_month_start,
+                    model.Batch.created_time >= month_start,
+                    model.Batch.created_time < next_month_start,
                 )
             if not inventory_only:
                 return query.filter(
@@ -375,19 +350,14 @@ class DatabasePluginController:
 
     def _get_sort_column(self, sort_by: str) -> sqltypes:
         """将字符串转换成sqlalchemy的列类型"""
-        inbound_time_column = (
-            model.Inventory.created_at
-            if TimeBasis.uses_item_time()
-            else model.Batch.created_time
-        )
         str2model_dict = {
             "Ean13码": model.Inventory.id,
             "商品名称": model.Inventory.item_name,
             "品牌名称": model.Inventory.brand,
             "价格": model.Inventory.price_cents,
             "批次编号": model.Batch.batch_serial_number,
-            "入库时间": inbound_time_column,
-            "入库天数": inbound_time_column,
+            "入库时间": model.Batch.created_time,
+            "入库天数": model.Batch.created_time,
             "退货次数": model.Inventory.return_times,
             "波次编号": model.Wave.wave_serial_number,
             "出库时间": model.Wave.created_time,

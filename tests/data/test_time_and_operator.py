@@ -1,4 +1,4 @@
-"""逐件入库时间、操作人、金额分与统计时间口径测试。"""
+"""逐件入库时间、操作人、金额分与批次时间统计测试。"""
 
 from __future__ import annotations
 
@@ -79,8 +79,11 @@ class TestStorageOperator:
         assert imported.created_by == "王五"
 
 
-class TestStatisticsTimeBasis:
-    def test_home_storage_and_basic_search_switch_basis(
+class TestBatchTimeStatistics:
+    def test_statistics_time_basis_option_removed(self):
+        assert not hasattr(cfg, "statistics_time_basis")
+
+    def test_home_storage_and_basic_search_always_use_batch_time(
         self, session, batch_factory, inventory_factory
     ):
         old_time = datetime.now() - timedelta(days=40)
@@ -93,25 +96,15 @@ class TestStatisticsTimeBasis:
         inv.created_by = "张三"
         session.commit()
 
-        cfg.set(cfg.statistics_time_basis, "batch")
         assert HomeController().get_current_storage() == 0
-        batch_rows = DatabasePluginController().get_basic_search_data(
+        assert HomeController().get_current_storage_card_data() == []
+        rows = DatabasePluginController().get_basic_search_data(
             BasicSearchParameterDataclass()
         )
-        assert batch_rows[0].入库时间 == old_time
-        assert batch_rows[0].操作人 == "张三"
+        assert rows[0].入库时间 == old_time
+        assert rows[0].操作人 == "张三"
 
-        cfg.set(cfg.statistics_time_basis, "item")
-        assert HomeController().get_current_storage() == 1
-        item_rows = DatabasePluginController().get_basic_search_data(
-            BasicSearchParameterDataclass()
-        )
-        assert item_rows[0].入库时间 == item_time
-        assert item_rows[0].操作人 == "张三"
-        monthly_rows = HomeController().get_current_storage_card_data()
-        assert monthly_rows[0]["storage_number"] == 1
-
-    def test_unsalable_stay_days_uses_item_time_when_selected(
+    def test_unsalable_stay_days_always_uses_batch_time(
         self, session, batch_factory, inventory_factory
     ):
         old_time = datetime.now() - timedelta(days=40)
@@ -122,10 +115,5 @@ class TestStatisticsTimeBasis:
         inv.created_at = datetime.now() - timedelta(days=1)
         session.commit()
 
-        cfg.set(cfg.statistics_time_basis, "batch")
-        batch_rows = DatabasePluginController().get_unsalable_data()
-        assert batch_rows[0].入库天数 >= 39
-
-        cfg.set(cfg.statistics_time_basis, "item")
-        item_rows = DatabasePluginController().get_unsalable_data()
-        assert item_rows[0].入库天数 <= 2
+        rows = DatabasePluginController().get_unsalable_data()
+        assert rows[0].入库天数 >= 39

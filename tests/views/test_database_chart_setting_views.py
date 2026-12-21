@@ -148,6 +148,7 @@ class TestSettingView:
             "check_update_card",
         ]:
             assert getattr(view, attr) is not None
+        assert not hasattr(view, "statistics_time_basis_card")
         progress = view.get_progress_bar()
         progress.setVal(50)
         assert progress is not None
