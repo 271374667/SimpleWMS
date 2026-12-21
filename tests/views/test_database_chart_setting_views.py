@@ -8,6 +8,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QHeaderView, QWidget
 
 from src.component.table_behavior import TableBehavior
+from src.config import cfg
 from src.view.component_view import card_flyout_table_view as cf
 from src.view.chart_view import ChartView
 from src.view.component_view.card_flyout_table_view import CardFlyoutTableView
@@ -153,6 +154,24 @@ class TestSettingView:
         view.scroll_to_audio_group()
         view.scroll_to_storage_group()
         view.resize(300, 200)
+
+    def test_audio_settings_disabled_keeps_config_values(self, qapp):
+        cfg.set(cfg.sound_enabled, True)
+        cfg.set(cfg.voice_enabled, True)
+        view = SettingView()
+        view.set_audio_settings_enabled(False)
+        for card in (
+            view.voice_enabled_card,
+            view.sound_enabled_card,
+            view.sound_volume_card,
+            view.voice_volume_card,
+            view.voice_test_card,
+        ):
+            assert card.isEnabled() is False
+        assert cfg.get(cfg.sound_enabled) is True
+        assert cfg.get(cfg.voice_enabled) is True
+        assert view.voice_enabled_card.isChecked() is True
+        assert view.sound_enabled_card.isChecked() is True
 
 
 class TestCardFlyoutTableView:

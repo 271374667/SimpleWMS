@@ -29,6 +29,8 @@ class SettingPresenter:
         self._update_presenter = UpdatePresenter()
         self._run_in_thread: QThreadWithReturn | None = None
         self._connect_singal()
+        if AudioService.instance().is_audio_device_missing:
+            self._view.set_audio_settings_enabled(False)
 
     def get_view(self) -> SettingView:
         return self._view

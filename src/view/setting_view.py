@@ -64,6 +64,21 @@ class SettingView(MessageBaseView):
         """滚动到存储的卡片组"""
         self.smooth_scroll_area.verticalScrollBar().setValue(self.storage_group.y())
 
+    def set_audio_settings_enabled(self, enabled: bool) -> None:
+        """统一启用或禁用声音分组的所有设置卡片。
+
+        Args:
+            enabled: 为 ``False`` 时卡片置灰且不可点击/切换，但保留原有配置值。
+        """
+        for card in (
+            self.voice_enabled_card,
+            self.sound_enabled_card,
+            self.sound_volume_card,
+            self.voice_volume_card,
+            self.voice_test_card,
+        ):
+            card.setEnabled(enabled)
+
     def _create_card_group(self) -> None:
         """创建卡片组"""
         self.general_group = SettingCardGroup("通用", self.scroll_widget)

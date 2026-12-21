@@ -60,19 +60,12 @@ class AudioService:
             return False
         return not device.isNull()
 
-    @staticmethod
-    def _disable_audio_settings() -> None:
-        """在配置中关闭音效与语音播报并持久化。"""
-        cfg.set(cfg.sound_enabled, False)
-        cfg.set(cfg.voice_enabled, False)
-
     def _initialize_backend(self) -> None:
         if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
             loguru.logger.debug("离屏环境，音频功能已禁用")
             return
         if not self.has_audio_output_device():
             self._audio_device_missing = True
-            self._disable_audio_settings()
             loguru.logger.warning("未检测到可用的音频输出设备，已禁用音效与语音播报")
             return
         try:

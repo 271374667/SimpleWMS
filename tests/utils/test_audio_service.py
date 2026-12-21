@@ -222,7 +222,9 @@ class TestAudioService:
         FakeMediaDevices.device_is_null = True
         assert AudioService.has_audio_output_device() is False
 
-    def test_no_audio_output_device_disables_settings(self, monkeypatch):
+    def test_no_audio_output_device_keeps_settings_and_skips_backend(
+        self, monkeypatch
+    ):
         AudioService.reset_instance()
         monkeypatch.setenv("QT_QPA_PLATFORM", "")
         monkeypatch.setattr(
@@ -238,10 +240,11 @@ class TestAudioService:
             assert svc.is_ready is False
             assert svc._player is None
             assert svc._tts is None
-            assert cfg.get(cfg.sound_enabled) is False
-            assert cfg.get(cfg.voice_enabled) is False
-            assert svc.settings.sound_enabled is False
-            assert svc.settings.voice_enabled is False
+            # 设置项保持原值，仅由界面置灰禁用，不做配置写回
+            assert cfg.get(cfg.sound_enabled) is True
+            assert cfg.get(cfg.voice_enabled) is True
+            assert svc.settings.sound_enabled is True
+            assert svc.settings.voice_enabled is True
         finally:
             AudioService.reset_instance()
 
