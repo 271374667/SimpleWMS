@@ -46,7 +46,9 @@ class TestRetrievalPresenterScan:
         presenter, _ = retrieval_presenter
         view = presenter.get_view()
         assert view.get_auto_wave_switch_button().isChecked() is True
-        assert view.get_wave_spinbox().isHidden() is True
+        assert view.get_wave_spinbox().isHidden() is False
+        assert view.get_wave_spinbox().isEnabled() is False
+        assert view.get_wave_spinbox().toolTip() == view.AUTO_WAVE_DISABLED_TOOLTIP
         assert (
             view.get_display_lcd().value()
             == presenter.get_model().get_wave_lastest_number()
@@ -120,6 +122,8 @@ class TestRetrievalPresenterScan:
         # 关闭自动波次后使用手动波次
         view.get_auto_wave_switch_button().setChecked(False)
         assert view.get_wave_spinbox().isHidden() is False
+        assert view.get_wave_spinbox().isEnabled() is True
+        assert "出货波次" in view.get_wave_spinbox().toolTip()
         view.get_wave_spinbox().setValue(2)
         inv2 = inventory_factory(item_name="裤", brand="牌", price=20.0, is_sold=0)
         _scan(presenter, ean13_of(inv2.id))

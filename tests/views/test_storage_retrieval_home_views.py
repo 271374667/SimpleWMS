@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtWidgets import QHeaderView
+from PySide6.QtWidgets import QGridLayout, QHeaderView, QLabel
 
 from src.component.table_behavior import TableBehavior
 from src.view.home_view import HomeView
@@ -13,12 +13,37 @@ from src.view.storage_view import StorageView
 
 
 class TestStorageView:
+    @staticmethod
+    def _grid_label_text(layout: QGridLayout, row: int, column: int) -> str:
+        item = layout.itemAtPosition(row, column)
+        assert item is not None
+        widget = item.widget()
+        assert isinstance(widget, QLabel)
+        return widget.text()
+
     def test_getters_and_initial_visibility(self, qapp):
         view = StorageView()
         assert view.get_clothes_name_lineedit().isClearButtonEnabled()
         assert view.get_brand_lineedit().isClearButtonEnabled()
         assert view.get_price_doublespinbox() is not None
-        assert view.get_batch_spinbox() is not None
+        batch_spinbox = view.get_batch_spinbox()
+        assert batch_spinbox is not None
+        assert batch_spinbox.isHidden() is False
+        assert batch_spinbox.isEnabled() is False
+        assert batch_spinbox.toolTip() == StorageView.AUTO_BATCH_DISABLED_TOOLTIP
+        grid = view.ui.gridLayout
+        assert self._grid_label_text(grid, 3, 0) == "商品数量"
+        assert self._grid_label_text(grid, 4, 0) == "批次"
+        assert self._grid_label_text(grid, 5, 0) == "自动批次"
+        auto_switch = view.get_auto_switch_button()
+        assert auto_switch.isChecked() is True
+        auto_switch.setChecked(False)
+        assert batch_spinbox.isEnabled() is True
+        assert batch_spinbox.isHidden() is False
+        assert "进货批次" in batch_spinbox.toolTip()
+        auto_switch.setChecked(True)
+        assert batch_spinbox.isEnabled() is False
+        assert batch_spinbox.toolTip() == StorageView.AUTO_BATCH_DISABLED_TOOLTIP
         assert view.get_print_number_spinbox() is not None
         assert view.get_auto_switch_button() is not None
         assert view.get_return_switch_button() is not None
@@ -48,7 +73,20 @@ class TestRetrievalView:
     def test_getters_and_legacy_table_methods(self, qapp):
         view = RetrievalView()
         assert view.get_is_repeat_switch_button() is not None
-        assert view.get_wave_spinbox() is not None
+        wave_spinbox = view.get_wave_spinbox()
+        assert wave_spinbox is not None
+        assert wave_spinbox.isHidden() is False
+        assert wave_spinbox.isEnabled() is False
+        assert wave_spinbox.toolTip() == RetrievalView.AUTO_WAVE_DISABLED_TOOLTIP
+        auto_wave_switch = view.get_auto_wave_switch_button()
+        assert auto_wave_switch.isChecked() is True
+        auto_wave_switch.setChecked(False)
+        assert wave_spinbox.isEnabled() is True
+        assert wave_spinbox.isHidden() is False
+        assert "出货波次" in wave_spinbox.toolTip()
+        auto_wave_switch.setChecked(True)
+        assert wave_spinbox.isEnabled() is False
+        assert wave_spinbox.toolTip() == RetrievalView.AUTO_WAVE_DISABLED_TOOLTIP
         assert view.get_input_lineedit().isClearButtonEnabled()
         assert view.get_confirm_input_button() is not None
         assert view.get_output_textedit() is not None

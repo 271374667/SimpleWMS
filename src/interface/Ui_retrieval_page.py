@@ -169,7 +169,7 @@ class Ui_Form(object):
 
         self.SwitchButton_3 = SwitchButton(self.SimpleCardWidget_3)
         self.SwitchButton_3.setObjectName(u"SwitchButton_3")
-        self.SwitchButton_3.setChecked(False)
+        self.SwitchButton_3.setChecked(True)
 
         self.horizontalLayout_8.addWidget(self.SwitchButton_3)
 
@@ -315,8 +315,6 @@ class Ui_Form(object):
         QWidget.setTabOrder(self.TableWidget, self.SmoothScrollArea)
 
         self.retranslateUi(Form)
-        self.SwitchButton_3.checkedChanged.connect(self.BodyLabel_5.setHidden)
-        self.SwitchButton_3.checkedChanged.connect(self.SpinBox_2.setHidden)
 
         QMetaObject.connectSlotsByName(Form)
     # setupUi
@@ -346,6 +344,9 @@ class Ui_Form(object):
         self.SwitchButton_3.setOnText(QCoreApplication.translate("Form", u"\u5f00\u542f", None))
         self.SwitchButton_3.setOffText(QCoreApplication.translate("Form", u"\u5173\u95ed", None))
         self.BodyLabel_5.setText(QCoreApplication.translate("Form", u"\u6ce2\u6b21", None))
+#if QT_CONFIG(tooltip)
+        self.BodyLabel_5.setToolTip(QCoreApplication.translate("Form", u"\u51fa\u8d27\u6ce2\u6b21,\u53ef\u4ee5\u586b\u5199\u5f53\u6708\u7684\u8fc7\u5f80\u6ce2\u6b21,\u4f46\u662f\u4e0d\u5141\u8bb8\u6ce2\u6b21\u6570\u8d85\u8fc7\u6700\u65b0\u6ce2\u6b21\u6570+1", None))
+#endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
         self.SpinBox_2.setToolTip(QCoreApplication.translate("Form", u"\u51fa\u8d27\u6ce2\u6b21,\u53ef\u4ee5\u586b\u5199\u5f53\u6708\u7684\u8fc7\u5f80\u6ce2\u6b21,\u4f46\u662f\u4e0d\u5141\u8bb8\u6ce2\u6b21\u6570\u8d85\u8fc7\u6700\u65b0\u6ce2\u6b21\u6570+1", None))
 #endif // QT_CONFIG(tooltip)

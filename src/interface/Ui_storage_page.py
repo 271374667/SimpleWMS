@@ -225,18 +225,18 @@ class Ui_Form(object):
         self.BodyLabel_4 = BodyLabel(self.CardWidget)
         self.BodyLabel_4.setObjectName(u"BodyLabel_4")
 
-        self.gridLayout.addWidget(self.BodyLabel_4, 4, 0, 1, 1)
+        self.gridLayout.addWidget(self.BodyLabel_4, 3, 0, 1, 1)
 
         self.SwitchButton = SwitchButton(self.CardWidget)
         self.SwitchButton.setObjectName(u"SwitchButton")
-        self.SwitchButton.setChecked(False)
+        self.SwitchButton.setChecked(True)
 
         self.gridLayout.addWidget(self.SwitchButton, 5, 1, 1, 1)
 
         self.BodyLabel_5 = BodyLabel(self.CardWidget)
         self.BodyLabel_5.setObjectName(u"BodyLabel_5")
 
-        self.gridLayout.addWidget(self.BodyLabel_5, 3, 0, 1, 1)
+        self.gridLayout.addWidget(self.BodyLabel_5, 4, 0, 1, 1)
 
         self.CompactDoubleSpinBox = DoubleSpinBox(self.CardWidget)
         self.CompactDoubleSpinBox.setObjectName(u"CompactDoubleSpinBox")
@@ -249,14 +249,14 @@ class Ui_Form(object):
         self.CompactSpinBox.setMinimum(1)
         self.CompactSpinBox.setMaximum(999)
 
-        self.gridLayout.addWidget(self.CompactSpinBox, 3, 1, 1, 1)
+        self.gridLayout.addWidget(self.CompactSpinBox, 4, 1, 1, 1)
 
         self.CompactSpinBox_2 = SpinBox(self.CardWidget)
         self.CompactSpinBox_2.setObjectName(u"CompactSpinBox_2")
         self.CompactSpinBox_2.setMinimum(1)
         self.CompactSpinBox_2.setMaximum(9999)
 
-        self.gridLayout.addWidget(self.CompactSpinBox_2, 4, 1, 1, 1)
+        self.gridLayout.addWidget(self.CompactSpinBox_2, 3, 1, 1, 1)
 
 
         self.verticalLayout.addLayout(self.gridLayout)
@@ -366,9 +366,9 @@ class Ui_Form(object):
 #endif // QT_CONFIG(shortcut)
         QWidget.setTabOrder(self.LineEdit, self.LineEdit_2)
         QWidget.setTabOrder(self.LineEdit_2, self.CompactDoubleSpinBox)
-        QWidget.setTabOrder(self.CompactDoubleSpinBox, self.CompactSpinBox)
-        QWidget.setTabOrder(self.CompactSpinBox, self.CompactSpinBox_2)
-        QWidget.setTabOrder(self.CompactSpinBox_2, self.LineEdit_3)
+        QWidget.setTabOrder(self.CompactDoubleSpinBox, self.CompactSpinBox_2)
+        QWidget.setTabOrder(self.CompactSpinBox_2, self.CompactSpinBox)
+        QWidget.setTabOrder(self.CompactSpinBox, self.LineEdit_3)
         QWidget.setTabOrder(self.LineEdit_3, self.PushButton)
         QWidget.setTabOrder(self.PushButton, self.PrimaryPushButton)
         QWidget.setTabOrder(self.PrimaryPushButton, self.TransparentPushButton_4)
@@ -378,7 +378,6 @@ class Ui_Form(object):
         QWidget.setTabOrder(self.TableWidget_2, self.SmoothScrollArea)
 
         self.retranslateUi(Form)
-        self.SwitchButton.checkedChanged.connect(self.BodyLabel_5.setHidden)
         self.SwitchButton_2.checkedChanged.connect(self.LineEdit_3.setVisible)
         self.SwitchButton_2.checkedChanged.connect(self.PushButton.setVisible)
         self.SwitchButton_2.checkedChanged.connect(self.PrimaryPushButton.setHidden)
@@ -390,11 +389,8 @@ class Ui_Form(object):
         self.SwitchButton_2.checkedChanged.connect(self.BodyLabel.setHidden)
         self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_6.setHidden)
         self.SwitchButton_2.checkedChanged.connect(self.SwitchButton.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.BodyLabel_5.setHidden)
         self.SwitchButton_2.checkedChanged.connect(self.CompactDoubleSpinBox.setHidden)
-        self.SwitchButton_2.checkedChanged.connect(self.CompactSpinBox.setHidden)
         self.SwitchButton_2.checkedChanged.connect(self.CompactSpinBox_2.setHidden)
-        self.SwitchButton.checkedChanged.connect(self.CompactSpinBox.setHidden)
 
         QMetaObject.connectSlotsByName(Form)
     # setupUi
@@ -443,6 +439,9 @@ class Ui_Form(object):
         self.SwitchButton.setOnText(QCoreApplication.translate("Form", u"\u5f00\u542f", None))
         self.SwitchButton.setOffText(QCoreApplication.translate("Form", u"\u5173\u95ed", None))
         self.BodyLabel_5.setText(QCoreApplication.translate("Form", u"\u6279\u6b21", None))
+#if QT_CONFIG(tooltip)
+        self.BodyLabel_5.setToolTip(QCoreApplication.translate("Form", u"\u8fdb\u8d27\u6279\u6b21,\u53ef\u4ee5\u586b\u5199\u5f53\u6708\u7684\u8fc7\u5f80\u6279\u6b21,\u4f46\u662f\u4e0d\u5141\u8bb8\u6279\u6b21\u6570\u8d85\u8fc7\u6700\u65b0\u6279\u6b21\u6570+1", None))
+#endif // QT_CONFIG(tooltip)
 #if QT_CONFIG(tooltip)
         self.CompactDoubleSpinBox.setToolTip(QCoreApplication.translate("Form", u"\u652f\u6301\u5c0f\u6570\u70b9\u540e\u4e24\u4f4d,\u6700\u591a\u652f\u6301\u5355\u4ef7\u4e3a\u5341\u4e07", None))
 #endif // QT_CONFIG(tooltip)

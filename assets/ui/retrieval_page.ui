@@ -253,7 +253,7 @@
                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;开启后会从数据库中寻找目前最新的波次,如果最新波次是今天产生的&lt;/p&gt;&lt;p&gt;则会沿用该波次,否则创建新的波次&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
                 <property name="checked">
-                 <bool>false</bool>
+                 <bool>true</bool>
                 </property>
                 <property name="onText">
                  <string>开启</string>
@@ -271,6 +271,9 @@
                <widget class="BodyLabel" name="BodyLabel_5">
                 <property name="text">
                  <string>波次</string>
+                </property>
+                <property name="toolTip">
+                 <string>出货波次,可以填写当月的过往波次,但是不允许波次数超过最新波次数+1</string>
                 </property>
                </widget>
               </item>
@@ -601,38 +604,5 @@
  <resources>
   <include location="../resource.qrc"/>
  </resources>
- <connections>
-  <connection>
-   <sender>SwitchButton_3</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_5</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>182</x>
-     <y>243</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>104</x>
-     <y>309</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_3</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>SpinBox_2</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>202</x>
-     <y>251</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>210</x>
-     <y>297</y>
-    </hint>
-   </hints>
-  </connection>
- </connections>
+ <connections/>
 </ui>

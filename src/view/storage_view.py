@@ -12,12 +12,17 @@ from qfluentwidgets.components import (
     TransparentPushButton,
 )
 
+from src.component.auto_switch_input_guard import AutoSwitchInputGuard
 from src.component.table_behavior import TableBehavior
 from src.interface.Ui_storage_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
 
 class StorageView(MessageBaseView):
+    AUTO_BATCH_DISABLED_TOOLTIP: str = (
+        "已开启自动批次，批次号由系统自动生成；关闭自动批次后可手动填写"
+    )
+
     def __init__(self):
         super().__init__()
         self.ui = Ui_Form()
@@ -31,10 +36,32 @@ class StorageView(MessageBaseView):
         # 放在右侧工具条与表格之间，便于提交前核对件数、金额与批次
         self.ui.verticalLayout_4.insertWidget(1, self.summary_label)
         self.initialize()
+        self._batch_input_guard = AutoSwitchInputGuard(
+            self.get_auto_switch_button(),
+            self.get_batch_spinbox(),
+            self.ui.BodyLabel_5,
+            self.ui.gridLayout,
+            self.AUTO_BATCH_DISABLED_TOOLTIP,
+            self,
+        )
+        self.get_return_switch_button().checkedChanged.connect(
+            self._on_return_mode_changed
+        )
+        self._on_return_mode_changed(self.get_return_switch_button().isChecked())
 
         # 默认隐藏退货输入框和退货按钮
         self.get_return_lineedit().hide()
         self.get_return_pushbutton().hide()
+
+    def _on_return_mode_changed(self, is_return_mode: bool) -> None:
+        """退货模式切换时整体显示或隐藏批次行。
+
+        Args:
+            is_return_mode: 是否处于退货模式。
+        """
+        is_visible = not is_return_mode
+        self.ui.BodyLabel_5.setVisible(is_visible)
+        self._batch_input_guard.set_visible(is_visible)
 
     def get_clothes_name_lineedit(self) -> LineEdit:
         return self.ui.LineEdit
@@ -96,6 +123,8 @@ class StorageView(MessageBaseView):
         TableBehavior.enable_header_free_resize(self.get_table_widget())
 
         for each in self.findChildren(QWidget):
+            if each is self.get_batch_spinbox():
+                continue
             each.installEventFilter(ToolTipFilter(each, 200))
 
 

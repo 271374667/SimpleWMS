@@ -13,12 +13,17 @@ from qfluentwidgets.components import (
     TransparentPushButton,
 )
 
+from src.component.auto_switch_input_guard import AutoSwitchInputGuard
 from src.component.table_behavior import TableBehavior
 from src.interface.Ui_retrieval_page import Ui_Form
 from src.view.message_base_view import MessageBaseView
 
 
 class RetrievalView(MessageBaseView):
+    AUTO_WAVE_DISABLED_TOOLTIP: str = (
+        "已开启自动波次，波次号由系统自动生成；关闭自动波次后可手动填写"
+    )
+
     def __init__(self):
         super().__init__()
         self.table_headers = ["名称", "品牌", "价格", "波次名称", "入库时间", "EAN13"]
@@ -27,6 +32,14 @@ class RetrievalView(MessageBaseView):
         self.setWindowTitle("出库")
         self.setObjectName("retrieval_view")
         self.initialize()
+        self._wave_input_guard = AutoSwitchInputGuard(
+            self.get_auto_wave_switch_button(),
+            self.get_wave_spinbox(),
+            self.ui.BodyLabel_5,
+            self.ui.horizontalLayout_4,
+            self.AUTO_WAVE_DISABLED_TOOLTIP,
+            self,
+        )
 
     def get_is_repeat_switch_button(self) -> SwitchButton:
         return self.ui.SwitchButton
@@ -132,6 +145,8 @@ class RetrievalView(MessageBaseView):
         TableBehavior.enable_header_free_resize(self.get_table_widget())
 
         for each in self.findChildren(QWidget):
+            if each is self.get_wave_spinbox():
+                continue
             each.installEventFilter(ToolTipFilter(each, 200))
 
 

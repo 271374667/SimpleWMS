@@ -42,7 +42,9 @@ class TestStoragePresenterNormalForm:
         view = presenter.get_view()
         assert presenter.get_model() is not None
         assert view.get_auto_switch_button().isChecked() is True
-        assert view.get_batch_spinbox().isHidden() is True
+        assert view.get_batch_spinbox().isHidden() is False
+        assert view.get_batch_spinbox().isEnabled() is False
+        assert view.get_batch_spinbox().toolTip() == view.AUTO_BATCH_DISABLED_TOOLTIP
         assert view.get_return_lineedit().isHidden() is True
         assert view.get_return_pushbutton().isHidden() is True
         assert view.get_display_lcd().value() == int(
@@ -140,9 +142,11 @@ class TestStoragePresenterNormalForm:
         view.get_brand_lineedit().setText("牌")
         view.get_price_doublespinbox().setValue(5.0)
         view.get_print_number_spinbox().setValue(1)
-        # 关闭自动批次后批次输入框显示
+        # 关闭自动批次后批次输入框保持显示并恢复可编辑
         view.get_auto_switch_button().setChecked(False)
         assert view.get_batch_spinbox().isHidden() is False
+        assert view.get_batch_spinbox().isEnabled() is True
+        assert "进货批次" in view.get_batch_spinbox().toolTip()
         latest = presenter.get_model().get_newest_batch_number()
         view.get_batch_spinbox().setValue(latest + 1)
         view.get_confirm_button().click()
@@ -189,6 +193,9 @@ class TestStoragePresenterReturnMode:
         assert view.get_return_lineedit().isHidden() is False
         assert view.get_return_pushbutton().isHidden() is False
         assert view.get_confirm_button().isHidden() is True
+        assert view.get_batch_spinbox().isHidden() is True
+        assert view.get_batch_spinbox().parentWidget().isHidden() is True
+        assert view.ui.BodyLabel_5.isHidden() is True
 
         # 关闭退货模式（走取消切换分支）
         rec.dialog_results.clear()
@@ -198,6 +205,10 @@ class TestStoragePresenterReturnMode:
             StorageDict.__annotations__.keys()
         )
         assert rec.has_infobar("info", "取消切换模式")
+        assert view.get_batch_spinbox().isHidden() is False
+        assert view.get_batch_spinbox().parentWidget().isHidden() is False
+        assert view.ui.BodyLabel_5.isHidden() is False
+        assert view.get_batch_spinbox().isEnabled() is False
 
         # 开启时取消确认框
         rec.dialog_result = False

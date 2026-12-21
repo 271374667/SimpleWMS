@@ -380,7 +380,7 @@
                   </property>
                  </widget>
                 </item>
-                <item row="4" column="0">
+                <item row="3" column="0">
                  <widget class="BodyLabel" name="BodyLabel_4">
                   <property name="text">
                    <string>商品数量</string>
@@ -393,7 +393,7 @@
                    <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;开启后会从数据库中寻找目前最新的批次,如果最新批次是今天产生的&lt;/p&gt;&lt;p&gt;则会沿用该批次,否则创建新的批次&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                   </property>
                   <property name="checked">
-                   <bool>false</bool>
+                   <bool>true</bool>
                   </property>
                   <property name="onText">
                    <string>开启</string>
@@ -403,10 +403,13 @@
                   </property>
                  </widget>
                 </item>
-                <item row="3" column="0">
+                <item row="4" column="0">
                  <widget class="BodyLabel" name="BodyLabel_5">
                   <property name="text">
                    <string>批次</string>
+                  </property>
+                  <property name="toolTip">
+                   <string>进货批次,可以填写当月的过往批次,但是不允许批次数超过最新批次数+1</string>
                   </property>
                  </widget>
                 </item>
@@ -423,7 +426,7 @@
                   </property>
                  </widget>
                 </item>
-                <item row="3" column="1">
+                <item row="4" column="1">
                  <widget class="SpinBox" name="CompactSpinBox">
                   <property name="toolTip">
                    <string>进货批次,可以填写当月的过往批次,但是不允许批次数超过最新批次数+1</string>
@@ -442,7 +445,7 @@
                   </property>
                  </widget>
                 </item>
-                <item row="4" column="1">
+                <item row="3" column="1">
                  <widget class="SpinBox" name="CompactSpinBox_2">
                   <property name="toolTip">
                    <string>同样的商品的数量，最多支持 9999 件</string>
@@ -749,8 +752,8 @@
   <tabstop>LineEdit</tabstop>
   <tabstop>LineEdit_2</tabstop>
   <tabstop>CompactDoubleSpinBox</tabstop>
-  <tabstop>CompactSpinBox</tabstop>
   <tabstop>CompactSpinBox_2</tabstop>
+  <tabstop>CompactSpinBox</tabstop>
   <tabstop>LineEdit_3</tabstop>
   <tabstop>PushButton</tabstop>
   <tabstop>PrimaryPushButton</tabstop>
@@ -764,22 +767,6 @@
   <include location="../resource.qrc"/>
  </resources>
  <connections>
-  <connection>
-   <sender>SwitchButton</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_5</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>129</x>
-     <y>485</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>105</x>
-     <y>402</y>
-    </hint>
-   </hints>
-  </connection>
   <connection>
    <sender>SwitchButton_2</sender>
    <signal>checkedChanged(bool)</signal>
@@ -959,22 +946,6 @@
   <connection>
    <sender>SwitchButton_2</sender>
    <signal>checkedChanged(bool)</signal>
-   <receiver>BodyLabel_5</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>168</x>
-     <y>518</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>83</x>
-     <y>378</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
    <receiver>CompactDoubleSpinBox</receiver>
    <slot>setHidden(bool)</slot>
    <hints>
@@ -991,22 +962,6 @@
   <connection>
    <sender>SwitchButton_2</sender>
    <signal>checkedChanged(bool)</signal>
-   <receiver>CompactSpinBox</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>282</x>
-     <y>512</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>234</x>
-     <y>392</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton_2</sender>
-   <signal>checkedChanged(bool)</signal>
    <receiver>CompactSpinBox_2</receiver>
    <slot>setHidden(bool)</slot>
    <hints>
@@ -1017,22 +972,6 @@
     <hint type="destinationlabel">
      <x>268</x>
      <y>441</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>SwitchButton</sender>
-   <signal>checkedChanged(bool)</signal>
-   <receiver>CompactSpinBox</receiver>
-   <slot>setHidden(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>166</x>
-     <y>470</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>177</x>
-     <y>387</y>
     </hint>
    </hints>
   </connection>
