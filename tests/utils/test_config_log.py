@@ -60,18 +60,26 @@ class TestConfig:
         assert Path(cfg.get(cfg.storage_path)) == STORAGE_DIR
         assert Path(cfg.get(cfg.retrieval_path)) == RETRIEVE_DIR
 
-    def test_migrate_legacy_export_paths_to_output_root(self):
-        from src.core.constant import DATA_DIR, RETRIEVE_DIR, STORAGE_DIR
+    def test_migrate_legacy_paths_to_new_layout(self):
+        from src.core.constant import (
+            BACKUP_DIR,
+            DATA_DIR,
+            DATA_ROOT,
+            RETRIEVE_DIR,
+            STORAGE_DIR,
+        )
 
         legacy_output_dir = DATA_DIR / "output"
         cfg.set(cfg.storage_path, str(legacy_output_dir / "storage"))
         cfg.set(cfg.retrieval_path, str(legacy_output_dir / "retrieval"))
+        cfg.set(cfg.backup_path, str(DATA_ROOT / "backup"))
 
-        migrated = Config.migrate_legacy_export_paths(cfg)
+        migrated = Config.migrate_legacy_paths(cfg)
 
         assert migrated is True
         assert Path(cfg.get(cfg.storage_path)) == STORAGE_DIR
         assert Path(cfg.get(cfg.retrieval_path)) == RETRIEVE_DIR
+        assert Path(cfg.get(cfg.backup_path)) == BACKUP_DIR
 
 
 class TestLogInitialize:

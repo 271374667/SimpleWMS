@@ -26,9 +26,9 @@ else:
     DATA_ROOT = ROOT_DIR
 
 SRC_DIR = RESOURCE_DIR / "src"
-BACKUP_DIR = DATA_ROOT / "backup"
-# 软件中途产生的不可见数据（日志、缓存、数据库等）统一放在 data/ 下
+# 软件中途产生的不可见数据（日志、缓存、数据库备份等）统一放在 data/ 下
 DATA_DIR = DATA_ROOT / "data"
+BACKUP_DIR = DATA_DIR / "backup"
 LOG_DIR = DATA_DIR / "log"
 ASSETS_DIR = RESOURCE_DIR / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"

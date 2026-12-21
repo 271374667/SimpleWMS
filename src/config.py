@@ -15,6 +15,7 @@ from src.core.constant import (
     BACKUP_DIR,
     CONFIG_FILE,
     DATA_DIR,
+    DATA_ROOT,
     RETRIEVE_DIR,
     STORAGE_DIR,
 )
@@ -82,8 +83,11 @@ class Config(QConfig):
         )
 
     @staticmethod
-    def migrate_legacy_export_paths(target: "Config") -> bool:
-        """把仍指向旧默认目录 data/output 的导出路径迁移到 output 目录。
+    def migrate_legacy_paths(target: "Config") -> bool:
+        """把旧默认布局下的导出路径与备份路径迁移到新目录。
+
+        导出路径从旧默认目录 data/output 迁移到 output/；
+        备份路径从旧默认目录 DATA_ROOT/backup 迁移到 data/backup。
 
         Args:
             target: 待检查的配置对象。
@@ -101,6 +105,11 @@ class Config(QConfig):
             if current_path == (legacy_output_dir / subdir).resolve():
                 target.set(item, str(default_dir))
                 migrated = True
+        legacy_backup_dir = DATA_ROOT / "backup"
+        backup_path = Path(str(target.get(target.backup_path))).resolve()
+        if backup_path == legacy_backup_dir.resolve():
+            target.set(target.backup_path, str(BACKUP_DIR))
+            migrated = True
         if migrated:
             target.save()
         return migrated
@@ -135,5 +144,5 @@ cfg.file = CONFIG_FILE
 if not CONFIG_FILE.exists():
     cfg.save()
 qconfig.load(CONFIG_FILE, cfg)
-Config.migrate_legacy_export_paths(cfg)
+Config.migrate_legacy_paths(cfg)
 Config.ensure_export_paths_isolated(cfg)

@@ -26,4 +26,5 @@ class TestConstant:
         assert constant_module.STORAGE_DIR == constant_module.OUTPUT_DIR / "storage"
         assert constant_module.RETRIEVE_DIR == constant_module.OUTPUT_DIR / "retrieval"
         assert constant_module.LOG_DIR == constant_module.DATA_DIR / "log"
+        assert constant_module.BACKUP_DIR == constant_module.DATA_DIR / "backup"
         assert constant_module.UPDATE_CACHE_DIR.parent.parent == constant_module.DATA_DIR
