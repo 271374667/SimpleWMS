@@ -129,6 +129,7 @@ class FakeVelopack:
         self.manager_factory = manager_factory
         self.sources: list[object] = []
         self.github_calls: list[tuple[str, object, bool]] = []
+        self.http_calls: list[str] = []
 
     def GithubSource(
         self, repo_url: str, access_token: object = None, prerelease: bool = False
@@ -136,6 +137,10 @@ class FakeVelopack:
         self.github_calls.append((repo_url, access_token, prerelease))
         source = ("github", repo_url)
         return source
+
+    def HttpSource(self, url: str) -> object:
+        self.http_calls.append(url)
+        return ("http_feed", url)
 
     def UpdateManager(self, source: object = None) -> FakeUpdateManager:
         self.sources.append(source)
@@ -295,8 +300,9 @@ class TestUpdateModel:
 
         fake = FakeVelopack(broken_factory)
         _install_fake(monkeypatch, fake)
-        with pytest.raises(UpdateError, match="连接超时"):
+        with pytest.raises(UpdateError, match="不是通过 Velopack 安装"):
             UpdateModel().check_for_updates()
+        assert fake.http_calls == []
 
     def test_check_download_apply_errors_are_wrapped(
         self, monkeypatch: pytest.MonkeyPatch
@@ -305,11 +311,11 @@ class TestUpdateModel:
         fake = FakeVelopack(
             lambda: FakeUpdateManager(
                 info,
-                check_error=RuntimeError("network down"),
+                check_error=RuntimeError("Network error: request timed out"),
             )
         )
         _install_fake(monkeypatch, fake)
-        with pytest.raises(UpdateError, match="检查更新失败：连接超时"):
+        with pytest.raises(UpdateError, match="检查更新失败：GitHub API：连接超时"):
             UpdateModel().check_for_updates()
 
         fake = FakeVelopack(
@@ -416,6 +422,9 @@ class _RoutingVelopack:
     ) -> object:
         self.github_calls.append((repo_url, access_token, prerelease))
         return ("github", repo_url)
+
+    def HttpSource(self, url: str) -> object:
+        return ("http_feed", url)
 
     def UpdateManager(self, source: object = None) -> object:
         self.sources.append(source)
@@ -780,16 +789,22 @@ class TestMultiSourceUpdateModel:
         assert result.metadata is not None
         assert result.metadata.source == "好源：http://good"
 
-    def test_all_sources_fail_shows_timeout_message(
+    def test_all_sources_fail_reports_distinct_errors(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         fake = _RoutingVelopack(
             {
                 "http://a": FakeUpdateManager(
-                    None, current_version="1.10.12", check_error=RuntimeError("A 失败")
+                    None,
+                    current_version="1.10.12",
+                    check_error=RuntimeError(
+                        "Network error: Http error: http status: 403"
+                    ),
                 ),
                 "http://b": FakeUpdateManager(
-                    None, current_version="1.10.12", check_error=RuntimeError("B 失败")
+                    None,
+                    current_version="1.10.12",
+                    check_error=RuntimeError("Network error: request timed out"),
                 ),
             }
         )
@@ -804,11 +819,111 @@ class TestMultiSourceUpdateModel:
         with pytest.raises(UpdateError) as error_info:
             model.check_for_updates()
         message = str(error_info.value)
+        assert "源 A" in message
+        assert "HTTP 403" in message
+        assert "源 B" in message
         assert "连接超时" in message
-        assert "源 A" not in message
-        assert "源 B" not in message
-        assert "A 失败" not in message
-        assert "B 失败" not in message
+
+    def test_github_api_failure_falls_back_to_feed_direct_url(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        info = FakeUpdateInfo(_asset(), [], False, None)
+        calls: list[object] = []
+
+        class FallbackVelopack:
+            def GithubSource(
+                self,
+                repo_url: str,
+                access_token: object = None,
+                prerelease: bool = False,
+            ) -> object:
+                return ("github", repo_url)
+
+            def HttpSource(self, url: str) -> object:
+                return ("http_feed", url)
+
+            def UpdateManager(self, source: object = None) -> FakeUpdateManager:
+                calls.append(source)
+                if isinstance(source, tuple) and source[0] == "github":
+                    return FakeUpdateManager(
+                        info,
+                        current_version="1.10.12",
+                        check_error=RuntimeError(
+                            "Network error: Http error: http status: 403"
+                        ),
+                    )
+                return FakeUpdateManager(info, current_version="1.10.12")
+
+        fake = FallbackVelopack()
+        _install_fake(monkeypatch, fake)  # type: ignore[arg-type]
+        model = UpdateModel(
+            sources=[
+                UpdateSourceSpec("github", f"GitHub：{GITHUB_REPO_URL}", GITHUB_REPO_URL)
+            ],
+            offline_cache_dir=tmp_path / "offline",
+            gitee_cache_dir=tmp_path / "gitee",
+        )
+
+        result = model.check_for_updates()
+        assert result.metadata is not None
+        assert result.metadata.source == f"GitHub：{GITHUB_REPO_URL}"
+        expected_feed = (
+            f"{GITHUB_REPO_URL}/releases/latest/download"
+        )
+        assert calls[0] == ("github", GITHUB_REPO_URL)
+        assert calls[1] == ("http_feed", expected_feed)
+
+        model.download_pending_update()
+        assert calls[-1] == ("http_feed", expected_feed)
+
+    def test_github_api_and_feed_failure_reports_both_reasons(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        class FailingVelopack:
+            def GithubSource(
+                self,
+                repo_url: str,
+                access_token: object = None,
+                prerelease: bool = False,
+            ) -> object:
+                return ("github", repo_url)
+
+            def HttpSource(self, url: str) -> object:
+                return ("http_feed", url)
+
+            def UpdateManager(self, source: object = None) -> FakeUpdateManager:
+                if isinstance(source, tuple) and source[0] == "http_feed":
+                    return FakeUpdateManager(
+                        None,
+                        current_version="1.10.12",
+                        check_error=RuntimeError(
+                            "Network error: Http error: http status: 404"
+                        ),
+                    )
+                return FakeUpdateManager(
+                    None,
+                    current_version="1.10.12",
+                    check_error=RuntimeError(
+                        "Network error: Http error: http status: 403"
+                    ),
+                )
+
+        fake = FailingVelopack()
+        _install_fake(monkeypatch, fake)  # type: ignore[arg-type]
+        model = UpdateModel(
+            sources=[
+                UpdateSourceSpec("github", f"GitHub：{GITHUB_REPO_URL}", GITHUB_REPO_URL)
+            ],
+            offline_cache_dir=tmp_path / "offline",
+            gitee_cache_dir=tmp_path / "gitee",
+        )
+        with pytest.raises(UpdateError) as error_info:
+            model.check_for_updates()
+        message = str(error_info.value)
+        assert "GitHub API" in message
+        assert "HTTP 403" in message
+        assert "feed 直链" in message
+        assert "HTTP 404" in message
 
     def test_parallel_check_timeout_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
+import socket
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +40,21 @@ _HTTP_TIMEOUT_SEC = 10.0
 _HTTP_DOWNLOAD_TIMEOUT_SEC = 60.0
 _MAX_FEED_BYTES = 10 * 1024 * 1024
 _CHUNK_SIZE = 1024 * 1024
+_HTTP_STATUS_HINTS = {
+    400: "请求参数无效",
+    401: "身份验证失败",
+    403: "访问被拒绝（可能触发接口限流）",
+    404: "资源不存在",
+    408: "请求超时",
+    429: "请求过于频繁",
+    500: "服务器内部错误",
+    502: "网关错误",
+    503: "服务暂不可用",
+    504: "网关超时",
+}
+_HTTP_STATUS_PATTERN = re.compile(
+    r"(?:http|status)(?:\s+(?:error|status|code))?\s*[:：]?\s*(\d{3})"
+)
 
 
 class UpdateSources:
@@ -140,6 +158,19 @@ class UpdateSources:
         return parts[0], parts[1]
 
     @staticmethod
+    def github_feed_base_url(repo_url: str) -> str:
+        """构造 GitHub Release 静态 feed 的基础地址。
+
+        Args:
+            repo_url: GitHub 仓库地址。
+
+        Returns:
+            ``https://github.com/owner/repo/releases/latest/download`` 形式的基础地址，
+            供 Velopack ``HttpSource`` 拼接 ``releases.win.json``。
+        """
+        return f"{repo_url.strip().rstrip('/')}/releases/latest/download"
+
+    @staticmethod
     def fetch_gitee_feed(repo_url: str, staging_dir: Path) -> GiteeFeedInfo:
         """从 Gitee 最新 Release 读取 feed 并下载到暂存目录。
 
@@ -170,7 +201,8 @@ class UpdateSources:
         )
         has_feed = FEED_FILE_NAME in asset_urls
         has_package = any(
-            name.lower().endswith(".nupkg") for name in asset_urls
+            name.lower().endswith(".nupkg") or ".nupkg.part" in name.lower()
+            for name in asset_urls
         )
         if release_id is not None and (not has_feed or not has_package):
             attach_files = UpdateSources._http_get_json(
@@ -238,12 +270,12 @@ class UpdateSources:
                 progress_callback(percent)
 
         for asset in assets:
-            url = feed.asset_urls.get(asset.file_name)
-            if url is None:
-                raise ValueError(f"Gitee 更新源缺少文件下载地址：{asset.file_name}")
+            urls = UpdateSources._resolve_gitee_package_urls(
+                feed, asset.file_name
+            )
             destination = feed.staging_dir / asset.file_name
             part_path = destination.with_name(destination.name + ".part")
-            UpdateSources._download_file(url, part_path, asset, on_chunk)
+            UpdateSources._download_file(urls, part_path, asset, on_chunk)
             part_path.replace(destination)
         if progress_callback is not None:
             progress_callback(100)
@@ -350,7 +382,7 @@ class UpdateSources:
                 raw = response.read(_MAX_FEED_BYTES + 1)
         except Exception as exc:
             raise ValueError(
-                f"Gitee 接口请求失败：{UpdateSources._describe_network_error(exc)}"
+                f"Gitee 接口请求失败：{UpdateSources.describe_network_error(exc)}"
             ) from exc
         if len(raw) > _MAX_FEED_BYTES:
             raise ValueError("Gitee 接口响应过大")
@@ -370,41 +402,82 @@ class UpdateSources:
                 raw = response.read(max_bytes + 1)
         except Exception as exc:
             raise ValueError(
-                f"Gitee 资源下载失败：{UpdateSources._describe_network_error(exc)}"
+                f"Gitee 资源下载失败：{UpdateSources.describe_network_error(exc)}"
             ) from exc
         if len(raw) > max_bytes:
             raise ValueError("Gitee 资源文件过大")
         return raw
 
     @staticmethod
+    def _resolve_gitee_package_urls(
+        feed: GiteeFeedInfo, file_name: str
+    ) -> list[str]:
+        """解析更新包对应的单个下载地址或按序号排列的分卷地址。
+
+        Gitee 单个附件大小受限，较大的 nupkg 会按 ``<文件名>.part001``、
+        ``.part002`` 的顺序拆成多个附件上传；客户端按序号顺序下载并拼接。
+
+        Args:
+            feed: Gitee 资产地址映射。
+            file_name: feed 中的更新包文件名。
+
+        Returns:
+            按下载顺序排列的 URL 列表。
+
+        Raises:
+            ValueError: 单个文件与分卷都不存在，或分卷序号不连续。
+        """
+        direct_url = feed.asset_urls.get(file_name)
+        if direct_url is not None:
+            return [direct_url]
+        prefix = f"{file_name}.part"
+        parts: list[tuple[int, str]] = []
+        for name, url in feed.asset_urls.items():
+            if not name.startswith(prefix):
+                continue
+            suffix = name[len(prefix) :]
+            if suffix.isdigit():
+                parts.append((int(suffix), url))
+        if not parts:
+            raise ValueError(f"Gitee 更新源缺少文件下载地址：{file_name}")
+        parts.sort(key=lambda item: item[0])
+        indexes = [index for index, _url in parts]
+        expected_indexes = list(range(1, len(parts) + 1))
+        if indexes != expected_indexes:
+            raise ValueError(f"Gitee 更新源分卷不完整：{file_name}")
+        return [url for _index, url in parts]
+
+    @staticmethod
     def _download_file(
-        url: str,
+        urls: Sequence[str],
         destination: Path,
         expected: UpdatePackageAsset,
         on_chunk: Callable[[int], None],
     ) -> None:
-        """流式下载单个更新包并校验大小与哈希。"""
+        """按顺序流式下载单个更新包（或全部分卷）并校验大小与哈希。"""
         sha1 = hashlib.sha1()
         sha256 = hashlib.sha256()
         size = 0
         try:
-            with UpdateSources._open_url(
-                url, _HTTP_DOWNLOAD_TIMEOUT_SEC
-            ) as response, open(destination, "wb") as target:
-                while True:
-                    chunk = response.read(_CHUNK_SIZE)
-                    if not chunk:
-                        break
-                    target.write(chunk)
-                    sha1.update(chunk)
-                    sha256.update(chunk)
-                    size += len(chunk)
-                    on_chunk(len(chunk))
+            with open(destination, "wb") as target:
+                for url in urls:
+                    with UpdateSources._open_url(
+                        url, _HTTP_DOWNLOAD_TIMEOUT_SEC
+                    ) as response:
+                        while True:
+                            chunk = response.read(_CHUNK_SIZE)
+                            if not chunk:
+                                break
+                            target.write(chunk)
+                            sha1.update(chunk)
+                            sha256.update(chunk)
+                            size += len(chunk)
+                            on_chunk(len(chunk))
         except Exception as exc:
             destination.unlink(missing_ok=True)
             raise ValueError(
                 f"下载更新包失败（{expected.file_name}）："
-                f"{UpdateSources._describe_network_error(exc)}"
+                f"{UpdateSources.describe_network_error(exc)}"
             ) from exc
         if expected.size > 0 and size != expected.size:
             destination.unlink(missing_ok=True)
@@ -420,12 +493,111 @@ class UpdateSources:
             raise ValueError(f"下载文件 SHA256 校验失败：{expected.file_name}")
 
     @staticmethod
-    def _describe_network_error(error: Exception) -> str:
-        """把网络异常转换成简短的中文原因。"""
+    def describe_network_error(error: Exception) -> str:
+        """把网络异常或错误文本转换成可区分原因的中文说明。
+
+        Args:
+            error: 捕获到的异常对象。
+
+        Returns:
+            面向用户的中文原因描述，尽量区分 HTTP 状态码、超时、DNS、
+            TLS/SSL 与连接被重置等情况。
+        """
         if isinstance(error, urllib.error.HTTPError):
-            return f"HTTP {error.code}"
+            return UpdateSources._format_http_status(error.code)
         if isinstance(error, urllib.error.URLError):
-            return f"无法连接（{error.reason}）"
-        if isinstance(error, TimeoutError):
+            reason = error.reason
+            if isinstance(reason, (TimeoutError, socket.timeout)):
+                return "连接超时"
+            if isinstance(reason, ssl.SSLError):
+                return "TLS/SSL 握手失败"
+            reason_text = str(reason)
+            if reason_text.lower() in ("timed out", "timeout"):
+                return "连接超时"
+            if isinstance(reason, OSError):
+                return UpdateSources.describe_network_error(reason)
+            return f"无法连接（{reason_text}）"
+        if isinstance(error, (TimeoutError, socket.timeout)):
             return "请求超时"
-        return str(error)
+        if isinstance(error, ssl.SSLError):
+            return "TLS/SSL 握手失败"
+        if isinstance(error, socket.gaierror):
+            return "域名解析失败"
+        if isinstance(error, ConnectionRefusedError):
+            return "连接被拒绝"
+        if isinstance(error, ConnectionResetError):
+            return "连接被重置"
+        if isinstance(error, OSError):
+            text = str(error)
+            lowered = text.lower()
+            if "ssl" in lowered or "asn1" in lowered or "tls" in lowered:
+                return "TLS/SSL 握手失败"
+            if "timed out" in lowered or "timeout" in lowered:
+                return "连接超时"
+            if "refused" in lowered:
+                return "连接被拒绝"
+            if "reset" in lowered or "aborted" in lowered:
+                return "连接被重置"
+            if "getaddrinfo" in lowered or "name or service" in lowered:
+                return "域名解析失败"
+            return f"网络错误（{text}）"
+        return UpdateSources._describe_error_text(str(error))
+
+    @staticmethod
+    def _describe_error_text(text: str) -> str:
+        """根据错误文本归类更新源异常原因。"""
+        stripped = text.strip()
+        lowered = stripped.lower()
+        match = _HTTP_STATUS_PATTERN.search(lowered)
+        if match is not None:
+            return UpdateSources._format_http_status(int(match.group(1)))
+        if "rate limit" in lowered or "too many requests" in lowered:
+            return "请求被限流（HTTP 429）"
+        if "timed out" in lowered or "timeout" in lowered or "超时" in stripped:
+            return "连接超时"
+        if (
+            "dns" in lowered
+            or "getaddrinfo" in lowered
+            or "name or service" in lowered
+            or "nodename" in lowered
+        ):
+            return "域名解析失败"
+        if (
+            "ssl" in lowered
+            or "tls" in lowered
+            or "asn1" in lowered
+            or "certificate" in lowered
+        ):
+            return "TLS/SSL 握手失败"
+        if "refused" in lowered:
+            return "连接被拒绝"
+        if (
+            "reset" in lowered
+            or "broken pipe" in lowered
+            or "connection closed" in lowered
+        ):
+            return "连接被重置"
+        if (
+            "not installed" in lowered
+            or "notinstalled" in lowered
+            or "not properly installed" in lowered
+            or "auto-locate app manifest" in lowered
+            or "app manifest" in lowered
+        ):
+            return "当前程序不是通过 Velopack 安装的，无法使用自动更新"
+        if (
+            "network error" in lowered
+            or "error sending request" in lowered
+            or "connection" in lowered
+            or "connect" in lowered
+        ):
+            return "无法连接更新服务器"
+        return stripped or "未知错误"
+
+    @staticmethod
+    def _format_http_status(code: int) -> str:
+        """格式化 HTTP 状态码及对应中文提示。"""
+        hint = _HTTP_STATUS_HINTS.get(code)
+        if hint:
+            return f"HTTP {code}（{hint}）"
+        return f"HTTP {code}"

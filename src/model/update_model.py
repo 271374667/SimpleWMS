@@ -42,8 +42,9 @@ __all__ = [
 
 # 多更新源并行检查时等待首个成功响应的最长时间（秒）
 UPDATE_CHECK_TIMEOUT_SEC = 15.0
-# 检查更新失败时统一展示给用户的提示（不暴露底层异常细节）
-UPDATE_CHECK_FAILED_MESSAGE = "检查更新失败：连接超时，请检查网络后重试"
+# 检查更新发生未预期错误时的兜底提示
+UPDATE_CHECK_FAILED_MESSAGE = "检查更新失败：发生未知错误，请稍后重试"
+_GITHUB_FEED_KIND = "github_feed"
 
 _RELEASE_DATE_PATTERN = re.compile(
     r"^\s*发布日期\s*[:：]\s*(\d{4}-\d{2}-\d{2})\s*$",
@@ -108,7 +109,8 @@ class UpdateModel:
             当前版本与可选更新元数据。
 
         Raises:
-            UpdateError: 没有可用的更新源，或所有更新源均检查失败（统一提示连接超时）。
+            UpdateError: 没有可用的更新源，或所有更新源均检查失败；
+                错误信息保留各更新源的具体失败原因（超时、HTTP 状态码、缺少资产等）。
         """
         self._reset_pending_state()
         sources = self._resolve_sources()
@@ -120,11 +122,14 @@ class UpdateModel:
                 return self._consume_outcome(outcome)
             return self._check_sources_parallel(sources)
         except UpdateError as exc:
-            # 顶层统一收口检查失败，避免底层异常细节直接暴露到界面与日志
-            raise UpdateError(UPDATE_CHECK_FAILED_MESSAGE) from exc
+            message = str(exc)
+            if message.startswith("检查更新失败："):
+                raise
+            raise UpdateError(f"检查更新失败：{message}") from exc
         except Exception as exc:
+            reason = UpdateModel.describe_exception(exc)
             loguru.logger.error(f"检查更新发生未预期错误：{exc}")
-            raise UpdateError(UPDATE_CHECK_FAILED_MESSAGE) from exc
+            raise UpdateError(f"检查更新失败：{reason}") from exc
 
     def prepare_offline_update(
         self, package_path: Path | str
@@ -310,6 +315,8 @@ class UpdateModel:
         self, source: UpdateSourceSpec
     ) -> _SourceCheckOutcome:
         """在独立线程中检查单个更新源。"""
+        if source.kind == "github":
+            return self._check_github_source(source)
         gitee_feed: GiteeFeedInfo | None = None
         try:
             if source.kind == "gitee":
@@ -321,28 +328,103 @@ class UpdateModel:
                 )
             else:
                 manager = self._create_manager_for_source(source)
-            current_version = manager.get_current_version()
-            update_info = manager.check_for_updates()
-        except UpdateError as exc:
-            loguru.logger.warning(
-                f"更新源 {source.display_name} 检查失败：{exc}"
-            )
-            return _SourceCheckOutcome(
-                source=source,
-                result=None,
-                error=str(exc),
-            )
+            current_version, update_info = self._run_manager_check(manager)
         except Exception as exc:
-            # 单源失败属于可通过其他源兜底的常规情况，只记简短原因不打印整段调用栈
+            error = self._describe_source_error(source, exc)
             loguru.logger.warning(
-                f"更新源 {source.display_name} 检查失败：{exc}"
+                f"更新源 {source.display_name} 检查失败：{error}"
             )
             return _SourceCheckOutcome(
                 source=source,
                 result=None,
-                error=str(exc),
+                error=error,
             )
+        return self._build_source_outcome(
+            source, current_version, update_info, gitee_feed
+        )
 
+    def _check_github_source(
+        self, source: UpdateSourceSpec
+    ) -> _SourceCheckOutcome:
+        """优先使用 GitHub API 检查，失败后改用 Release 静态 feed 直链。"""
+        try:
+            manager = self._create_manager_for_source(source)
+            current_version, update_info = self._run_manager_check(manager)
+        except Exception as exc:
+            api_error = self._describe_source_error(source, exc)
+            if "不是通过 Velopack 安装" in api_error:
+                loguru.logger.warning(
+                    f"更新源 {source.display_name} 检查失败：{api_error}"
+                )
+                return _SourceCheckOutcome(
+                    source=source,
+                    result=None,
+                    error=api_error,
+                )
+            loguru.logger.warning(
+                f"更新源 {source.display_name} GitHub API 检查失败："
+                f"{api_error}，改用 feed 直链重试"
+            )
+            feed_url = UpdateSources.github_feed_base_url(source.value)
+            fallback_source = UpdateSourceSpec(
+                kind=_GITHUB_FEED_KIND,
+                display_name=source.display_name,
+                value=feed_url,
+            )
+            try:
+                manager = self._create_manager_for_source(fallback_source)
+                current_version, update_info = self._run_manager_check(manager)
+            except Exception as fallback_exc:
+                feed_error = self._describe_source_error(source, fallback_exc)
+                combined = f"GitHub API：{api_error}；feed 直链：{feed_error}"
+                loguru.logger.warning(
+                    f"更新源 {source.display_name} 检查失败：{combined}"
+                )
+                return _SourceCheckOutcome(
+                    source=source,
+                    result=None,
+                    error=combined,
+                )
+            return self._build_source_outcome(
+                fallback_source, current_version, update_info, None
+            )
+        return self._build_source_outcome(
+            source, current_version, update_info, None
+        )
+
+    @staticmethod
+    def _run_manager_check(
+        manager: velopack.UpdateManager,
+    ) -> tuple[str, velopack.UpdateInfo | None]:
+        """执行 Velopack 检查并返回当前版本与更新信息。"""
+        current_version = manager.get_current_version()
+        update_info = manager.check_for_updates()
+        return current_version, update_info
+
+    @staticmethod
+    def _describe_source_error(
+        source: UpdateSourceSpec, error: Exception
+    ) -> str:
+        """把单个更新源异常转换为可区分原因的中文说明。"""
+        if isinstance(error, UpdateError):
+            return str(error)
+        if source.kind == "gitee" and isinstance(error, ValueError):
+            return str(error)
+        return UpdateModel.describe_exception(error)
+
+    @staticmethod
+    def describe_exception(error: Exception) -> str:
+        """把任意检查/网络上抛异常转换为可区分原因的中文说明。"""
+        return UpdateSources.describe_network_error(error)
+
+    def _build_source_outcome(
+        self,
+        source: UpdateSourceSpec,
+        current_version: str,
+        update_info: velopack.UpdateInfo | None,
+        gitee_feed: GiteeFeedInfo | None,
+    ) -> _SourceCheckOutcome:
+        """把单个更新源的检查结果转换为后台线程返回值。"""
         if update_info is None:
             return _SourceCheckOutcome(
                 source=source,
@@ -352,7 +434,6 @@ class UpdateModel:
                 ),
                 error=None,
             )
-
         metadata = self._build_metadata(
             current_version, update_info, source.display_name
         )
@@ -438,13 +519,19 @@ class UpdateModel:
         """按更新源描述创建 Velopack UpdateManager。"""
         return self._create_manager_for_value(self._build_source_value(source))
 
-    def _build_source_value(self, source: UpdateSourceSpec) -> object:
+    def _build_source_value(
+        self, source: UpdateSourceSpec
+    ) -> velopack.GithubSource | velopack.HttpSource | str:
         """把更新源描述转换为 Velopack UpdateManager 接受的 source 参数。"""
         if source.kind == "github":
             return velopack.GithubSource(source.value, None, False)
+        if source.kind == _GITHUB_FEED_KIND:
+            return velopack.HttpSource(source.value)
         return source.value
 
-    def _create_manager_for_value(self, source_value: object) -> velopack.UpdateManager:
+    def _create_manager_for_value(
+        self, source_value: velopack.GithubSource | velopack.HttpSource | str
+    ) -> velopack.UpdateManager:
         """创建 UpdateManager 并包装未安装 Velopack 的错误。"""
         try:
             return velopack.UpdateManager(source_value)

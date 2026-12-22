@@ -246,3 +246,114 @@ class TestGiteeFeedAndDownload:
         asset = UpdatePackageAsset(file_name="app-full.nupkg")
         with pytest.raises(ValueError, match="下载更新包失败"):
             UpdateSources.download_gitee_packages(feed, [asset])
+
+
+class TestGiteeSplitPackages:
+    def test_download_reassembles_split_parts_in_order(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        staging = tmp_path / "gitee"
+        staging.mkdir()
+        feed_path = staging / "releases.win.json"
+        feed_path.write_text("{}", encoding="utf-8")
+        payload = b"first-part-second-part"
+        feed = GiteeFeedInfo(
+            staging_dir=staging,
+            feed_path=feed_path,
+            asset_urls={
+                "app-full.nupkg.part002": "https://gitee.com/part2",
+                "app-full.nupkg.part001": "https://gitee.com/part1",
+            },
+        )
+        part_data = {
+            "https://gitee.com/part1": b"first-part-",
+            "https://gitee.com/part2": b"second-part",
+        }
+
+        def fake_open(url: str, timeout: float) -> io.BytesIO:
+            return io.BytesIO(part_data[url])
+
+        monkeypatch.setattr(
+            UpdateSources, "_open_url", staticmethod(fake_open)
+        )
+        asset = UpdatePackageAsset(
+            file_name="app-full.nupkg",
+            size=len(payload),
+            sha1=hashlib.sha1(payload).hexdigest().upper(),
+            sha256=hashlib.sha256(payload).hexdigest().upper(),
+        )
+        progress: list[int] = []
+        UpdateSources.download_gitee_packages(feed, [asset], progress.append)
+        assert (staging / "app-full.nupkg").read_bytes() == payload
+        assert progress[0] == 0
+        assert progress[-1] == 100
+        assert not (staging / "app-full.nupkg.part").exists()
+
+    def test_download_rejects_incomplete_split_parts(
+        self, tmp_path: Path
+    ):
+        staging = tmp_path / "gitee"
+        staging.mkdir()
+        feed_path = staging / "releases.win.json"
+        feed_path.write_text("{}", encoding="utf-8")
+        feed = GiteeFeedInfo(
+            staging_dir=staging,
+            feed_path=feed_path,
+            asset_urls={
+                "app-full.nupkg.part001": "https://gitee.com/part1",
+                "app-full.nupkg.part003": "https://gitee.com/part3",
+            },
+        )
+        asset = UpdatePackageAsset(file_name="app-full.nupkg")
+        with pytest.raises(ValueError, match="分卷不完整"):
+            UpdateSources.download_gitee_packages(feed, [asset])
+
+
+class TestDescribeNetworkError:
+    def test_http_status_errors_are_distinguished(self):
+        import urllib.error
+
+        not_found = urllib.error.HTTPError(
+            "https://example.com", 404, "Not Found", {}, None
+        )
+        forbidden = urllib.error.HTTPError(
+            "https://example.com", 403, "Forbidden", {}, None
+        )
+        assert "HTTP 404" in UpdateSources.describe_network_error(not_found)
+        assert "资源不存在" in UpdateSources.describe_network_error(not_found)
+        assert "HTTP 403" in UpdateSources.describe_network_error(forbidden)
+        assert "限流" in UpdateSources.describe_network_error(forbidden)
+
+    def test_timeout_tls_reset_and_dns_are_distinguished(self):
+        import socket
+        import ssl
+
+        assert (
+            UpdateSources.describe_network_error(TimeoutError()) == "请求超时"
+        )
+        assert (
+            UpdateSources.describe_network_error(ssl.SSLError("bad handshake"))
+            == "TLS/SSL 握手失败"
+        )
+        assert (
+            UpdateSources.describe_network_error(ConnectionResetError())
+            == "连接被重置"
+        )
+        assert (
+            UpdateSources.describe_network_error(socket.gaierror())
+            == "域名解析失败"
+        )
+
+    def test_velopack_error_text_is_classified(self):
+        assert "HTTP 403" in UpdateSources.describe_network_error(
+            RuntimeError("Network error: Http error: http status: 403")
+        )
+        assert (
+            UpdateSources.describe_network_error(
+                RuntimeError("Network error: request timed out")
+            )
+            == "连接超时"
+        )
+        assert "TLS/SSL" in UpdateSources.describe_network_error(
+            RuntimeError("error sending request: [ASN1: NOT_ENOUGH_DATA]")
+        )

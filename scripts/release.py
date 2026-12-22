@@ -3,7 +3,8 @@
 运行示例：
     uv run python scripts/release.py                 # 构建 + 打包（含增量包与离线更新包）
     uv run python scripts/release.py --skip-build    # 复用 output/01_dist/SimpleWMS
-    uv run python scripts/release.py --upload        # 打包后上传 GitHub Release
+    uv run python scripts/release.py --upload        # 打包后上传 GitHub 与 Gitee Release
+    uv run python scripts/release.py --upload-gitee --skip-pack  # 补传现有产物到 Gitee
     uv run python scripts/release.py --notes-file release_notes.md
 
 说明：
@@ -13,7 +14,9 @@
        bin/vpk/<velopack版本>/vpk.dll（缺失时自动从官方 GitHub Release 下载缓存）；
     4. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成；
        若输出目录没有上一版本完整包，脚本会自动尝试从 GitHub 下载上一版以生成增量包；
-    5. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip。
+    5. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip；
+    6. Gitee 上传会同时上传 ``releases.win.json`` 与更新包分卷（超过 95 MiB 的
+       nupkg 按 ``.part001`` 等后缀拆分），供客户端拼装校验。
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import datetime
+import http.client
 import importlib.metadata
 import json
 import os
@@ -28,9 +32,13 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 from ctypes import wintypes
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
@@ -41,6 +49,9 @@ RELEASE_DIR = OUTPUT_DIR / "03_发布包"
 VPK_CACHE_ROOT = ROOT_DIR / "bin" / "vpk"
 
 GITHUB_REPO_URL = "https://github.com/271374667/SimpleWMS"
+GITEE_REPO_URL = "https://gitee.com/sun-programing/simple-wms"
+GITEE_API_BASE = "https://gitee.com/api/v5"
+GITEE_MAX_ATTACH_BYTES = 95 * 1024 * 1024
 OFFLINE_FEED_NAME = "releases.win.json"
 PACK_ID = "PythonImporter.SimpleWMS"
 CHANNEL = "win"
@@ -1022,6 +1033,345 @@ def download_previous_release(
         )
 
 
+@dataclass(frozen=True)
+class GiteeUploadPart:
+    """Gitee 上传计划的单个附件切片。
+
+    Attributes:
+        name: 上传到 Gitee 的附件名。
+        source_path: 本地来源文件路径。
+        offset: 切片在来源文件中的起始字节偏移。
+        size: 切片字节数。
+    """
+
+    name: str
+    source_path: Path
+    offset: int
+    size: int
+
+
+def parse_gitee_repo(repo_url: str) -> tuple[str, str]:
+    """解析 Gitee 仓库地址中的 owner 与 repo。
+
+    Args:
+        repo_url: Gitee 仓库地址或 ``owner/repo``。
+
+    Returns:
+        ``(owner, repo)`` 元组。
+
+    Raises:
+        SystemExit: 地址格式无效。
+    """
+    value = repo_url.strip()
+    if value.lower().startswith(("http://", "https://")):
+        parsed = urllib.parse.urlparse(value)
+        path_text = parsed.path
+    else:
+        path_text = value
+    parts = [part for part in path_text.split("/") if part]
+    if parts and parts[0].lower() == "gitee.com":
+        parts = parts[1:]
+    if len(parts) < 2:
+        raise SystemExit(f"Gitee 仓库地址格式无效：{repo_url}")
+    owner, repo = parts[0], parts[1]
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    if not owner or not repo:
+        raise SystemExit(f"Gitee 仓库地址格式无效：{repo_url}")
+    return owner, repo
+
+
+def build_gitee_upload_parts(
+    release_dir: Path, version: str
+) -> list[GiteeUploadPart]:
+    """生成 Gitee Release 所需的上传计划。
+
+    更新包（full/delta nupkg）排在前面，``releases.win.json`` 排在最后，
+    保证 feed 可见时其引用的更新包附件已经上传完成。
+
+    Args:
+        release_dir: 发布产物目录。
+        version: 目标版本号。
+
+    Returns:
+        Gitee 附件上传计划列表。
+
+    Raises:
+        SystemExit: 缺少必要产物文件。
+    """
+    feed_path = release_dir / OFFLINE_FEED_NAME
+    if not feed_path.is_file():
+        raise SystemExit(f"未找到发布清单：{feed_path}")
+    parts: list[GiteeUploadPart] = []
+    for suffix in ("full", "delta"):
+        package_path = release_dir / f"{PACK_ID}-{version}-{suffix}.nupkg"
+        if not package_path.is_file():
+            if suffix == "full":
+                raise SystemExit(f"未找到完整包文件：{package_path}")
+            continue
+        file_size = package_path.stat().st_size
+        if file_size <= GITEE_MAX_ATTACH_BYTES:
+            parts.append(
+                GiteeUploadPart(
+                    name=package_path.name,
+                    source_path=package_path,
+                    offset=0,
+                    size=file_size,
+                )
+            )
+            continue
+        index = 1
+        offset = 0
+        while offset < file_size:
+            chunk_size = min(GITEE_MAX_ATTACH_BYTES, file_size - offset)
+            parts.append(
+                GiteeUploadPart(
+                    name=f"{package_path.name}.part{index:03d}",
+                    source_path=package_path,
+                    offset=offset,
+                    size=chunk_size,
+                )
+            )
+            offset += chunk_size
+            index += 1
+    feed_size = feed_path.stat().st_size
+    if feed_size > GITEE_MAX_ATTACH_BYTES:
+        raise SystemExit(f"发布清单过大，无法上传 Gitee：{feed_path}")
+    parts.append(
+        GiteeUploadPart(
+            name=feed_path.name,
+            source_path=feed_path,
+            offset=0,
+            size=feed_size,
+        )
+    )
+    return parts
+
+
+def _resolve_gitee_token() -> str | None:
+    """从环境变量读取 Gitee 访问令牌。"""
+    for name in ("GITEE_ACCESS_TOKEN", "GITEE_TOKEN", "SIMPLEWMS_GITEE_TOKEN"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return None
+
+
+def _gitee_api_request(
+    method: str,
+    url: str,
+    *,
+    token: str,
+    form_fields: dict[str, str] | None = None,
+    allow_not_found: bool = False,
+) -> object | None:
+    """调用 Gitee API v5 并解析 JSON 响应。
+
+    Args:
+        method: HTTP 方法。
+        url: 完整接口地址。
+        token: Gitee 访问令牌。
+        form_fields: 表单字段；为 None 时不发送请求体。
+        allow_not_found: 404 时返回 None 而不是终止脚本。
+
+    Returns:
+        解析后的 JSON 对象；无响应体时返回 None。
+
+    Raises:
+        SystemExit: 请求失败或响应不是有效 JSON。
+    """
+    parsed = urllib.parse.urlparse(url)
+    query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    query.append(("access_token", token))
+    final_url = urllib.parse.urlunparse(
+        parsed._replace(query=urllib.parse.urlencode(query))
+    )
+    data: bytes | None = None
+    headers = {"User-Agent": "SimpleWMS-Release"}
+    if form_fields is not None:
+        data = urllib.parse.urlencode(form_fields).encode("utf-8")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    request = urllib.request.Request(
+        final_url, data=data, headers=headers, method=method
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        if allow_not_found and exc.code == 404:
+            return None
+        body = exc.read().decode("utf-8", errors="replace")
+        raise SystemExit(
+            f"Gitee 接口请求失败（HTTP {exc.code}）：{body[:300]}"
+        ) from exc
+    except Exception as exc:
+        raise SystemExit(f"Gitee 接口请求失败：{exc}") from exc
+    if not raw:
+        return None
+    try:
+        return json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit("Gitee 接口返回的不是有效 JSON") from exc
+
+
+def _gitee_ensure_release(
+    owner: str,
+    repo: str,
+    *,
+    version: str,
+    notes_text: str,
+    token: str,
+) -> int:
+    """查找或创建当前版本的 Gitee Release 并返回发布 ID。"""
+    tag = f"v{version}"
+    tag_url = (
+        f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases/tags/"
+        f"{urllib.parse.quote(tag)}"
+    )
+    existing = _gitee_api_request(
+        "GET", tag_url, token=token, allow_not_found=True
+    )
+    if isinstance(existing, dict) and existing.get("id") is not None:
+        release_id = int(existing["id"])
+        print(f"复用 Gitee Release：{tag}（ID {release_id}）")
+        return release_id
+    commit = _run_git(ROOT_DIR, ["rev-parse", "HEAD"]) or "master"
+    created = _gitee_api_request(
+        "POST",
+        f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases",
+        token=token,
+        form_fields={
+            "tag_name": tag,
+            "target_commitish": commit,
+            "name": f"SimpleWMS v{version}",
+            "body": notes_text,
+            "prerelease": "false",
+        },
+    )
+    if not isinstance(created, dict) or created.get("id") is None:
+        raise SystemExit("创建 Gitee Release 失败：响应缺少发布 ID")
+    release_id = int(created["id"])
+    print(f"已创建 Gitee Release：{tag}（ID {release_id}）")
+    return release_id
+
+
+def _gitee_list_attachment_names(
+    owner: str, repo: str, release_id: int, *, token: str
+) -> set[str]:
+    """获取指定 Gitee Release 已上传的附件名集合。"""
+    payload = _gitee_api_request(
+        "GET",
+        f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases/"
+        f"{release_id}/attach_files",
+        token=token,
+    )
+    names: set[str] = set()
+    items = payload if isinstance(payload, list) else []
+    for item in items:
+        if isinstance(item, dict):
+            name = item.get("name") or item.get("file_name")
+            if isinstance(name, str):
+                names.add(name)
+    return names
+
+
+def _gitee_upload_attachment(
+    owner: str,
+    repo: str,
+    release_id: int,
+    part: GiteeUploadPart,
+    *,
+    token: str,
+) -> None:
+    """流式上传单个附件切片到 Gitee Release。"""
+    boundary = f"----SimpleWMSBoundary{uuid.uuid4().hex}"
+    path = (
+        f"/api/v5/repos/{owner}/{repo}/releases/{release_id}/attach_files"
+        f"?access_token={urllib.parse.quote(token)}"
+    )
+    head = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{part.name}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8")
+    tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
+    content_length = len(head) + part.size + len(tail)
+    connection = http.client.HTTPSConnection("gitee.com", timeout=300)
+    try:
+        connection.putrequest("POST", path)
+        connection.putheader(
+            "Content-Type", f"multipart/form-data; boundary={boundary}"
+        )
+        connection.putheader("Content-Length", str(content_length))
+        connection.putheader("User-Agent", "SimpleWMS-Release")
+        connection.endheaders()
+        connection.send(head)
+        remaining = part.size
+        with open(part.source_path, "rb") as source:
+            source.seek(part.offset)
+            while remaining > 0:
+                chunk = source.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise SystemExit(
+                        f"读取上传切片失败（文件提前结束）：{part.source_path}"
+                    )
+                connection.send(chunk)
+                remaining -= len(chunk)
+        connection.send(tail)
+        response = connection.getresponse()
+        body = response.read().decode("utf-8", errors="replace")
+        if response.status not in (200, 201):
+            raise SystemExit(
+                f"Gitee 上传附件失败（HTTP {response.status}）："
+                f"{part.name}：{body[:300]}"
+            )
+    except Exception as exc:
+        raise SystemExit(f"Gitee 上传附件失败：{part.name}：{exc}") from exc
+    finally:
+        connection.close()
+
+
+def upload_to_gitee(
+    *,
+    version: str,
+    release_dir: Path,
+    repo_url: str,
+    token: str,
+    notes_text: str,
+) -> None:
+    """把更新清单与更新包分卷上传到 Gitee Releases。
+
+    Args:
+        version: 版本号。
+        release_dir: 发布产物目录。
+        repo_url: Gitee 仓库地址。
+        token: Gitee 访问令牌。
+        notes_text: 更新说明正文，仅在需要创建 Release 时使用。
+    """
+    owner, repo = parse_gitee_repo(repo_url)
+    parts = build_gitee_upload_parts(release_dir, version)
+    release_id = _gitee_ensure_release(
+        owner,
+        repo,
+        version=version,
+        notes_text=notes_text,
+        token=token,
+    )
+    existing_names = _gitee_list_attachment_names(
+        owner, repo, release_id, token=token
+    )
+    for part in parts:
+        if part.name in existing_names:
+            print(f"跳过已存在的 Gitee 附件：{part.name}")
+            continue
+        size_mb = part.size / 1024 / 1024
+        print(f"上传到 Gitee：{part.name} ({size_mb:.2f} MB)……")
+        _gitee_upload_attachment(
+            owner, repo, release_id, part, token=token
+        )
+    print("Gitee Release 上传完成。")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="构建 SimpleWMS 并生成 Velopack 发布包与增量包",
@@ -1061,12 +1411,30 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--upload",
         action="store_true",
-        help="打包后上传到 GitHub Releases（读取 GITHUB_TOKEN/VPK_TOKEN）",
+        help=(
+            "打包后上传到 GitHub Releases 与 Gitee Releases"
+            "（分别读取 GITHUB_TOKEN/VPK_TOKEN 与 GITEE_ACCESS_TOKEN/GITEE_TOKEN）"
+        ),
+    )
+    parser.add_argument(
+        "--upload-gitee",
+        action="store_true",
+        help="仅上传到 Gitee Releases（读取 GITEE_ACCESS_TOKEN/GITEE_TOKEN）",
+    )
+    parser.add_argument(
+        "--skip-pack",
+        action="store_true",
+        help="跳过打包与离线包生成，直接使用发布目录中的现有产物",
     )
     parser.add_argument(
         "--repo-url",
         default=GITHUB_REPO_URL,
         help=f"GitHub 仓库地址（默认：{GITHUB_REPO_URL}）",
+    )
+    parser.add_argument(
+        "--gitee-repo-url",
+        default=GITEE_REPO_URL,
+        help=f"Gitee 仓库地址（默认：{GITEE_REPO_URL}）",
     )
     return parser
 
@@ -1086,6 +1454,7 @@ def main() -> None:
     version = read_version(ROOT_DIR)
     release_dir = args.output_dir.resolve()
     token = _resolve_token()
+    gitee_token = _resolve_gitee_token()
 
     print("=" * 60)
     print(f"  SimpleWMS 发布脚本  |  版本 v{version}")
@@ -1093,58 +1462,89 @@ def main() -> None:
     print(f"项目根目录: {ROOT_DIR}")
     print(f"发布输出目录: {release_dir}")
 
-    if not args.skip_build:
-        run_command(
-            [sys.executable, str(ROOT_DIR / "scripts" / "build.py")], cwd=ROOT_DIR
-        )
-    elif not (DIST_DIR / MAIN_EXE).exists():
-        raise SystemExit(
-            f"未找到打包产物 {DIST_DIR / MAIN_EXE}，请先运行 scripts/build.py 或去掉 --skip-build"
-        )
+    if not args.skip_pack:
+        if not args.skip_build:
+            run_command(
+                [sys.executable, str(ROOT_DIR / "scripts" / "build.py")],
+                cwd=ROOT_DIR,
+            )
+        elif not (DIST_DIR / MAIN_EXE).exists():
+            raise SystemExit(
+                f"未找到打包产物 {DIST_DIR / MAIN_EXE}，请先运行 scripts/build.py 或去掉 --skip-build"
+            )
 
-    if args.download_previous or not has_previous_release_package(release_dir, version):
-        release_dir.mkdir(parents=True, exist_ok=True)
-        if not args.download_previous:
-            print("发布目录中没有上一版本完整包，自动从 GitHub 下载以生成增量包……")
-        download_previous_release(
-            ROOT_DIR,
-            release_dir=release_dir,
-            repo_url=args.repo_url,
-            token=token,
-        )
+        if args.download_previous or not has_previous_release_package(
+            release_dir, version
+        ):
+            release_dir.mkdir(parents=True, exist_ok=True)
+            if not args.download_previous:
+                print("发布目录中没有上一版本完整包，自动从 GitHub 下载以生成增量包……")
+            download_previous_release(
+                ROOT_DIR,
+                release_dir=release_dir,
+                repo_url=args.repo_url,
+                token=token,
+            )
 
     notes_text = build_release_notes(
         ROOT_DIR,
         notes=args.notes,
         notes_file=args.notes_file,
     )
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    notes_path = BUILD_DIR / f"release_notes_{version}.md"
-    notes_path.write_text(notes_text, encoding="utf-8")
-    print(f"更新说明已写入: {notes_path}")
+    if not args.skip_pack:
+        BUILD_DIR.mkdir(parents=True, exist_ok=True)
+        notes_path = BUILD_DIR / f"release_notes_{version}.md"
+        notes_path.write_text(notes_text, encoding="utf-8")
+        print(f"更新说明已写入: {notes_path}")
 
-    pack_release(
-        ROOT_DIR,
-        version=version,
-        notes_path=notes_path,
-        pack_dir=DIST_DIR,
-        output_dir=release_dir,
-        no_portable=args.no_portable,
-    )
-    offline_files = build_offline_packages(release_dir, version)
-
-    if args.upload:
-        if token is None:
-            raise SystemExit(
-                "上传 GitHub 需要设置环境变量 GITHUB_TOKEN（或 GH_TOKEN / VPK_TOKEN）"
-            )
-        upload_to_github(
+        pack_release(
             ROOT_DIR,
             version=version,
-            release_dir=release_dir,
-            repo_url=args.repo_url,
-            token=token,
+            notes_path=notes_path,
+            pack_dir=DIST_DIR,
+            output_dir=release_dir,
+            no_portable=args.no_portable,
         )
+        offline_files = build_offline_packages(release_dir, version)
+    else:
+        offline_files = []
+        feed_path = release_dir / OFFLINE_FEED_NAME
+        full_path = release_dir / f"{PACK_ID}-{version}-full.nupkg"
+        if not feed_path.is_file() or not full_path.is_file():
+            raise SystemExit(
+                f"--skip-pack 需要发布目录已有 {OFFLINE_FEED_NAME} 与 {full_path.name}"
+            )
+        print("已跳过打包，复用发布目录中的现有产物。")
+
+    if args.upload or args.upload_gitee:
+        if args.upload:
+            if token is None:
+                raise SystemExit(
+                    "上传 GitHub 需要设置环境变量 GITHUB_TOKEN（或 GH_TOKEN / VPK_TOKEN）"
+                )
+            upload_to_github(
+                ROOT_DIR,
+                version=version,
+                release_dir=release_dir,
+                repo_url=args.repo_url,
+                token=token,
+            )
+        if gitee_token is None:
+            if args.upload_gitee:
+                raise SystemExit(
+                    "上传 Gitee 需要设置环境变量 GITEE_ACCESS_TOKEN（或 GITEE_TOKEN）"
+                )
+            print(
+                "提示：未设置 GITEE_ACCESS_TOKEN / GITEE_TOKEN，已跳过 Gitee 上传"
+            )
+        else:
+            upload_to_gitee(
+                version=version,
+                release_dir=release_dir,
+                repo_url=args.gitee_repo_url,
+                token=gitee_token,
+                notes_text=notes_text,
+            )
 
     delta_files = sorted(release_dir.glob(f"{PACK_ID}-{version}-delta.nupkg"))
     print("\n发布完成！")
