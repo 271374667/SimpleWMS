@@ -82,7 +82,7 @@ class FakeUpdateManager:
         self,
         update_info: FakeUpdateInfo | None,
         *,
-        current_version: str = "1.10.12",
+        current_version: str = "1.10.13",
         init_error: Exception | None = None,
         check_error: Exception | None = None,
         download_error: Exception | None = None,
@@ -155,10 +155,10 @@ class TestUpdateModel:
     def test_no_update_returns_current_version_without_metadata(
         self, monkeypatch: pytest.MonkeyPatch
     ):
-        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         result = UpdateModel().check_for_updates()
-        assert result.current_version == "1.10.12"
+        assert result.current_version == "1.10.13"
         assert result.metadata is None
         assert fake.github_calls == [(GITHUB_REPO_URL, None, False)]
 
@@ -175,9 +175,9 @@ class TestUpdateModel:
             sha256="DELTASHA256",
             asset_type="Delta",
         )
-        base = _asset(version="1.10.12", file_name="old-full.nupkg")
+        base = _asset(version="1.10.13", file_name="old-full.nupkg")
         info = FakeUpdateInfo(target, [delta], False, base)
-        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         source_dir = tmp_path / "releases"
         monkeypatch.setenv(UPDATE_SOURCE_ENV, str(source_dir))
@@ -185,7 +185,7 @@ class TestUpdateModel:
         result = UpdateModel().check_for_updates()
         metadata = result.metadata
         assert metadata is not None
-        assert metadata.current_version == "1.10.12"
+        assert metadata.current_version == "1.10.13"
         assert metadata.latest_version == "0.1.0"
         assert metadata.release_date == "2026-12-19"
         assert metadata.notes_markdown == "## 更新内容\n\n- 优化性能"
@@ -193,7 +193,7 @@ class TestUpdateModel:
         assert metadata.delta_size == 12_345
         assert metadata.download_size == 12_345
         assert metadata.full_size == 500_000
-        assert metadata.base_version == "1.10.12"
+        assert metadata.base_version == "1.10.13"
         assert metadata.package_id == "Bemake.SimpleWMS"
         assert metadata.file_names == ("Bemake.SimpleWMS-0.1.0-delta.nupkg",)
         assert metadata.sha256 == "DELTASHA256"
@@ -443,7 +443,7 @@ class _BlockingManager(FakeUpdateManager):
     ) -> None:
         super().__init__(
             update_info,
-            current_version="1.10.12",
+            current_version="1.10.13",
             check_error=check_error,
         )
         self.release_event = release_event
@@ -481,7 +481,7 @@ class TestOfflineUpdateModel:
         managers: list[FakeUpdateManager] = []
 
         def factory() -> FakeUpdateManager:
-            manager = FakeUpdateManager(info, current_version="1.10.12")
+            manager = FakeUpdateManager(info, current_version="1.10.13")
             managers.append(manager)
             return manager
 
@@ -491,7 +491,7 @@ class TestOfflineUpdateModel:
 
         result = model.prepare_offline_update(zip_path)
         metadata = result.metadata
-        assert result.current_version == "1.10.12"
+        assert result.current_version == "1.10.13"
         assert metadata is not None
         assert metadata.latest_version == "0.1.0"
         assert metadata.release_date == "2026-12-19"
@@ -540,9 +540,9 @@ class TestOfflineUpdateModel:
                 )
             ],
             False,
-            _asset(version="1.10.12", file_name="old-full.nupkg"),
+            _asset(version="1.10.13", file_name="old-full.nupkg"),
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
 
@@ -552,7 +552,7 @@ class TestOfflineUpdateModel:
         assert metadata.is_delta is True
         assert metadata.file_names == (delta_name,)
         assert metadata.delta_size == len(delta_data)
-        assert metadata.base_version == "1.10.12"
+        assert metadata.base_version == "1.10.13"
         staging = tmp_path / "offline_cache"
         assert sorted(child.name for child in staging.iterdir()) == [
             delta_name,
@@ -583,7 +583,7 @@ class TestOfflineUpdateModel:
             False,
             None,
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
 
@@ -634,7 +634,7 @@ class TestOfflineUpdateModel:
             False,
             None,
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
 
@@ -663,7 +663,7 @@ class TestOfflineUpdateModel:
             False,
             None,
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(full_info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(full_info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
         result = model.prepare_offline_update(full_path)
@@ -690,9 +690,9 @@ class TestOfflineUpdateModel:
                 )
             ],
             False,
-            _asset(version="1.10.12", file_name="old-full.nupkg"),
+            _asset(version="1.10.13", file_name="old-full.nupkg"),
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(delta_info, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(delta_info, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
         result = model.prepare_offline_update(delta_path)
@@ -707,15 +707,15 @@ class TestOfflineUpdateModel:
     def test_offline_same_version_reports_no_update(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        full_data = _nupkg_bytes(version="1.10.12")
-        full_name = "Bemake.SimpleWMS-1.10.12-full.nupkg"
+        full_data = _nupkg_bytes(version="1.10.13")
+        full_name = "Bemake.SimpleWMS-1.10.13-full.nupkg"
         zip_path = tmp_path / "same-version.zip"
         _write_offline_zip(
             zip_path,
             {full_name: full_data},
-            [_offline_feed_asset(full_data, version="1.10.12")],
+            [_offline_feed_asset(full_data, version="1.10.13")],
         )
-        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="1.10.12"))
+        fake = FakeVelopack(lambda: FakeUpdateManager(None, current_version="1.10.13"))
         _install_fake(monkeypatch, fake)
         model = self._model(tmp_path)
         with pytest.raises(UpdateError, match="不高于当前版本"):
@@ -742,7 +742,7 @@ class TestMultiSourceUpdateModel:
     ):
         info = FakeUpdateInfo(_asset(), [], False, None)
         release_event = threading.Event()
-        fast_manager = FakeUpdateManager(info, current_version="1.10.12")
+        fast_manager = FakeUpdateManager(info, current_version="1.10.13")
         slow_manager = _BlockingManager(
             release_event,
             check_error=RuntimeError("slow network"),
@@ -772,10 +772,10 @@ class TestMultiSourceUpdateModel:
         info = FakeUpdateInfo(_asset(), [], False, None)
         bad_manager = FakeUpdateManager(
             None,
-            current_version="1.10.12",
+            current_version="1.10.13",
             check_error=RuntimeError("network down"),
         )
-        good_manager = FakeUpdateManager(info, current_version="1.10.12")
+        good_manager = FakeUpdateManager(info, current_version="1.10.13")
         fake = _RoutingVelopack(
             {"http://bad": bad_manager, "http://good": good_manager}
         )
@@ -796,14 +796,14 @@ class TestMultiSourceUpdateModel:
             {
                 "http://a": FakeUpdateManager(
                     None,
-                    current_version="1.10.12",
+                    current_version="1.10.13",
                     check_error=RuntimeError(
                         "Network error: Http error: http status: 403"
                     ),
                 ),
                 "http://b": FakeUpdateManager(
                     None,
-                    current_version="1.10.12",
+                    current_version="1.10.13",
                     check_error=RuntimeError("Network error: request timed out"),
                 ),
             }
@@ -847,12 +847,12 @@ class TestMultiSourceUpdateModel:
                 if isinstance(source, tuple) and source[0] == "github":
                     return FakeUpdateManager(
                         info,
-                        current_version="1.10.12",
+                        current_version="1.10.13",
                         check_error=RuntimeError(
                             "Network error: Http error: http status: 403"
                         ),
                     )
-                return FakeUpdateManager(info, current_version="1.10.12")
+                return FakeUpdateManager(info, current_version="1.10.13")
 
         fake = FallbackVelopack()
         _install_fake(monkeypatch, fake)  # type: ignore[arg-type]
@@ -895,14 +895,14 @@ class TestMultiSourceUpdateModel:
                 if isinstance(source, tuple) and source[0] == "http_feed":
                     return FakeUpdateManager(
                         None,
-                        current_version="1.10.12",
+                        current_version="1.10.13",
                         check_error=RuntimeError(
                             "Network error: Http error: http status: 404"
                         ),
                     )
                 return FakeUpdateManager(
                     None,
-                    current_version="1.10.12",
+                    current_version="1.10.13",
                     check_error=RuntimeError(
                         "Network error: Http error: http status: 403"
                     ),
@@ -1000,12 +1000,12 @@ class TestMultiSourceUpdateModel:
                 )
             ],
             False,
-            _asset(version="1.10.12", file_name="old-full.nupkg"),
+            _asset(version="1.10.13", file_name="old-full.nupkg"),
         )
         managers: list[FakeUpdateManager] = []
 
         def factory() -> FakeUpdateManager:
-            manager = FakeUpdateManager(info, current_version="1.10.12")
+            manager = FakeUpdateManager(info, current_version="1.10.13")
             managers.append(manager)
             return manager
 

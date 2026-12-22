@@ -73,7 +73,7 @@ class TestSchemaInfoDialog:
                     to_version=2,
                     description="升级说明",
                     applied_at="2026-12-21 10:00:00",
-                    app_version="1.10.12",
+                    app_version="1.10.13",
                     duration_ms=123,
                     backup_path="C:/backup/before_migrate.db",
                 ),
