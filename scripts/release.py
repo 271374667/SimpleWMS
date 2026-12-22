@@ -3,8 +3,9 @@
 运行示例：
     uv run python scripts/release.py                 # 构建 + 打包（含增量包与离线更新包）
     uv run python scripts/release.py --skip-build    # 复用 output/01_dist/SimpleWMS
-    uv run python scripts/release.py --upload        # 打包后上传 GitHub 与 Gitee Release
+    uv run python scripts/release.py --upload        # 打包后上传 GitHub（全量）与 Gitee（MSI+增量）
     uv run python scripts/release.py --upload-gitee --skip-pack  # 补传现有产物到 Gitee
+    uv run python scripts/release.py --skip-pack --prune-github  # 清理 GitHub 旧版本附件
     uv run python scripts/release.py --notes-file release_notes.md
 
 说明：
@@ -15,8 +16,10 @@
     4. 增量包由 vpk pack 根据输出目录中已有的历史版本自动生成；
        若输出目录没有上一版本完整包，脚本会自动尝试从 GitHub 下载上一版以生成增量包；
     5. 每次发布都会自动生成离线全量包与（存在增量包时的）离线增量包 zip；
-    6. Gitee 上传会同时上传 ``releases.win.json`` 与更新包分卷（超过 95 MiB 的
-       nupkg 按 ``.part001`` 等后缀拆分），供客户端拼装校验。
+    6. Gitee 只上传 MSI、增量 delta nupkg 与 ``releases.win.json``，并只保留
+       最近一个版本的附件，旧版本只保留自动生成的源码包；GitHub 全量上传，但
+       只保留最近 5 个版本的附件，更早版本同样只保留源码包。超过 95 MiB 的附件
+       按 ``.part001`` 等后缀拆分上传。
 """
 
 from __future__ import annotations
@@ -1033,6 +1036,137 @@ def download_previous_release(
         )
 
 
+def parse_github_repo(repo_url: str) -> tuple[str, str]:
+    """解析 GitHub 仓库地址中的 owner 与 repo。
+
+    Args:
+        repo_url: GitHub 仓库地址或 ``owner/repo``。
+
+    Returns:
+        ``(owner, repo)`` 元组。
+
+    Raises:
+        SystemExit: 地址格式无效。
+    """
+    value = repo_url.strip()
+    if value.lower().startswith(("http://", "https://")):
+        path_text = urllib.parse.urlparse(value).path
+    else:
+        path_text = value
+    parts = [part for part in path_text.split("/") if part]
+    if parts and parts[0].lower() == "github.com":
+        parts = parts[1:]
+    if len(parts) < 2:
+        raise SystemExit(f"GitHub 仓库地址格式无效：{repo_url}")
+    owner, repo = parts[0], parts[1]
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    if not owner or not repo:
+        raise SystemExit(f"GitHub 仓库地址格式无效：{repo_url}")
+    return owner, repo
+
+
+def _github_api_request(
+    method: str,
+    url: str,
+    *,
+    token: str,
+    allow_not_found: bool = False,
+) -> object | None:
+    """调用 GitHub REST API 并解析 JSON 响应。"""
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "SimpleWMS-Release",
+        },
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        if allow_not_found and exc.code == 404:
+            return None
+        body = exc.read().decode("utf-8", errors="replace")
+        raise SystemExit(
+            f"GitHub 接口请求失败（HTTP {exc.code}）：{body[:300]}"
+        ) from exc
+    except Exception as exc:
+        raise SystemExit(f"GitHub 接口请求失败：{exc}") from exc
+    if not raw:
+        return None
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit("GitHub 接口返回的不是有效 JSON") from exc
+
+
+def prune_github_releases(
+    *, repo_url: str, token: str, keep: int = 5
+) -> int:
+    """清理 GitHub 较早版本的发布附件，只保留最近 ``keep`` 个版本的附件。
+
+    被清理的 Release 本身与自动生成的源码压缩包保持不变。
+
+    Args:
+        repo_url: GitHub 仓库地址。
+        token: GitHub 访问令牌。
+        keep: 保留附件的最近版本数量。
+
+    Returns:
+        删除的附件总数。
+    """
+    owner, repo = parse_github_repo(repo_url)
+    releases: list[dict[str, object]] = []
+    page = 1
+    while True:
+        payload = _github_api_request(
+            "GET",
+            f"https://api.github.com/repos/{owner}/{repo}/releases"
+            f"?per_page=100&page={page}",
+            token=token,
+        )
+        batch = payload if isinstance(payload, list) else []
+        for item in batch:
+            if isinstance(item, dict):
+                releases.append(item)
+        if len(batch) < 100:
+            break
+        page += 1
+    releases.sort(
+        key=lambda item: str(
+            item.get("published_at") or item.get("created_at") or ""
+        ),
+        reverse=True,
+    )
+    deleted = 0
+    for release in releases[keep:]:
+        tag_name = str(release.get("tag_name") or release.get("id"))
+        assets = release.get("assets")
+        if not isinstance(assets, list):
+            continue
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            asset_id = asset.get("id")
+            if asset_id is None:
+                continue
+            asset_name = str(asset.get("name") or asset_id)
+            print(f"清理 GitHub 旧版本 {tag_name} 附件：{asset_name}")
+            _github_api_request(
+                "DELETE",
+                f"https://api.github.com/repos/{owner}/{repo}/releases/"
+                f"assets/{asset_id}",
+                token=token,
+                allow_not_found=True,
+            )
+            deleted += 1
+    print(f"GitHub 旧版本附件清理完成：保留最近 {keep} 个版本，删除 {deleted} 个附件。")
+    return deleted
+
+
 @dataclass(frozen=True)
 class GiteeUploadPart:
     """Gitee 上传计划的单个附件切片。
@@ -1081,13 +1215,43 @@ def parse_gitee_repo(repo_url: str) -> tuple[str, str]:
     return owner, repo
 
 
+def _is_gitee_msi_attachment(name: str) -> bool:
+    """判断附件名是否属于 MSI 安装包（含历史 .7z 分卷）。"""
+    return ".msi" in name.lower()
+
+
+def _is_gitee_delta_attachment(name: str, version: str) -> bool:
+    """判断附件名是否属于当前版本的增量更新包（含分卷）。"""
+    prefix = f"{PACK_ID}-{version}-delta.nupkg".lower()
+    return name.lower().startswith(prefix)
+
+
+def is_gitee_kept_attachment(name: str, version: str) -> bool:
+    """判断 Gitee 当前版本 Release 应保留的附件名。
+
+    Gitee 仓库附件配额为 1 GB，因此只保留 MSI、增量包与更新清单。
+
+    Args:
+        name: Gitee Release 附件名。
+        version: 当前版本号。
+
+    Returns:
+        属于 Gitee 需要保留的附件类型时返回 True。
+    """
+    return (
+        name == OFFLINE_FEED_NAME
+        or _is_gitee_msi_attachment(name)
+        or _is_gitee_delta_attachment(name, version)
+    )
+
+
 def build_gitee_upload_parts(
     release_dir: Path, version: str
 ) -> list[GiteeUploadPart]:
     """生成 Gitee Release 所需的上传计划。
 
-    更新包（full/delta nupkg）排在前面，``releases.win.json`` 排在最后，
-    保证 feed 可见时其引用的更新包附件已经上传完成。
+    只上传 MSI 安装包、当前版本的增量 nupkg 与 ``releases.win.json``；
+    ``releases.win.json`` 排在最后，保证 feed 可见时其引用的增量包已经上传完成。
 
     Args:
         release_dir: 发布产物目录。
@@ -1102,13 +1266,15 @@ def build_gitee_upload_parts(
     feed_path = release_dir / OFFLINE_FEED_NAME
     if not feed_path.is_file():
         raise SystemExit(f"未找到发布清单：{feed_path}")
+    msi_path = release_dir / f"{PACK_ID}-{CHANNEL}.msi"
+    if not msi_path.is_file():
+        raise SystemExit(f"未找到 MSI 安装包：{msi_path}")
+    package_paths: list[Path] = [msi_path]
+    delta_path = release_dir / f"{PACK_ID}-{version}-delta.nupkg"
+    if delta_path.is_file():
+        package_paths.append(delta_path)
     parts: list[GiteeUploadPart] = []
-    for suffix in ("full", "delta"):
-        package_path = release_dir / f"{PACK_ID}-{version}-{suffix}.nupkg"
-        if not package_path.is_file():
-            if suffix == "full":
-                raise SystemExit(f"未找到完整包文件：{package_path}")
-            continue
+    for package_path in package_paths:
         file_size = package_path.stat().st_size
         if file_size <= GITEE_MAX_ATTACH_BYTES:
             parts.append(
@@ -1255,24 +1421,81 @@ def _gitee_ensure_release(
     return release_id
 
 
-def _gitee_list_attachment_names(
+@dataclass(frozen=True)
+class GiteeAttachment:
+    """Gitee Release 已上传附件的索引信息。
+
+    Attributes:
+        attachment_id: 附件 ID。
+        name: 附件名。
+    """
+
+    attachment_id: int
+    name: str
+
+
+def _gitee_list_attachments(
     owner: str, repo: str, release_id: int, *, token: str
-) -> set[str]:
-    """获取指定 Gitee Release 已上传的附件名集合。"""
+) -> list[GiteeAttachment]:
+    """获取指定 Gitee Release 已上传的附件列表。"""
     payload = _gitee_api_request(
         "GET",
         f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases/"
         f"{release_id}/attach_files",
         token=token,
     )
-    names: set[str] = set()
+    attachments: list[GiteeAttachment] = []
     items = payload if isinstance(payload, list) else []
     for item in items:
-        if isinstance(item, dict):
-            name = item.get("name") or item.get("file_name")
-            if isinstance(name, str):
-                names.add(name)
-    return names
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name") or item.get("file_name")
+        attachment_id = item.get("id")
+        if isinstance(name, str) and attachment_id is not None:
+            attachments.append(
+                GiteeAttachment(attachment_id=int(attachment_id), name=name)
+            )
+    return attachments
+
+
+def _gitee_delete_attachment(
+    owner: str,
+    repo: str,
+    release_id: int,
+    attachment_id: int,
+    *,
+    token: str,
+) -> None:
+    """删除 Gitee Release 中的单个附件。"""
+    _gitee_api_request(
+        "DELETE",
+        f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases/"
+        f"{release_id}/attach_files/{attachment_id}",
+        token=token,
+    )
+
+
+def _gitee_list_releases(
+    owner: str, repo: str, *, token: str
+) -> list[dict[str, object]]:
+    """分页获取 Gitee 仓库的全部 Release。"""
+    releases: list[dict[str, object]] = []
+    page = 1
+    while True:
+        payload = _gitee_api_request(
+            "GET",
+            f"{GITEE_API_BASE}/repos/{owner}/{repo}/releases"
+            f"?per_page=100&page={page}",
+            token=token,
+        )
+        batch = payload if isinstance(payload, list) else []
+        for item in batch:
+            if isinstance(item, dict):
+                releases.append(item)
+        if len(batch) < 100:
+            break
+        page += 1
+    return releases
 
 
 def _gitee_upload_attachment(
@@ -1331,6 +1554,61 @@ def _gitee_upload_attachment(
         connection.close()
 
 
+def _gitee_prune_attachments(
+    owner: str,
+    repo: str,
+    *,
+    version: str,
+    current_release_id: int,
+    token: str,
+) -> None:
+    """按 Gitee 留存策略清理附件。
+
+    当前版本只保留 MSI、增量包与更新清单；其他版本删除全部附件，只保留源码包。
+
+    Args:
+        owner: Gitee 仓库所有者。
+        repo: Gitee 仓库名。
+        version: 当前版本号。
+        current_release_id: 当前版本 Release 的 ID。
+        token: Gitee 访问令牌。
+    """
+    current_attachments = _gitee_list_attachments(
+        owner, repo, current_release_id, token=token
+    )
+    for attachment in current_attachments:
+        if is_gitee_kept_attachment(attachment.name, version):
+            continue
+        print(f"清理当前版本非保留附件：{attachment.name}")
+        _gitee_delete_attachment(
+            owner,
+            repo,
+            current_release_id,
+            attachment.attachment_id,
+            token=token,
+        )
+    for release in _gitee_list_releases(owner, repo, token=token):
+        raw_release_id = release.get("id")
+        if raw_release_id is None:
+            continue
+        release_number = int(str(raw_release_id))
+        if release_number == current_release_id:
+            continue
+        tag_name = str(release.get("tag_name") or release_number)
+        attachments = _gitee_list_attachments(
+            owner, repo, release_number, token=token
+        )
+        for attachment in attachments:
+            print(f"清理旧版本 {tag_name} 附件：{attachment.name}")
+            _gitee_delete_attachment(
+                owner,
+                repo,
+                release_number,
+                attachment.attachment_id,
+                token=token,
+            )
+
+
 def upload_to_gitee(
     *,
     version: str,
@@ -1339,7 +1617,7 @@ def upload_to_gitee(
     token: str,
     notes_text: str,
 ) -> None:
-    """把更新清单与更新包分卷上传到 Gitee Releases。
+    """把 MSI、增量更新包与更新清单上传到 Gitee Releases 并清理旧版本附件。
 
     Args:
         version: 版本号。
@@ -1357,10 +1635,21 @@ def upload_to_gitee(
         notes_text=notes_text,
         token=token,
     )
-    existing_names = _gitee_list_attachment_names(
+    existing = _gitee_list_attachments(
         owner, repo, release_id, token=token
     )
+    existing_names = {attachment.name for attachment in existing}
+    has_msi = any(_is_gitee_msi_attachment(name) for name in existing_names)
+    has_delta = any(
+        _is_gitee_delta_attachment(name, version) for name in existing_names
+    )
     for part in parts:
+        if _is_gitee_msi_attachment(part.name) and has_msi:
+            print(f"已有 MSI 附件，跳过上传：{part.name}")
+            continue
+        if _is_gitee_delta_attachment(part.name, version) and has_delta:
+            print(f"已有增量包附件，跳过上传：{part.name}")
+            continue
         if part.name in existing_names:
             print(f"跳过已存在的 Gitee 附件：{part.name}")
             continue
@@ -1369,7 +1658,14 @@ def upload_to_gitee(
         _gitee_upload_attachment(
             owner, repo, release_id, part, token=token
         )
-    print("Gitee Release 上传完成。")
+    _gitee_prune_attachments(
+        owner,
+        repo,
+        version=version,
+        current_release_id=release_id,
+        token=token,
+    )
+    print("Gitee Release 上传与清理完成。")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -1412,7 +1708,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--upload",
         action="store_true",
         help=(
-            "打包后上传到 GitHub Releases 与 Gitee Releases"
+            "打包后上传到 GitHub Releases（全量）与 Gitee Releases（仅 MSI+增量）"
             "（分别读取 GITHUB_TOKEN/VPK_TOKEN 与 GITEE_ACCESS_TOKEN/GITEE_TOKEN）"
         ),
     )
@@ -1425,6 +1721,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--skip-pack",
         action="store_true",
         help="跳过打包与离线包生成，直接使用发布目录中的现有产物",
+    )
+    parser.add_argument(
+        "--prune-github",
+        action="store_true",
+        help="清理 GitHub 较早发布版本的附件（保留最近 5 个版本，其余只保留源码）",
     )
     parser.add_argument(
         "--repo-url",
@@ -1545,6 +1846,13 @@ def main() -> None:
                 token=gitee_token,
                 notes_text=notes_text,
             )
+
+    if args.prune_github or args.upload:
+        if token is None:
+            raise SystemExit(
+                "清理 GitHub 旧版本附件需要设置环境变量 GITHUB_TOKEN（或 GH_TOKEN / VPK_TOKEN）"
+            )
+        prune_github_releases(repo_url=args.repo_url, token=token, keep=5)
 
     delta_files = sorted(release_dir.glob(f"{PACK_ID}-{version}-delta.nupkg"))
     print("\n发布完成！")
